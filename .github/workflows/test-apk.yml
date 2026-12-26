@@ -26,8 +26,8 @@ jobs:
         run: |
           chmod +x gradlew
           touch private.properties
-      - name: Run unit tests and build test APK
-        run: ./gradlew testGithubDebugUnitTest assembleGithubDebug --build-cache
+      - name: Build test APK
+        run: ./gradlew assembleGithubDebug --build-cache
       - name: Upload test APK
         uses: actions/upload-artifact@v7
         with:
@@ -35,3 +35,5 @@ jobs:
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Run unit tests
+        run: ./gradlew testGithubDebugUnitTest --build-cache
