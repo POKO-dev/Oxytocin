@@ -564,16 +564,6 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             settingKey = "hapticFeedback"
         ))
         add(SearchableSettingItem(
-            id = "settings_suggestions",
-            title = context.getString(R.string.settingssearch_settings_suggestions),
-            description = context.getString(R.string.settings_search_suggestions_desc),
-            keywords = listOf("suggestions", "tips", "recommendations", "contextual", "settings"),
-            icon = MaterialSymbolIcon("lightbulb"),
-            route = null,
-            parentScreen = context.getString(R.string.settings_section_user_interface),
-            settingKey = "showSettingsSuggestions"
-        ))
-        add(SearchableSettingItem(
             id = "gestures",
             title = context.getString(R.string.settings_gestures),
             description = context.getString(R.string.settings_gestures_desc),
@@ -3004,7 +2994,17 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         ))
         
         // ======================== EXPRESSIVE SHAPES SCREEN ========================
-                                                                            }
+    }.filterNot { item ->
+        item.route in setOf(
+            SettingsRoutes.EXTERNAL_PLAYER_CUSTOMIZATION,
+            SettingsRoutes.ARTIST_SEPARATORS,
+            SettingsRoutes.API_MANAGEMENT,
+            SettingsRoutes.BATTERY_SAVER,
+            SettingsRoutes.RHYTHM_GUARD,
+            SettingsRoutes.RHYTHM_STATS,
+            SettingsRoutes.CRASH_LOG_HISTORY,
+        )
+    }
 }
 
 /**

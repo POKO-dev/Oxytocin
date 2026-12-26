@@ -2868,7 +2868,7 @@ private fun ModernFeaturedSection(
                             variant = InfinitySurfaceVariant.PILL,
                             shape = CircleShape,
                             hazeState = heroHazeState,
-                            customTint = Color.Black.copy(alpha = 0.34f),
+                            customTint = palette.fillBar,
                             borderWidth = 0.dp,
                             modifier = Modifier
                                 .height(42.dp)

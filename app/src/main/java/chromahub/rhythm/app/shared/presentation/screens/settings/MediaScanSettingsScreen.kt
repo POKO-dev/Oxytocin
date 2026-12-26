@@ -204,6 +204,22 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
     val filterNonMusicAudio by appSettings.filterNonMusicAudio.collectAsState()
     val filterLossyAudio by appSettings.filterLossyAudio.collectAsState()
 
+    // A settings change must invalidate the repository cache before refreshing.
+    // Skip the initial observation so opening this screen does not start a scan.
+    var observedScanSettings by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        blacklistedSongs, blacklistedFolders, whitelistedSongs, whitelistedFolders,
+        mediaScanMode, includeHiddenWhitelistedMedia, minimumDuration,
+        filterNonMusicAudio, filterLossyAudio,
+    ) {
+        if (observedScanSettings) {
+            appSettings.requestFullMediaRescanOnNextLaunch(reason = "media_scan_settings_changed")
+            musicViewModel.refreshLibrary(showMediaScanLoader = false)
+        } else {
+            observedScanSettings = true
+        }
+    }
+
     // Mode state
     var currentMode by remember {
         mutableStateOf(mediaScanMode)
@@ -320,7 +336,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     onToggleChange = { enabled ->
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         appSettings.setFilterNonMusicAudio(enabled)
-                        musicViewModel.refreshLibrary(showMediaScanLoader = false)
                     }
                 ),
                 SettingItem(
@@ -331,7 +346,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     onToggleChange = { enabled ->
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         appSettings.setFilterLossyAudio(enabled)
-                        musicViewModel.refreshLibrary(showMediaScanLoader = false)
                     }
                 )
             )
@@ -549,6 +563,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             description = context.getString(R.string.settings_scan_library_now_desc),
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                appSettings.requestFullMediaRescanOnNextLaunch(reason = "manual_scan")
                                 musicViewModel.refreshLibrary(showMediaScanLoader = false)
                                 Toast.makeText(
                                     context,
@@ -1354,11 +1369,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 val newDuration = (currentSeconds * 1000L).toLong()
-                                val changed = appSettings.minimumDuration.value != newDuration
                                 appSettings.setMinimumDuration(newDuration)
-                                if (changed) {
-                                    musicViewModel.refreshLibrary(showMediaScanLoader = false)
-                                }
                                 showDurationBottomSheet = false
                             },
                             weight = 1f,

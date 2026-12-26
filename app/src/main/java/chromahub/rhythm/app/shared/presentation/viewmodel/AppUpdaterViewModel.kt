@@ -499,6 +499,10 @@ class AppUpdaterViewModel(
     }
 
     private fun calculateVersionCode(versionString: String): Int {
+        // A tag does not provide an Android versionCode. In particular, lettered
+        // stabilization builds cannot be inferred from the old numeric scheme.
+        // Keep it unknown rather than reporting a false downgrade warning.
+        if (VersionComparator.parse(versionString).revision > 0) return 0
         val cleaned = versionString.trim().removePrefix("v").removePrefix("V")
         val extracted = Regex("""(\d+\.\d+(?:\.\d+){0,2})""").find(cleaned)?.groupValues?.get(1)
         val versionBase = extracted ?: cleaned.split(" ")[0].split("-")[0].split("_")[0]

@@ -1484,11 +1484,7 @@ fun LibraryScreen(
                             else -> null
                         }
                         val showSortAction = utilTabId == "SONGS" || utilTabId == "ALBUMS" || utilTabId == "DATES" || utilTabId == "PLAYLISTS" || utilTabId == "EXPLORER"
-                        val pillFill = if (hasHeaderArtwork) {
-                            Color.Black.copy(alpha = 0.36f)
-                        } else {
-                            libPalette.fillControl
-                        }
+                        val pillFill = libPalette.fillBar
                         val toggleRotation by animateFloatAsState(
                             targetValue = if (headerToolsExpanded) 45f else 0f,
                             animationSpec = InfinityMotion.tactileSpring(),
@@ -1791,7 +1787,7 @@ fun LibraryScreen(
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = MaterialSymbolIcon(if (headerToolsExpanded) "close" else "library_actions"),
+                                        imageVector = MaterialSymbolIcon(if (headerToolsExpanded) "close" else "tune"),
                                         contentDescription = if (headerToolsExpanded) "Close actions" else "Library actions",
                                         tint = headerTitleColor,
                                         modifier = Modifier

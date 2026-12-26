@@ -1,0 +1,37 @@
+name: Side-by-side test APK
+
+on:
+  push:
+    branches: [ 'codex/oxytocin-test-build' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  test-apk:
+    if: github.ref == 'refs/heads/codex/oxytocin-test-build'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare build
+        run: |
+          chmod +x gradlew
+          touch private.properties
+      - name: Run unit tests and build test APK
+        run: ./gradlew testGithubDebugUnitTest assembleGithubDebug --build-cache
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: oxytocin-side-by-side-test-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

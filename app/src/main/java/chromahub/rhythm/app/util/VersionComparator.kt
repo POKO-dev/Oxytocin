@@ -36,6 +36,7 @@ data class SemanticVersion(
     val minor: Int = 0,
     val patch: Int = 0,
     val subpatch: Int = 0,
+    val revision: Int = 0,
     val tier: ChannelTier = ChannelTier.STABLE,
     val buildNumber: Int = 0,
     val nightlyRunNumber: Int = 0,
@@ -49,6 +50,7 @@ data class SemanticVersion(
         if (minor != other.minor) return minor.compareTo(other.minor)
         if (patch != other.patch) return patch.compareTo(other.patch)
         if (subpatch != other.subpatch) return subpatch.compareTo(other.subpatch)
+        if (revision != other.revision) return revision.compareTo(other.revision)
 
         // 2. Secondary rule: When numeric components are equal, compare stability tiers
         // STABLE (3) > BETA (2) > NIGHTLY (1)
@@ -123,9 +125,11 @@ object VersionComparator {
 
             // Extract semantic version token anywhere in the string (e.g. "Oxytocin v2.5.0", "v2.5.0", "2.5.0-beta.1")
             val semVerMatch = Regex(
-                """(?:^|[\s_-])v?(\d+\.\d+(?:\.\d+){0,2})""",
+                """(?:^|[\s_-])v?(\d+\.\d+(?:\.\d+){0,2})([a-z])?(?=$|[\s_-])""",
                 RegexOption.IGNORE_CASE,
             ).find(cleaned)
+            val revision = semVerMatch?.groupValues?.get(2)
+                ?.singleOrNull()?.uppercaseChar()?.let { it - 'A' + 1 } ?: 0
             val baseWithoutSuffix = semVerMatch?.groupValues?.get(1)
                 ?: cleaned
                     .split(" ")[0]
@@ -147,6 +151,7 @@ object VersionComparator {
                 minor = minor.coerceAtLeast(0),
                 patch = patch.coerceAtLeast(0),
                 subpatch = subpatch.coerceAtLeast(0),
+                revision = revision,
                 tier = tier,
                 buildNumber = finalBuildNumber.coerceAtLeast(0),
                 nightlyRunNumber = nightlyRunNumber.coerceAtLeast(0),

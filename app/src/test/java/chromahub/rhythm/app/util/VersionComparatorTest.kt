@@ -13,6 +13,16 @@ import org.junit.Test
 class VersionComparatorTest {
 
     @Test
+    fun letteredRevisionsHaveExpectedOrder() {
+        assertTrue(VersionComparator.isNewer("2.14.0B", "2.14.0A"))
+        assertTrue(VersionComparator.isNewer("2.14.0A", "2.14"))
+        assertTrue(VersionComparator.isNewer("2.14", "2.13.0"))
+        assertTrue(VersionComparator.isNewer("2.15.0A", "2.14.0Z"))
+        assertEquals(0, VersionComparator.compare("v2.14.0a-debug", "2.14.0A-debug"))
+        assertEquals(0, VersionComparator.parse("2.14.0-beta").revision)
+    }
+
+    @Test
     fun testNumericVersionPrecedence() {
         // Higher major
         assertTrue(VersionComparator.isNewer("6.0.0.0", "5.4.465.1226"))
