@@ -135,6 +135,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.isDolbyAtmosOrSpatial
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinQuickActionsGlass
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
@@ -237,7 +238,6 @@ fun InfinityPlayerScreen(
     }
 
     val playerShowAudioQualityBadges by appSettings.playerShowAudioQualityBadges.collectAsState()
-    val playerQualityPillBlur by appSettings.playerQualityPillBlur.collectAsState()
     val playerLyricsTextSize by appSettings.playerLyricsTextSize.collectAsState()
     val showLyricsTranslation by appSettings.showLyricsTranslation.collectAsState()
     val showLyricsRomanization by appSettings.showLyricsRomanization.collectAsState()
@@ -317,11 +317,6 @@ fun InfinityPlayerScreen(
         targetValue = ambientPalette.chromeBorder,
         animationSpec = InfinityMotion.baseTween(),
         label = "np_chrome_border",
-    )
-    val animatedBadgeTint by animateColorAsState(
-        targetValue = ambientPalette.badgeTint,
-        animationSpec = InfinityMotion.baseTween(),
-        label = "np_badge_tint",
     )
     val glare = ambientPalette.topGlare
     val topChromeFill = animatedChromeTint.copy(alpha = (0.42f + glare * 0.22f).coerceIn(0.36f, 0.66f))
@@ -995,8 +990,8 @@ fun InfinityPlayerScreen(
                             ) {
                                 OxytocinAudioQualityBadge(
                                     qualityInfo = currentPlaybackQuality,
-                                    backdropTint = animatedBadgeTint,
-                                    hazeState = if (playerQualityPillBlur) playerHazeState else null,
+                                    quickActionsTint = animatedChromeTint,
+                                    hazeState = playerHazeState,
                                     onClick = {
                                         performInfinityHaptic(view, InfinityHapticKind.TICK)
                                         showSpatialStageSheet = true
@@ -1353,12 +1348,12 @@ fun InfinityPlayerScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
-                InfinitySurface(
-                    variant = InfinitySurfaceVariant.SHEET,
-                    shape = RoundedCornerShape(32.dp),
-                    customTint = animatedChromeTint.copy(alpha = 0.58f),
-                    borderWidth = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    Modifier.fillMaxWidth().oxytocinQuickActionsGlass(
+                        shape = RoundedCornerShape(32.dp),
+                        hazeState = playerHazeState,
+                        chromeTint = animatedChromeTint,
+                    ),
                 ) {
                     Column(
                         modifier = Modifier

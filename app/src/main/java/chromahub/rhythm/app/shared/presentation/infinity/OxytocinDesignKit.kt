@@ -845,7 +845,7 @@ fun OxytocinAudioQualityBadge(
     onClick: (() -> Unit)? = null,
     heightPadVertical: Dp = 5.dp,
     heightPadHorizontal: Dp = 11.dp,
-    backdropTint: Color? = null,
+    quickActionsTint: Color? = null,
     hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     if (qualityInfo == null) return
@@ -856,8 +856,6 @@ fun OxytocinAudioQualityBadge(
     } else {
         Modifier
     }
-    val resolvedBg = backdropTint ?: resolved.bgTint
-    val palette = InfinityTokens.palette()
     val hdr = LocalOxytocinHdrConfig.current
     val resolvedAccent = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
         resolved.accent.toOxytocinHdrColor(gain = 1.25f + 0.35f * hdr.glowIntensity, config = hdr)
@@ -866,15 +864,10 @@ fun OxytocinAudioQualityBadge(
     Row(
         modifier = modifier
             .then(
-                if (hazeState != null) {
-                    Modifier.infinitySurfaceModifier(
-                        variant = InfinitySurfaceVariant.PILL,
-                        shape = shape,
-                        hazeState = hazeState,
-                        customTint = palette.fillBar,
-                    )
+                if (quickActionsTint != null) {
+                    Modifier.oxytocinQuickActionsGlass(shape, hazeState, quickActionsTint)
                 } else {
-                    Modifier.clip(shape).background(resolvedBg, shape)
+                    Modifier.clip(shape).background(resolved.bgTint, shape)
                         .oxytocinGlassSheen(shape = shape, subtle = true)
                 }
             )

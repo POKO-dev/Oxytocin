@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
@@ -37,6 +39,7 @@ internal fun BoxScope.OxytocinFrostedPopover(
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    quickActionsTint: Color? = null,
     content: @Composable () -> Unit,
 ) {
     BackHandler(enabled = visible, onBack = onDismiss)
@@ -63,13 +66,21 @@ internal fun BoxScope.OxytocinFrostedPopover(
             transformOrigin = TransformOrigin(0.86f, 0f),
         ),
     ) {
-        InfinitySurface(
-            modifier = Modifier.widthIn(min = 232.dp, max = 300.dp),
-            variant = InfinitySurfaceVariant.SHEET,
-            shape = RoundedCornerShape(22.dp),
-            hazeState = hazeState,
-        ) {
-            CompositionLocalProvider(LocalInfinityHazeState provides null) {
+        val shape = RoundedCornerShape(22.dp)
+        val glass = if (quickActionsTint != null) {
+            Modifier.oxytocinQuickActionsGlass(shape, hazeState, quickActionsTint)
+        } else {
+            Modifier.infinitySurfaceModifier(
+                variant = InfinitySurfaceVariant.SHEET,
+                shape = shape,
+                hazeState = hazeState,
+            )
+        }
+        Box(Modifier.widthIn(min = 232.dp, max = 300.dp).then(glass)) {
+            CompositionLocalProvider(
+                LocalInfinityHazeState provides null,
+                LocalContentColor provides InfinityTokens.palette().foreground,
+            ) {
                 Box(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
                     content()
                 }

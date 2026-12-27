@@ -33,6 +33,19 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
+/** The glass treatment used by the player's Full-Screen quick actions panel. */
+@Composable
+internal fun Modifier.oxytocinQuickActionsGlass(
+    shape: Shape,
+    hazeState: HazeState?,
+    chromeTint: Color,
+): Modifier = infinitySurfaceModifier(
+    variant = InfinitySurfaceVariant.SHEET,
+    shape = shape,
+    hazeState = hazeState,
+    customTint = chromeTint.copy(alpha = 0.58f),
+)
+
 /**
  * Curvature-wrapping optical studio light catch for Enhanced Textures (OFF by default).
  * Uses `drawOutline` with a smooth 4-stop ease-out gradient fading to `topLight.copy(alpha = 0f)`

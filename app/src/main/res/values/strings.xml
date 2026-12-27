@@ -1511,8 +1511,6 @@
     <string name="settings_tablet_layout_desc">Use tablet-style miniplayer on phones</string>
     <string name="settings_audio_quality_badges">Audio Quality Badges</string>
     <string name="settings_audio_quality_badges_desc">Display codec and bitrate information</string>
-    <string name="settings_quality_pill_blur">Blur quality badge</string>
-    <string name="settings_quality_pill_blur_desc">Use the app’s blur for the quality badge</string>
     <string name="settings_show_lyrics_player">Show Lyrics</string>
     <string name="settings_show_lyrics_player_desc">Display synchronized lyrics in player</string>
     <string name="settings_lyrics_transition">Lyrics Transition</string>

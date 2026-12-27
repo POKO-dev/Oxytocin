@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.blur
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinQuickActionsGlass
+import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmMenuItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
@@ -233,6 +235,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -1133,6 +1136,12 @@ fun LibraryScreen(
         }
     }
     val activeHeaderKey = headerCanvas?.preferredAnimationUrl?.let { "$headerAlbumKey/canvas:$it" } ?: headerAlbumKey
+    val quickActionsPalette = rememberLivingAmbientPalette(currentSong?.artworkUri ?: heroArtUri)
+    val quickActionsTint by animateColorAsState(
+        targetValue = quickActionsPalette.chromeTint,
+        animationSpec = InfinityMotion.baseTween(),
+        label = "library_quick_actions_tint",
+    )
     var libraryRootTop by remember { mutableFloatStateOf(0f) }
     var libraryListTop by remember { mutableFloatStateOf(0f) }
     val pastLibraryActionRow by remember(selectedTabIndex, playlistViewType, albumViewType, artistViewType) {
@@ -1486,9 +1495,8 @@ fun LibraryScreen(
 
                         // Single anchored top-right action trigger + spring-expanding frosted contextual tray
                         val showSortAction = utilTabId == "SONGS" || utilTabId == "ALBUMS" || utilTabId == "DATES" || utilTabId == "PLAYLISTS" || utilTabId == "EXPLORER"
-                        val pillFill = libPalette.fillBar
                         Row(
-                            modifier = Modifier.offset(y = (8f * (1f - collapsedFraction)).dp),
+                            modifier = Modifier.offset(y = (12f * (1f - collapsedFraction)).dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -1503,13 +1511,12 @@ fun LibraryScreen(
                                     animationSpec = InfinityMotion.fastTween(),
                                 ) + fadeOut(InfinityMotion.fastTween()),
                             ) {
-                                InfinitySurface(
-                                    variant = InfinitySurfaceVariant.PILL,
-                                    shape = CircleShape,
-                                    hazeState = headerHazeState,
-                                    customTint = pillFill,
-                                    borderWidth = 0.dp,
-                                    modifier = Modifier.height(40.dp),
+                                Box(
+                                    Modifier.height(40.dp).oxytocinQuickActionsGlass(
+                                        shape = CircleShape,
+                                        hazeState = headerHazeState,
+                                        chromeTint = quickActionsTint,
+                                    ),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -1604,11 +1611,13 @@ fun LibraryScreen(
                             // Keep the trigger visually light over the artwork; the
                             // actions themselves live in the frosted expanding tray.
                             val togglePillSrc = remember { MutableInteractionSource() }
+                            val optionsLabel = if (headerToolsExpanded) "Close options" else "Library options"
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .infinityPress(interactionSource = togglePillSrc, pressedScale = 0.90f)
                                     .clip(CircleShape)
+                                    .semantics { contentDescription = optionsLabel }
                                     .clickable(
                                         interactionSource = togglePillSrc,
                                         indication = null,
@@ -1618,9 +1627,7 @@ fun LibraryScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = RhythmIcons.Tune,
-                                    contentDescription = if (headerToolsExpanded) "Close options" else "Library options",
+                                OxytocinIcons.Menu3Bars(
                                     tint = headerTitleColor,
                                     modifier = Modifier.size(21.dp),
                                 )
@@ -2493,6 +2500,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderViewMenu = false },
         modifier = popoverPosition,
+        quickActionsTint = quickActionsTint,
     ) {
         if (headerGridScale != null) {
         val scaleOptions = listOf(
@@ -2541,6 +2549,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderSortMenu = false },
         modifier = popoverPosition,
+        quickActionsTint = quickActionsTint,
     ) {
         when (utilTabId) {
             "PLAYLISTS" -> {
@@ -2653,6 +2662,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showExplorerFolderActions = false },
         modifier = popoverPosition,
+        quickActionsTint = quickActionsTint,
     ) {
         val options = explorerFolderActions
         val playLabel = stringResource(R.string.explorertabcontent_play_folder_as_playlist)

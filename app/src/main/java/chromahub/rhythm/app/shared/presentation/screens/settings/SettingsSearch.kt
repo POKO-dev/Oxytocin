@@ -2118,15 +2118,6 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             parentScreen = context.getString(R.string.settings_player_customization)
         ))
         add(SearchableSettingItem(
-            id = "player_quality_pill_blur",
-            title = context.getString(R.string.settings_quality_pill_blur),
-            description = context.getString(R.string.settings_quality_pill_blur_desc),
-            keywords = listOf("quality", "badge", "blur", "player"),
-            icon = MaterialSymbolIcon("blur_on"),
-            route = SettingsRoutes.PLAYER_CUSTOMIZATION,
-            parentScreen = context.getString(R.string.settings_player_customization),
-        ))
-        add(SearchableSettingItem(
             id = "expressive_quality_badge_always_visible",
             title = context.getString(R.string.settings_expressive_quality_badge_always_visible),
             description = context.getString(R.string.settings_expressive_quality_badge_always_visible_desc),
