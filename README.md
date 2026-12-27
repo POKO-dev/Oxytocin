@@ -1,80 +1,60 @@
 <div align="center">
 
-<img src="docs/assets/oxytocin-icon.png" alt="Oxytocin Icon" width="108" height="108" />
+<img src="docs/assets/oxytocin-icon.png" alt="Oxytocin icon" width="108" height="108" />
 
 # Oxytocin
 
-**A clean, calm, offline-first music player for Android.**
+**Your music, your way.**
 
-No accounts. No ads. No clutter. Just your music library, hi-res audio, animated album covers, synced lyrics, and an interactive 3D soundstage.
+An open-source Android music player for your local collection, with a player that brings your music, artwork, and lyrics together.
 
-<p>
-  <a href="https://github.com/POKO-dev/Oxytocin/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Latest%20APK-EC6CA6?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
-  </a>
-  <a href="https://github.com/POKO-dev/Oxytocin/releases/latest">
-    <img src="https://img.shields.io/github/v/release/POKO-dev/Oxytocin?style=for-the-badge&label=Version&color=7C8CFF" alt="Latest Release" />
-  </a>
-</p>
+[Download Oxytocin](https://github.com/POKO-dev/Oxytocin/releases/latest) · [Report an issue](https://github.com/POKO-dev/Oxytocin/issues)
 
-<p>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-1E2433?style=flat-square" alt="Android 8+" />
-  <img src="https://img.shields.io/badge/License-GPL--3.0-1E2433?style=flat-square" alt="GPL-3.0" />
-  <img src="https://img.shields.io/badge/Offline%20First-No%20Ads%20%7C%20No%20Account-1E2433?style=flat-square" alt="Offline First" />
-</p>
+Android 8.0 and later · GPL-3.0-or-later
 
 </div>
 
----
+## Made for listening
 
-## Why Oxytocin?
+Oxytocin puts your music library within easy reach, whether you're playing a favorite album, building a playlist, or rediscovering something you haven't heard in a while. Browse your own files offline and make the player feel at home with your collection.
 
-Most music players feel either outdated or overloaded with feeds, upsells, and visual noise. **Oxytocin** focuses on what actually matters when you press play — fast access to your local library, crisp typography, smooth motion, and an immersive player that adapts naturally to every album cover.
+Album artwork, frosted controls, and smooth motion give the app its own character. Themes and optional visual effects let you shape the look around the way you listen.
 
----
+## Your library
 
-## Highlights
+- Browse songs, albums, artists, playlists, and folders, with search, sorting, and filters to find what you want.
+- Choose which folders to scan and filter out audio you don't want in your music library.
+- Create playlists, keep favorites close, and import or export playlists in supported formats.
+- Explore smart playlists, listening history, and a queue that can suggest what to play next.
+- Connect supported streaming services and bring their music alongside your local collection.
 
-- **Immersive Now Playing:** Edge-to-edge album artwork that dissolves smoothly into a color-matched ambient backdrop, centered typography, borderless frosted controls, and full-screen animated album art when available.
-- **Clear Audio Quality & Dolby Logos:** Gold hi-res readouts (`24-bit · 96 kHz`), teal lossless (`16-bit · 44.1 kHz`), clean `Lossy` labels, and authentic Dolby emblems for Atmos, TrueHD, Digital+, AC-4, and Digital tracks.
-- **Interactive 3D Soundstage:** Visualize where vocals, bass, drums, and surround channels sit during playback, then move your listening position and head angle in real time.
-- **Two-Stage Synced Lyrics:** Pull up the bottom **Lyrics** bar for a quick three-line peek without leaving the player, or tap to open full-screen synced lyrics with word-by-word highlighting and depth blur.
-- **Smart Queue That Learns You:** Picks upcoming songs from tracks you finish, skips you avoid, songs you listen to together, and time of day — never trapped in a single genre.
-- **Offline Covers & Lyrics:** Download animated covers, high-resolution artwork, word-synced lyrics, and metadata in bulk so your library stays rich even in airplane mode.
-- **Clean Typography & Optional Sakura Pink Theme:** Uses bundled multi-weight **Inter** by default (with custom TTF font import supported), plus an optional pastel **Sakura Pink** theme tucked under **Settings → Look & Feel**.
-- **Built for Everyday Android:** Fast differential library scanning, WhatsApp/voice-note & lossy folder filters on first launch, built-in **Software Update** checker, HyperOS Super Island focus lyrics, optional **Cute Cats** companion, and experimental **HDR Display** support.
+## Your listening experience
 
----
+- Enjoy an artwork-focused player, a mini-player, playback controls, and a queue that stays close at hand.
+- Follow synced lyrics in the player or open the full lyrics view. Word-by-word highlighting is available when the lyrics support it.
+- View available audio quality and signal information, adjust your sound with the equalizer, and explore spatial audio controls.
+- Use offline artwork and lyrics where available, with animated covers for supported albums.
+- Personalize the app with light, dark, and AMOLED appearances, fonts, blur controls, and optional visual effects. Supported devices can also use experimental HDR and live notifications.
 
-## Download & Install in 30 Seconds
+Some artwork, lyrics, and streaming features depend on an internet connection, a compatible service, or the information available for a track. Audio and display features vary by device.
 
-New to GitHub? Here is all you need to do:
+## Get started
 
-1. Tap **[Download Latest APK](https://github.com/POKO-dev/Oxytocin/releases/latest)** above.
-2. Download **`Oxytocin-*-githubRelease-arm64-v8a.apk`** (fits almost every modern Android phone).
-   - If Android says the file is incompatible, grab the universal **`Oxytocin-*-githubRelease.apk`** instead.
-3. Open the downloaded file from your notification bar or **Files → Downloads**.
-4. Allow **Install unknown apps** if Android asks, then tap **Install**.
-5. Pick your music folder on launch and start listening.
+1. Open the [latest release](https://github.com/POKO-dev/Oxytocin/releases/latest).
+2. Download the ARM64 APK for a compatible phone, or choose the universal APK if you need broader device support.
+3. Open the downloaded APK and follow Android's installation prompts.
+4. Allow music access and choose your library settings, then start listening.
 
-Future updates install right inside the app from **Settings → Updates & About → Software Update**.
+## Build from source
 
----
-
-## Build From Source
+Clone the repository and open it in Android Studio, or use the Gradle wrapper with a configured Android SDK and JDK 17.
 
 ```bash
 git clone https://github.com/POKO-dev/Oxytocin.git
 cd Oxytocin
-./gradlew assembleGithubRelease
+./gradlew assembleGithubDebug
 ```
 
----
+## License
 
-## Credits & License
-
-Oxytocin is free, open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0-or-later)**.
-
-- **Main Developer:** [POKO-dev](https://github.com/POKO-dev)
-- **Original Base Project:** [Rhythm](https://github.com/cromaguy/Rhythm) by Anjishnu Nandi (`cromaguy`) — GPL-3.0
-- **Audio DSP & Lyrics Blur Reference:** [Mochy Music](https://github.com/realidkroo/Mochy-Music) by `realidkroo` — GPL-3.0
+Oxytocin is free software distributed under the [GNU General Public License, version 3 or later](LICENSE). Developed by [POKO-dev](https://github.com/POKO-dev).
