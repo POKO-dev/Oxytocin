@@ -13,7 +13,6 @@ import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAd
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 import chromahub.rhythm.app.shared.presentation.components.common.dragToSelect
 
-import androidx.compose.ui.draw.blur
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
@@ -22,6 +21,8 @@ import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPa
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmMenuItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySubSegmentedRail
@@ -90,7 +91,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -98,7 +98,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -223,7 +222,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -473,7 +471,6 @@ fun LibraryScreen(
     }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(initialTabIndex) }
-    var expandedHeaderHeight by remember { mutableIntStateOf(0) }
     val pagerState = rememberPagerState(initialPage = selectedTabIndex) { tabs.size }
     var lastRouteTab by rememberSaveable { mutableStateOf(initialTab) }
     LaunchedEffect(initialTab) {
@@ -1144,7 +1141,7 @@ fun LibraryScreen(
     )
     var libraryRootTop by remember { mutableFloatStateOf(0f) }
     var libraryListTop by remember { mutableFloatStateOf(0f) }
-    val pastLibraryActionRow by remember(selectedTabIndex, playlistViewType, albumViewType, artistViewType) {
+    val pastLibraryActionRow by remember(selectedTabIndex, visibleTabIds, playlistViewType, albumViewType, artistViewType) {
         derivedStateOf {
             when (visibleTabIds.getOrNull(selectedTabIndex)) {
                 "SONGS" -> songsListState.firstVisibleItemIndex > 0 || songsListState.firstVisibleItemScrollOffset > 72
@@ -1174,33 +1171,59 @@ fun LibraryScreen(
         showHeaderViewMenu = false
         showExplorerFolderActions = false
     }
+    val libraryPalette = InfinityTokens.palette()
+    val hasHeaderArtwork = headerCanvas?.preferredAnimationUrl != null || heroArtUri != null
+    val immersiveCover = libraryImmersiveArtworkEnabled && hasHeaderArtwork
+    val headerTabId = visibleTabIds.getOrNull(selectedTabIndex)
+    val isHeaderCollapsed by remember(headerTabId, albumViewType, playlistViewType) {
+        derivedStateOf {
+            when (headerTabId) {
+                "SONGS" -> songsListState.firstVisibleItemIndex > 0 || songsListState.firstVisibleItemScrollOffset > 36
+                "LIKED" -> likedSongsListState.firstVisibleItemIndex > 0 || likedSongsListState.firstVisibleItemScrollOffset > 36
+                "ALBUMS" -> (if (albumViewType == AlbumViewType.GRID) albumsGridState.firstVisibleItemIndex else albumsListState.firstVisibleItemIndex) > 0
+                "PLAYLISTS" -> (if (playlistViewType == PlaylistViewType.GRID) playlistsGridState.firstVisibleItemIndex else playlistsListState.firstVisibleItemIndex) > 0
+                else -> false
+            }
+        }
+    }
+    val collapsedFraction by animateFloatAsState(
+        targetValue = if (isHeaderCollapsed) 1f else 0f,
+        animationSpec = tween(220),
+        label = "library_header_collapse",
+    )
+    val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        (132f - 54f * collapsedFraction).dp
+    val headerHazeState = rememberHazeState()
+
     Box(Modifier.fillMaxSize().onGloballyPositioned { libraryRootTop = it.positionInRoot().y }) {
     CompositionLocalProvider(LocalLibraryFastScroll provides libraryFastScroll) {
+    Box(Modifier.fillMaxSize().background(libraryPalette.background).hazeSource(state = libraryPopupHaze)) {
+        if (immersiveCover) {
+            LibraryHeaderBackdrop(
+                artwork = heroArtUri,
+                canvas = headerCanvas,
+                artworkKey = activeHeaderKey,
+                headerHeight = headerHeight,
+                immersive = true,
+                smoothBlend = librarySmoothCoverBlend,
+                tabActive = tabActive,
+                hazeState = headerHazeState,
+            )
+        }
     Scaffold(
-        modifier = Modifier.fillMaxSize().hazeSource(state = libraryPopupHaze),
-        containerColor = InfinityTokens.palette().background,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
-            val libPalette = InfinityTokens.palette()
-            val currentArt = heroArtUri
-            val topBandLuminance by produceState(initialValue = 0.25f, currentArt) {
-                value = currentArt?.let { sampleTopBandLuminance(context, it) } ?: 0.25f
-            }
-            val adaptiveTopScrimAlpha by animateFloatAsState(
-                targetValue = (0.20f + (topBandLuminance - 0.22f).coerceAtLeast(0f) * 0.72f).coerceIn(0.20f, 0.68f),
-                animationSpec = tween(320),
-                label = "oxytocin_lib_top_scrim",
-            )
-            val hasHeaderArtwork = headerCanvas?.preferredAnimationUrl != null || heroArtUri != null
             val headerTitleColor by animateColorAsState(
-                targetValue = if (hasHeaderArtwork) Color.White else libPalette.foreground,
+                targetValue = if (hasHeaderArtwork) Color.White else libraryPalette.foreground,
                 animationSpec = tween(260),
-                label = "oxytocin_lib_title_color",
+                label = "library_title_color",
             )
             val headerSubColor by animateColorAsState(
-                targetValue = if (hasHeaderArtwork) Color.White.copy(alpha = 0.80f) else libPalette.mutedForeground,
+                targetValue = if (hasHeaderArtwork) Color.White.copy(alpha = 0.87f) else libraryPalette.mutedForeground,
                 animationSpec = tween(260),
-                label = "oxytocin_lib_sub_color",
+                label = "library_subtitle_color",
             )
             val headerTextShadow = if (hasHeaderArtwork) {
                 androidx.compose.ui.graphics.Shadow(
@@ -1211,208 +1234,30 @@ fun LibraryScreen(
             } else {
                 androidx.compose.ui.graphics.Shadow.None
             }
-            val artTransitionBlur = remember { Animatable(0f) }
-            var lastActiveHeaderKey by remember { mutableStateOf(activeHeaderKey) }
-            LaunchedEffect(activeHeaderKey) {
-                if (activeHeaderKey != lastActiveHeaderKey) {
-                    lastActiveHeaderKey = activeHeaderKey
-                    artTransitionBlur.snapTo(1f)
-                    artTransitionBlur.animateTo(0f, tween(360, easing = InfinityMotion.EasePhysical))
-                }
-            }
-            val headerTabId = visibleTabIds.getOrNull(selectedTabIndex)
-            val isHeaderCollapsed by remember(headerTabId, albumViewType, playlistViewType) {
-                derivedStateOf {
-                    when (headerTabId) {
-                        "SONGS" -> songsListState.firstVisibleItemIndex > 0 || songsListState.firstVisibleItemScrollOffset > 36
-                        "LIKED" -> likedSongsListState.firstVisibleItemIndex > 0 || likedSongsListState.firstVisibleItemScrollOffset > 36
-                        "ALBUMS" -> (if (albumViewType == AlbumViewType.GRID) albumsGridState.firstVisibleItemIndex else albumsListState.firstVisibleItemIndex) > 0
-                        "PLAYLISTS" -> (if (playlistViewType == PlaylistViewType.GRID) playlistsGridState.firstVisibleItemIndex else playlistsListState.firstVisibleItemIndex) > 0
-                        else -> false
-                    }
-                }
-            }
-            val collapsedFraction by animateFloatAsState(
-                targetValue = if (isHeaderCollapsed) 1f else 0f,
-                animationSpec = tween(220),
-                label = "oxytocin_lib_header_collapse",
-            )
-            val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val headerHazeState = rememberHazeState()
-            val libHeroAmbient = chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette(
-                if (libraryImmersiveArtworkEnabled) heroArtUri else null
-            )
-            val targetHeaderBodyDp = (132f - 54f * collapsedFraction).dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(topInset + targetHeaderBodyDp)
+                    .height(headerHeight)
                     .clipToBounds()
-                    .graphicsLayer { clip = true }
             ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .hazeSource(state = headerHazeState),
-                ) {
-                // Only animates when canonical album/canvas key actually changes — ZERO flicker for same-album tracks!
-                AnimatedContent(
-                    targetState = Triple(activeHeaderKey, headerCanvas, heroArtUri),
-                    contentKey = { it.first },
-                    transitionSpec = {
-                        (fadeIn(tween(380, easing = InfinityMotion.EasePhysical)) +
-                            scaleIn(
-                                initialScale = 1.07f,
-                                animationSpec = tween(420, easing = InfinityMotion.EasePhysical),
-                            ) +
-                            slideInVertically(animationSpec = tween(380, easing = InfinityMotion.EasePhysical)) { it / 16 }) togetherWith
-                            (fadeOut(tween(260)) +
-                                scaleOut(targetScale = 0.96f, animationSpec = tween(260)))
-                    },
-                    modifier = Modifier
-                        .matchParentSize()
-                        .then(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && artTransitionBlur.value > 0.02f) {
-                                Modifier.graphicsLayer {
-                                    val px = (artTransitionBlur.value * 16.dp.toPx()).coerceAtLeast(0.5f)
-                                    renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                        px,
-                                        px,
-                                        android.graphics.Shader.TileMode.CLAMP,
-                                    ).asComposeRenderEffect()
-                                }
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    label = "oxytocin_lib_hero_art",
-                ) { (_, canvas, artUri) ->
-                    if (canvas?.preferredAnimationUrl != null) {
-                        // Static top-aligned underlayer guarantees zero black flash or stretch while animated cover loads
-                        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-                            if (artUri != null) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(artUri)
-                                        .size(Size.ORIGINAL)
-                                        .precision(Precision.INEXACT)
-                                        .crossfade(false)
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    alignment = Alignment.TopCenter,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            alpha = if (libPalette.isDark) 0.88f else 0.72f
-                                        },
-                                )
-                            }
-                            chromahub.rhythm.app.shared.presentation.components.player.CanvasArtworkPlayer(
-                                primaryUrl = canvas.animated,
-                                fallbackUrl = canvas.videoUrl,
-                                isPlaying = true,
-                                alwaysPlay = true,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        alpha = if (libPalette.isDark) 0.94f else 0.78f
-                                    },
-                            )
-                        }
-                    } else if (artUri != null) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(artUri)
-                                .size(Size.ORIGINAL)
-                                .precision(Precision.INEXACT)
-                                .crossfade(false)
-                                .build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.TopCenter,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    alpha = if (libraryImmersiveArtworkEnabled) {
-                                        if (libPalette.isDark) 0.96f else 0.86f
-                                    } else {
-                                        if (libPalette.isDark) 0.84f else 0.66f
-                                    }
-                                },
-                        )
-                    }
-                }
-                if (hasHeaderArtwork) {
-                    if (libraryImmersiveArtworkEnabled) {
-                        // Smart artwork-color gradient dissolve — pulls cover art deeper with zero black cutoff
-                        val gradientSpace = libPalette.background.colorSpace
-                        val seamColor = libHeroAmbient.seamLeft.convert(gradientSpace)
-                        val deepColor = libHeroAmbient.deep.convert(gradientSpace)
-                        val gradientBlack = Color.Black.convert(gradientSpace)
-                        val seamClear = seamColor.copy(alpha = 0f)
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.00f to gradientBlack.copy(alpha = (adaptiveTopScrimAlpha * 0.56f).coerceIn(0.18f, 0.34f)),
-                                        0.45f to seamClear,
-                                        0.76f to seamColor.copy(alpha = 0.42f),
-                                        0.90f to deepColor.copy(alpha = 0.55f),
-                                        1.00f to libPalette.background.copy(alpha = 0.72f),
-                                    )
-                                ),
-                        )
-                    } else {
-                        // Adaptive luminance top scrim + soft feathered bottom dissolve into Library background
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Black.convert(libPalette.background.colorSpace).copy(alpha = (adaptiveTopScrimAlpha + 0.12f).coerceAtMost(0.76f)),
-                                        0.38f to Color.Black.convert(libPalette.background.colorSpace).copy(alpha = adaptiveTopScrimAlpha * 0.62f),
-                                        0.66f to libPalette.background.copy(alpha = 0.24f),
-                                        0.86f to libPalette.background.copy(alpha = 0.78f),
-                                        1.0f to libPalette.background,
-                                    )
-                                ),
-                        )
-                    }
-                }
-                }
-                if (librarySmoothCoverBlend && hasHeaderArtwork && headerCanvas?.preferredAnimationUrl == null) {
-                    InfinitySurface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                val mask = Color.White
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to mask.copy(alpha = 0f),
-                                        1f to mask,
-                                    ),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                                )
-                            },
-                        variant = InfinitySurfaceVariant.CONTROL,
-                        shape = RoundedCornerShape(0.dp),
+                if (!immersiveCover && hasHeaderArtwork) {
+                    LibraryHeaderBackdrop(
+                        artwork = heroArtUri,
+                        canvas = headerCanvas,
+                        artworkKey = activeHeaderKey,
+                        headerHeight = headerHeight,
+                        immersive = false,
+                        smoothBlend = librarySmoothCoverBlend,
+                        tabActive = tabActive,
                         hazeState = headerHazeState,
-                        customTint = Color.Transparent,
-                    ) {}
+                    )
+                } else if (!hasHeaderArtwork) {
+                    Box(Modifier.matchParentSize().background(libraryPalette.background).hazeSource(state = headerHazeState))
                 }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .onGloballyPositioned { coordinates ->
-                            expandedHeaderHeight = coordinates.size.height
-                        }
                         .padding(
                             start = 20.dp,
                             end = 16.dp,
@@ -1657,18 +1502,13 @@ fun LibraryScreen(
         }
     ) { paddingValues ->
         var showQualityFilters by remember { mutableStateOf(false) }
+        LaunchedEffect(headerTabId, showLibraryFilterChips, tabActive) {
+            showQualityFilters = false
+        }
         BackHandler(enabled = tabActive && showQualityFilters) {
             showQualityFilters = false
         }
         Box(Modifier.fillMaxSize().padding(paddingValues)) {
-            val art = heroArtUri
-            if (libraryImmersiveArtworkEnabled && art != null) {
-                LibraryCoverBleed(
-                    artwork = art,
-                    headerHeight = paddingValues.calculateTopPadding(),
-                    background = InfinityTokens.palette().background,
-                )
-            }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1745,17 +1585,18 @@ fun LibraryScreen(
                         scrollCurrentTabToPlayingOrTop()
                     }
                 }
-                InfinitySegmentedRail(
-                    items = segmentItems,
-                    selected = selectedTabIndex,
-                    onSelect = { index ->
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                        if (index != selectedTabIndex) {
-                            selectedTabIndex = index
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CompositionLocalProvider(LocalInfinityHazeState provides if (immersiveCover) headerHazeState else null) {
+                    InfinitySegmentedRail(
+                        items = segmentItems,
+                        selected = selectedTabIndex,
+                        onSelect = { index ->
+                            if (index != selectedTabIndex) {
+                                selectedTabIndex = index
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             val isMediaScanning by musicViewModel.isMediaScanning.collectAsState()
@@ -2049,8 +1890,10 @@ fun LibraryScreen(
                                                         }
                                                         AnimatedVisibility(
                                                             visible = showLibraryFilterChips && showQualityFilters,
-                                                            enter = expandVertically() + fadeIn(),
-                                                            exit = shrinkVertically() + fadeOut(),
+                                                            enter = expandVertically(animationSpec = InfinityMotion.tactileSpring()) +
+                                                                fadeIn(InfinityMotion.fastTween()),
+                                                            exit = shrinkVertically(animationSpec = InfinityMotion.fastTween()) +
+                                                                fadeOut(InfinityMotion.fastTween()),
                                                         ) {
                                                             val subSegmentItems = remember(categories, context) {
                                                                 categories.map { category ->
@@ -2457,14 +2300,19 @@ fun LibraryScreen(
         }
     }
     }
+    }
     chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
         hazeState = libraryPopupHaze,
-        visible = progressiveScrollBlur && pastLibraryActionRow && libraryListTop > libraryRootTop,
+        visible = tabActive && progressiveScrollBlur && !isListAtTop && pastLibraryActionRow && libraryListTop > libraryRootTop,
         modifier = Modifier.offset { IntOffset(0, (libraryListTop - libraryRootTop).roundToInt()) },
     )
     AnimatedVisibility(
-        visible = libraryScrollToTop && !isListAtTop && !showHeaderViewMenu && !showHeaderSortMenu,
-        modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = baseLibraryBottomPadding + 70.dp),
+        visible = tabActive && libraryScrollToTop && !isListAtTop && !isSelectionMode &&
+            !showHeaderViewMenu && !showHeaderSortMenu && !showExplorerFolderActions,
+        modifier = Modifier.align(Alignment.BottomStart).padding(
+            start = 16.dp,
+            bottom = baseLibraryBottomPadding + if (showLibraryBottomBarAlways) 70.dp else 16.dp,
+        ),
         enter = fadeIn(InfinityMotion.fastTween()) + scaleIn(initialScale = 0.90f, animationSpec = InfinityMotion.tactileSpring()),
         exit = fadeOut(InfinityMotion.fastTween()) + scaleOut(targetScale = 0.90f, animationSpec = InfinityMotion.fastTween()),
     ) {
@@ -2860,33 +2708,151 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryCoverBleed(artwork: Uri, headerHeight: Dp, background: Color) {
+private fun LibraryHeaderBackdrop(
+    artwork: Uri?,
+    canvas: CanvasArtwork?,
+    artworkKey: String,
+    headerHeight: Dp,
+    immersive: Boolean,
+    smoothBlend: Boolean,
+    tabActive: Boolean,
+    hazeState: dev.chrisbanes.haze.HazeState,
+) {
     val context = LocalContext.current
-    val coverRequest = remember(context, artwork) {
-        ImageRequest.Builder(context).data(artwork).size(Size.ORIGINAL).crossfade(false).build()
+    val palette = InfinityTokens.palette()
+    val ambient = rememberLivingAmbientPalette(if (immersive) artwork else null)
+    val blurEnabled = LocalInfinityBlurEnabled.current
+    val depth = if (immersive) 144.dp else 0.dp
+    val topBandLuminance by produceState(initialValue = 0.25f, artwork) {
+        value = artwork?.let { sampleTopBandLuminance(context, it) } ?: 0.25f
     }
-    val depth = 172.dp
-    Box(Modifier.fillMaxWidth().height(depth).clipToBounds()) {
-        AsyncImage(
-            model = coverRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxWidth()
-                .wrapContentHeight(Alignment.Top, unbounded = true)
-                .offset(y = -headerHeight)
-                .height(headerHeight + depth)
-                .blur(12.dp),
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(
-                    0f to background.copy(alpha = 0.70f),
-                    0.50f to background.copy(alpha = 0.87f),
-                    1f to background,
-                ),
-            ),
-        )
+    val topScrimStrength by animateFloatAsState(
+        targetValue = (0.20f + (topBandLuminance - 0.22f).coerceAtLeast(0f) * 0.72f).coerceIn(0.20f, 0.68f),
+        animationSpec = tween(320),
+        label = "library_cover_scrim",
+    )
+    val density = LocalDensity.current
+    val background = palette.background
+    val black = Color.Black.convert(background.colorSpace)
+    val animatedCover = canvas?.preferredAnimationUrl != null
+
+    Box(Modifier.fillMaxWidth().height(headerHeight + depth).clipToBounds()) {
+        Box(Modifier.matchParentSize().background(background).hazeSource(state = hazeState)) {
+            AnimatedContent(
+                targetState = Triple(artworkKey, canvas, artwork),
+                contentKey = { it.first },
+                transitionSpec = {
+                    (fadeIn(tween(330, easing = InfinityMotion.EasePhysical)) +
+                        scaleIn(initialScale = 1.03f, animationSpec = tween(360))) togetherWith
+                        fadeOut(tween(230))
+                },
+                modifier = Modifier.matchParentSize(),
+                label = "library_cover_transition",
+            ) { (_, currentCanvas, artworkUri) ->
+                Box(Modifier.fillMaxSize().clipToBounds()) {
+                    if (artworkUri != null) {
+                        val request = remember(context, artworkUri) {
+                            ImageRequest.Builder(context)
+                                .data(artworkUri)
+                                .size(Size.ORIGINAL)
+                                .precision(Precision.INEXACT)
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = request,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                alpha = when {
+                                    immersive && palette.isDark -> 0.96f
+                                    immersive -> 0.86f
+                                    palette.isDark && currentCanvas?.preferredAnimationUrl != null -> 0.88f
+                                    palette.isDark -> 0.84f
+                                    currentCanvas?.preferredAnimationUrl != null -> 0.72f
+                                    else -> 0.66f
+                                }
+                            },
+                        )
+                    }
+                    if (currentCanvas?.preferredAnimationUrl != null) {
+                        chromahub.rhythm.app.shared.presentation.components.player.CanvasArtworkPlayer(
+                            primaryUrl = currentCanvas.animated,
+                            fallbackUrl = currentCanvas.videoUrl,
+                            isPlaying = tabActive,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                alpha = if (palette.isDark) 0.94f else 0.78f
+                            },
+                        )
+                    }
+                }
+            }
+            if (immersive) {
+                val coverTint = ambient.deep.convert(background.colorSpace)
+                Box(
+                    Modifier.fillMaxWidth().height(headerHeight).background(
+                        Brush.verticalGradient(
+                            0f to black.copy(alpha = (topScrimStrength + 0.12f).coerceAtMost(0.76f)),
+                            0.58f to black.copy(alpha = topScrimStrength),
+                            1f to black.copy(alpha = 0f),
+                        )
+                    )
+                )
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to coverTint.copy(alpha = 0f),
+                            0.35f to coverTint.copy(alpha = 0.34f),
+                            0.70f to background.copy(alpha = 0.86f),
+                            1f to background,
+                            startY = with(density) { (headerHeight - 22.dp).toPx() },
+                            endY = with(density) { (headerHeight + depth).toPx() },
+                        )
+                    )
+                )
+            } else {
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to black.copy(alpha = (topScrimStrength + 0.12f).coerceAtMost(0.76f)),
+                            0.38f to black.copy(alpha = topScrimStrength * 0.62f),
+                            0.66f to background.copy(alpha = 0.24f),
+                            0.86f to background.copy(alpha = 0.78f),
+                            1f to background,
+                        )
+                    )
+                )
+            }
+        }
+        if (blurEnabled && (immersive || (smoothBlend && !animatedCover))) {
+            val preBlend = when {
+                smoothBlend && !animatedCover -> if (immersive) 26.dp else 54.dp
+                else -> 0.dp
+            }
+            InfinitySurface(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(depth + preBlend)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithCache {
+                        val mask = Color.White
+                        val fade = Brush.verticalGradient(
+                            0f to mask.copy(alpha = 0f),
+                            0.52f to mask.copy(alpha = if (immersive) 0.76f else 0.5f),
+                            1f to mask,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = fade, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        }
+                    },
+                variant = InfinitySurfaceVariant.CONTROL,
+                shape = RoundedCornerShape(0.dp),
+                hazeState = hazeState,
+                customTint = Color.Transparent,
+            ) {}
+        }
     }
 }
 
@@ -3244,10 +3210,11 @@ fun SingleCardSongsContent(
                 }
             }
 
-            val songFastScrollLabelProvider = remember(preparedSongs, sortOrder) {
+            val songIndexOffset = if (headerContent != null) 1 else 0
+            val songFastScrollLabelProvider = remember(preparedSongs, sortOrder, songIndexOffset) {
                 { index: Int ->
                     songFastScrollLabel(
-                        song = preparedSongs.getOrNull(index),
+                        song = preparedSongs.getOrNull((index - songIndexOffset).coerceAtLeast(0)),
                         sortOrder = sortOrder
                     )
                 }

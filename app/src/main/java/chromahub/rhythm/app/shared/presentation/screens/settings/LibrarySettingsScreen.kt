@@ -168,7 +168,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
     val appSettings = AppSettings.getInstance(context)
     val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
 
     val libraryCombineDiscs by appSettings.libraryCombineDiscs.collectAsState()
     val showLibraryBottomBarAlways by appSettings.showLibraryBottomBarAlways.collectAsState()
@@ -181,7 +180,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     val losslessArtwork by appSettings.losslessArtwork.collectAsState()
     val albumBottomSheetGradientBlur by appSettings.albumBottomSheetGradientBlur.collectAsState()
     val albumHideAbout by appSettings.albumHideAbout.collectAsState()
-    val lyricallyApiEnabled by appSettings.lyricallyApiEnabled.collectAsState()
     val autoFetchArtwork by appSettings.autoFetchArtwork.collectAsState()
     val artistArtworkSource by appSettings.artistArtworkSource.collectAsState()
     val libraryHideHeaderTitle by appSettings.libraryHideHeaderTitle.collectAsState()
@@ -223,20 +221,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
             SettingGroup(
                 title = context.getString(R.string.settings_library_group_organization),
                 items = listOf(
-                    SettingItem(
-                        MaterialSymbolIcon("drag_handle"),
-                        "Fast scrollbar",
-                        "Drag through long lists quickly",
-                        toggleState = showAlphabetBar,
-                        onToggleChange = { appSettings.setShowAlphabetBar(it) },
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("vertical_align_top"),
-                        "Scroll to top",
-                        "Show a button to return to the top of the list",
-                        toggleState = showScrollToTop,
-                        onToggleChange = { appSettings.setShowScrollToTop(it) },
-                    ),
                     SettingItem(
                         MaterialSymbolIcon("reorder"),
                         context.getString(R.string.settings_library_tab_order),
@@ -280,65 +264,78 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                 )
             ),
             SettingGroup(
-                title = "Library Header & Immersion",
-                items = buildList {
-                    add(
-                        SettingItem(
-                            MaterialSymbolIcon("blur_on"),
-                            "Smooth cover blend",
-                            "Soften the edge below the cover artwork",
-                            toggleState = librarySmoothCoverBlend,
-                            onToggleChange = { appSettings.setLibrarySmoothCoverBlend(it) },
-                        )
-                    )
-                    add(
-                        SettingItem(
-                            MaterialSymbolIcon("wallpaper", filled = libraryImmersiveArtworkEnabled),
-                            "Immersive Extended Artwork",
-                            "Pull header cover art deeper with smart artwork-matched colors instead of a dark cutoff",
-                            toggleState = libraryImmersiveArtworkEnabled,
-                            onToggleChange = { appSettings.setLibraryImmersiveArtworkEnabled(it) }
-                        )
-                    )
-                    add(
-                        SettingItem(
-                            MaterialSymbolIcon("visibility_off", filled = libraryHideHeaderAll),
-                            "Hide All Header Text",
-                            "Hide title, counts, and playtime for pure artwork immersion (off by default)",
-                            toggleState = libraryHideHeaderAll,
-                            onToggleChange = { appSettings.setLibraryHideHeaderAll(it) }
-                        )
-                    )
-                    if (!libraryHideHeaderAll) {
-                        add(
-                            SettingItem(
-                                MaterialSymbolIcon("text_fields", filled = libraryHideHeaderTitle),
-                                "Hide \"Library\" Title",
-                                "Hide the top header title while keeping counts or actions accessible",
-                                toggleState = libraryHideHeaderTitle,
-                                onToggleChange = { appSettings.setLibraryHideHeaderTitle(it) }
-                            )
-                        )
-                        add(
-                            SettingItem(
-                                MaterialSymbolIcon("format_list_numbered", filled = libraryHideHeaderCount),
-                                "Hide Item Count",
-                                "Hide track, album, artist, and playlist counts from the header",
-                                toggleState = libraryHideHeaderCount,
-                                onToggleChange = { appSettings.setLibraryHideHeaderCount(it) }
-                            )
-                        )
-                        add(
-                            SettingItem(
-                                MaterialSymbolIcon("schedule", filled = libraryHideHeaderPlaytime),
-                                "Hide Total Playtime",
-                                "Hide total library duration (e.g. 62h 27m) from the Songs header",
-                                toggleState = libraryHideHeaderPlaytime,
-                                onToggleChange = { appSettings.setLibraryHideHeaderPlaytime(it) }
-                            )
-                        )
-                    }
-                }
+                title = context.getString(R.string.settings_library_group_header_artwork),
+                items = listOf(
+                    SettingItem(
+                        MaterialSymbolIcon("blur_on"),
+                        context.getString(R.string.settings_library_smooth_cover_blend),
+                        context.getString(R.string.settings_library_smooth_cover_blend_desc),
+                        toggleState = librarySmoothCoverBlend,
+                        onToggleChange = appSettings::setLibrarySmoothCoverBlend,
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("wallpaper"),
+                        context.getString(R.string.settings_library_cover_bleed),
+                        context.getString(R.string.settings_library_cover_bleed_desc),
+                        toggleState = libraryImmersiveArtworkEnabled,
+                        onToggleChange = appSettings::setLibraryImmersiveArtworkEnabled,
+                    ),
+                )
+            ),
+            SettingGroup(
+                title = context.getString(R.string.settings_library_group_header_text),
+                items = listOf(
+                    SettingItem(
+                        MaterialSymbolIcon("visibility_off"),
+                        context.getString(R.string.settings_library_hide_header_all),
+                        null,
+                        toggleState = libraryHideHeaderAll,
+                        onToggleChange = appSettings::setLibraryHideHeaderAll,
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("text_fields"),
+                        context.getString(R.string.settings_library_hide_header_title),
+                        null,
+                        toggleState = libraryHideHeaderAll || libraryHideHeaderTitle,
+                        enabled = !libraryHideHeaderAll,
+                        onToggleChange = appSettings::setLibraryHideHeaderTitle,
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("format_list_numbered"),
+                        context.getString(R.string.settings_library_hide_header_count),
+                        null,
+                        toggleState = libraryHideHeaderAll || libraryHideHeaderCount,
+                        enabled = !libraryHideHeaderAll,
+                        onToggleChange = appSettings::setLibraryHideHeaderCount,
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("schedule"),
+                        context.getString(R.string.settings_library_hide_header_playtime),
+                        null,
+                        toggleState = libraryHideHeaderAll || libraryHideHeaderPlaytime,
+                        enabled = !libraryHideHeaderAll,
+                        onToggleChange = appSettings::setLibraryHideHeaderPlaytime,
+                    ),
+                )
+            ),
+            SettingGroup(
+                title = context.getString(R.string.settings_library_group_scrolling),
+                items = listOf(
+                    SettingItem(
+                        MaterialSymbolIcon("drag_handle"),
+                        context.getString(R.string.settings_library_fast_scrollbar),
+                        context.getString(R.string.settings_library_fast_scrollbar_desc),
+                        toggleState = showAlphabetBar,
+                        onToggleChange = { appSettings.setShowAlphabetBar(it) },
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("vertical_align_top"),
+                        context.getString(R.string.settings_library_scroll_to_top),
+                        context.getString(R.string.settings_library_scroll_to_top_desc),
+                        toggleState = showScrollToTop,
+                        onToggleChange = { appSettings.setShowScrollToTop(it) },
+                    ),
+                )
             ),
             SettingGroup(
                 title = context.getString(R.string.settings_library_group_artwork),
@@ -423,16 +420,13 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                 .padding(horizontal = 24.dp)
         ) {
             items(settingGroups, key = { "libsettings_${it.title}" }) { group ->
-                Spacer(modifier = Modifier.height(24.dp))
-
                 val materialItems = group.items.map { item ->
-                    toMaterial3SettingsItem(context = context, item = item)
+                    toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptics)
                 }
 
                 Material3SettingsGroup(
                     title = group.title,
                     items = materialItems,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             }
             item { Spacer(modifier = Modifier.height(100.dp)) }

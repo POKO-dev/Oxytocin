@@ -1083,8 +1083,8 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         ))
         add(SearchableSettingItem(
             id = "library_fast_scrollbar",
-            title = "Fast scrollbar",
-            description = "Drag through long lists quickly",
+            title = context.getString(R.string.settings_library_fast_scrollbar),
+            description = context.getString(R.string.settings_library_fast_scrollbar_desc),
             keywords = listOf("library", "fast scroll", "scrollbar"),
             icon = MaterialSymbolIcon("drag_handle"),
             route = SettingsRoutes.LIBRARY_SETTINGS,
@@ -1092,8 +1092,8 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         ))
         add(SearchableSettingItem(
             id = "library_scroll_to_top",
-            title = "Scroll to top",
-            description = "Show a button to return to the top of the list",
+            title = context.getString(R.string.settings_library_scroll_to_top),
+            description = context.getString(R.string.settings_library_scroll_to_top_desc),
             keywords = listOf("library", "scroll", "top"),
             icon = MaterialSymbolIcon("vertical_align_top"),
             route = SettingsRoutes.LIBRARY_SETTINGS,
@@ -1101,10 +1101,55 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         ))
         add(SearchableSettingItem(
             id = "library_smooth_cover_blend",
-            title = "Smooth cover blend",
-            description = "Soften the edge below the cover artwork",
+            title = context.getString(R.string.settings_library_smooth_cover_blend),
+            description = context.getString(R.string.settings_library_smooth_cover_blend_desc),
             keywords = listOf("library", "artwork", "cover", "blend", "blur"),
             icon = MaterialSymbolIcon("blur_on"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_cover_bleed",
+            title = context.getString(R.string.settings_library_cover_bleed),
+            description = context.getString(R.string.settings_library_cover_bleed_desc),
+            keywords = listOf("library", "cover", "artwork", "immersion", "header"),
+            icon = MaterialSymbolIcon("wallpaper"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_all",
+            title = context.getString(R.string.settings_library_hide_header_all),
+            description = "",
+            keywords = listOf("library", "header", "text", "hide", "title", "count", "playtime"),
+            icon = MaterialSymbolIcon("visibility_off"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_title",
+            title = context.getString(R.string.settings_library_hide_header_title),
+            description = "",
+            keywords = listOf("library", "header", "title", "hide"),
+            icon = MaterialSymbolIcon("text_fields"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_count",
+            title = context.getString(R.string.settings_library_hide_header_count),
+            description = "",
+            keywords = listOf("library", "header", "count", "hide", "tracks"),
+            icon = MaterialSymbolIcon("format_list_numbered"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_playtime",
+            title = context.getString(R.string.settings_library_hide_header_playtime),
+            description = "",
+            keywords = listOf("library", "header", "duration", "playtime", "hide"),
+            icon = MaterialSymbolIcon("schedule"),
             route = SettingsRoutes.LIBRARY_SETTINGS,
             parentScreen = context.getString(R.string.settings_library_settings),
         ))

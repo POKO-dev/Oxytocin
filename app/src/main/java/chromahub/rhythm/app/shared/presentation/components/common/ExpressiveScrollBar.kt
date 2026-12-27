@@ -23,9 +23,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -35,7 +38,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,14 +53,17 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import chromahub.rhythm.app.R
 import androidx.compose.ui.res.stringResource
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import dev.chrisbanes.haze.HazeState
 
 private data class ScrollMetrics(
@@ -710,54 +715,45 @@ fun ExpressiveScrollBar(
                     color = primaryColor
                 )
             }
-            
+        }
 
-            val displayedDragLabel = activeDragLabel ?: retainedDragLabel
-            if (dragLabelAlpha > 0f && !displayedDragLabel.isNullOrBlank()) {
-                InfinitySurface(
-                    modifier = Modifier
-                        .offset {
-                            val stats = getScrollStats()
-                            val scrollableHeight = stats.scrollableHeight
-                            val visualProgress = displayedProgress.value
-                            val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else visualProgress
-                            val handleY = displayProgress * scrollableHeight
-                            val handleHeightPx = with(density) { minHeight.toPx() }
-                            val dragLabelSizePx = with(density) { dragLabelSize.toPx() }
-                            val dragLabelGapPx = with(density) { dragLabelGap.toPx() }
-                            val dragLabelSlidePx = with(density) { dragLabelSlide.toPx() }
-                            val paddingEndPx = with(density) { paddingEnd.toPx() }
-                            val animatedWidthPx = with(density) { animatedWidth.toPx() }
-                            val trackWidthPx = with(density) { trackContainerWidth.toPx() }
-
-                            val indicatorX = trackWidthPx - paddingEndPx - animatedWidthPx
-                            val x = indicatorX - dragLabelSizePx - dragLabelGapPx - dragLabelSlidePx
-                            val y = handleY + (handleHeightPx / 2f) - (dragLabelSizePx / 2f)
-
-                            androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt())
+        val displayedDragLabel = activeDragLabel ?: retainedDragLabel
+        if (dragLabelAlpha > 0f && !displayedDragLabel.isNullOrBlank()) {
+            InfinitySurface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        val displayProgress = if (isDragging && dragProgress >= 0f) {
+                            dragProgress
+                        } else {
+                            displayedProgress.value
                         }
-                        .size(dragLabelSize)
-                        .graphicsLayer {
-                            alpha = dragLabelAlpha
-                            scaleX = dragLabelScale
-                            scaleY = dragLabelScale
-                        },
-                    shape = CircleShape,
-                    variant = InfinitySurfaceVariant.PILL,
-                    hazeState = dragLabelHazeState,
-                    contentColor = palette.foreground,
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = androidx.compose.ui.Alignment.Center
-                    ) {
-                        Text(
-                            text = displayedDragLabel,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
+                        val handleCenter = displayProgress * getScrollStats().scrollableHeight + minHeight.toPx() / 2f
+                        val labelY = (handleCenter - dragLabelSize.toPx() / 2f)
+                            .coerceIn(0f, (constraintsMaxHeight - dragLabelSize).toPx().coerceAtLeast(0f))
+                        val labelX = -(paddingEnd + animatedWidth + dragLabelGap + dragLabelSlide).toPx()
+                        IntOffset(labelX.roundToInt(), labelY.roundToInt())
                     }
-                }
+                    .height(dragLabelSize)
+                    .widthIn(min = dragLabelSize)
+                    .graphicsLayer {
+                        alpha = dragLabelAlpha
+                        scaleX = dragLabelScale
+                        scaleY = dragLabelScale
+                    },
+                shape = CircleShape,
+                variant = InfinitySurfaceVariant.PILL,
+                hazeState = dragLabelHazeState,
+                customTint = palette.fillBar,
+                contentColor = palette.foreground,
+            ) {
+                OxytocinBlurAnimatedText(
+                    text = displayedDragLabel,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.foreground,
+                    durationMs = 180,
+                )
             }
         }
     }
