@@ -881,7 +881,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
                 InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     enabled = restorePassphraseState.text.isNotBlank(),
                     onClick = {
-                        val payload = pendingEncryptedPayload ?: return@Button
+                        val payload = pendingEncryptedPayload ?: return@InfinityPillButton
                         val passphrase = restorePassphraseState.text.toString()
                         showRestorePassphraseDialog = false
                         pendingEncryptedPayload = null

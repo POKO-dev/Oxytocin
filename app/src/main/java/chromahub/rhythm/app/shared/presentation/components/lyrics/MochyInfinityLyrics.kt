@@ -122,9 +122,10 @@ private sealed class MochyLyricEntry {
         val enhanced: EnhancedLyricLine,
         val plainText: String,
         override val key: String,
+        val backing: List<EnhancedLyricLine> = emptyList(),
     ) : MochyLyricEntry() {
         override val timestampMs: Long get() = enhanced.lineTimestamp
-        override val endTimeMs: Long get() = enhanced.lineEndtime
+        override val endTimeMs: Long get() = maxOf(enhanced.lineEndtime, backing.maxOfOrNull { it.lineEndtime } ?: 0L)
     }
 
     data class SyncedLine(
@@ -189,10 +190,13 @@ private fun normalizeWordTimings(
     val nextStart = nextLineStart?.takeIf { it > lineStart }
     val explicitEnd = line.lineEndtime.takeIf { it > lineStart }
     val boundary = minOf(nextStart ?: Long.MAX_VALUE, explicitEnd ?: Long.MAX_VALUE)
-    val lastTimedWord = line.words.maxOfOrNull { word ->
-        word.timestamp.takeIf { it in lineStart until boundary } ?: lineStart
-    } ?: lineStart
-    val estimatedEnd = maxOf(fallbackEnd, lastTimedWord + MAX_WORD_SWEEP_MS)
+    val lastTimedWord = line.words
+        .filter { it.timestamp in lineStart until boundary }
+        .maxByOrNull { it.timestamp }
+    val estimatedEnd = if (lastTimedWord != null) {
+        val tail = lastTimedWord.endtime.takeIf { it > lastTimedWord.timestamp } ?: (lastTimedWord.timestamp + 450L)
+        maxOf(fallbackEnd, tail.coerceAtMost(lastTimedWord.timestamp + MAX_WORD_SWEEP_MS))
+    } else fallbackEnd
     val lineEnd = minOf(boundary, estimatedEnd)
     val count = line.words.size
     val starts = LongArray(count) { -1L }
@@ -233,6 +237,36 @@ private fun normalizeWordTimings(
         word.copy(timestamp = ts, endtime = end)
     }
     return line.copy(lineTimestamp = lineStart, lineEndtime = lineEnd, words = normalizedWords)
+}
+
+private fun EnhancedLyricLine.displayText(): String = buildString {
+    words.forEachIndexed { index, word ->
+        append(word.text)
+        if (needsSpaceAfter(word, words.getOrNull(index + 1))) append(' ')
+    }
+}.trim()
+
+private fun groupTimedVocalLines(source: List<EnhancedLyricLine>): List<MochyLyricEntry.WordLine> {
+    val ordered = source.sortedWith(compareBy({ it.lineTimestamp }, { it.background }))
+        .filter { it.displayText().isNotBlank() }
+    val primaryStarts = ordered.filterNot { it.background }.map { it.lineTimestamp }
+    val leads = mutableListOf<MochyLyricEntry.WordLine>()
+    var nextPrimaryIndex = 0
+    for (raw in ordered) {
+        while (nextPrimaryIndex < primaryStarts.size && primaryStarts[nextPrimaryIndex] <= raw.lineTimestamp) {
+            nextPrimaryIndex++
+        }
+        val line = normalizeWordTimings(raw, primaryStarts.getOrNull(nextPrimaryIndex))
+        val parent = leads.lastOrNull()
+        val overlapsPrimary = line.background && parent != null && !parent.enhanced.background &&
+            line.lineTimestamp <= parent.enhanced.lineEndtime + 200L
+        if (overlapsPrimary && parent != null) {
+            leads[leads.lastIndex] = parent.copy(backing = parent.backing + line)
+        } else {
+            leads += MochyLyricEntry.WordLine(line, line.displayText(), "voice_${leads.size}_${line.lineTimestamp}")
+        }
+    }
+    return leads
 }
 
 private fun smoothstep(edge: Float): Float {
@@ -321,28 +355,17 @@ fun MochyInfinityLyricsView(
                     }.getOrDefault(emptyList())
                 }
                 if (enhancedLines.isNotEmpty()) {
+                    val vocalLines = groupTimedVocalLines(enhancedLines)
                     val entries = buildList<MochyLyricEntry> {
-                        val firstStart = enhancedLines.first().lineTimestamp
+                        val firstStart = vocalLines.firstOrNull()?.timestampMs ?: 0L
                         if (firstStart >= MIN_INTERLUDE_GAP_MS) {
                             add(MochyLyricEntry.Interlude(0L, firstStart, "gap_intro"))
                         }
-                        enhancedLines.forEachIndexed { idx, rawLine ->
-                            val line = normalizeWordTimings(rawLine, enhancedLines.getOrNull(idx + 1)?.lineTimestamp)
-                            val plain = buildString {
-                                line.words.forEachIndexed { wIdx, w ->
-                                    append(w.text)
-                                    if (needsSpaceAfter(w, line.words.getOrNull(wIdx + 1))) {
-                                        append(' ')
-                                    }
-                                }
-                            }.trim()
-                            if (plain.isNotEmpty()) {
-                                add(MochyLyricEntry.WordLine(line, plain, "w_${idx}_${line.lineTimestamp}"))
-                            }
-                            val next = enhancedLines.getOrNull(idx + 1)
-                            val end = line.lineEndtime.takeIf { it > line.lineTimestamp }
-                            if (next != null && end != null && next.lineTimestamp - end >= MIN_INTERLUDE_GAP_MS) {
-                                add(MochyLyricEntry.Interlude(end, next.lineTimestamp, "gap_${idx}_$end"))
+                        vocalLines.forEachIndexed { index, line ->
+                            add(line)
+                            val nextStart = vocalLines.getOrNull(index + 1)?.timestampMs
+                            if (nextStart != null && nextStart - line.endTimeMs >= MIN_INTERLUDE_GAP_MS) {
+                                add(MochyLyricEntry.Interlude(line.endTimeMs, nextStart, "gap_${index}_${line.endTimeMs}"))
                             }
                         }
                     }
@@ -681,6 +704,33 @@ fun MochyInfinityLyricsView(
                                         )
                                     }
 
+                                    entry.backing.forEach { backing ->
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        if (state == MochyLineState.ACTIVE) {
+                                            ActiveWordLineText(
+                                                enhanced = backing,
+                                                posMsProvider = { quantizedWordPosMs },
+                                                baseFontSize = baseFontSize * 0.72f,
+                                                baseLineHeight = baseLineHeight * 0.78f,
+                                                textAlignment = textAlignment,
+                                                activeColor = activeLyricColor.copy(alpha = 0.68f),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = backing.displayText(),
+                                                style = MaterialTheme.typography.headlineMedium.copy(
+                                                    fontSize = baseFontSize * 0.72f,
+                                                    lineHeight = baseLineHeight * 0.78f,
+                                                    letterSpacing = (-0.4).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = Color.White.copy(alpha = 0.68f),
+                                                textAlign = textAlignment,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+
                                     if (subRoman != null) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
@@ -880,7 +930,7 @@ private fun ActiveWordLineText(
                 val glowing = posMs in w.timestamp..effectiveEnd
                 withStyle(
                     SpanStyle(
-                        color = activeColor.copy(alpha = wordAlpha),
+                        color = activeColor.copy(alpha = activeColor.alpha * wordAlpha),
                         fontWeight = FontWeight.Bold,
                         shadow = if (glowing) {
                             Shadow(

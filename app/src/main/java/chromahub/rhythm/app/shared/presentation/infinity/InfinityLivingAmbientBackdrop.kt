@@ -428,7 +428,7 @@ fun InfinityLivingAmbientBackdrop(
                             shaderObj.setFloatUniform("time", step / STEPS_PER_SECOND)
                             shaderObj.setFloatUniform("grid", gridFloats)
                             shaderObj.setFloatUniform("hdrGain", hdr.backdropHdrGain)
-                            shaderObj.setFloatUniform("toneMode", hdr.toneModeFloat)
+                            shaderObj.setFloatUniform("toneMode", if (hdr.contentHdrActive) hdr.toneModeFloat else 0f)
                             shaderObj.setFloatUniform("ditherScale", hdr.agslDitherScale)
                             drawRect(brush)
                         }
@@ -543,6 +543,7 @@ half4 main(float2 fragCoord) {
     float g1 = fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453);
     float g2 = fract(sin(dot(fragCoord + 17.3, float2(39.3468, 11.135))) * 24634.6345);
     col += (g1 + g2 - 1.0) * max(ditherScale, 0.0002);
+    if (hdrGain <= 1.005) col = clamp(col, 0.0, 1.0);
     return half4(half3(col), 1.0);
 }
 """

@@ -148,8 +148,13 @@ private fun isDescendantFolderPath(ancestorPath: String, candidatePath: String):
     return normalizedCandidate.startsWith("$normalizedAncestor/")
 }
 
+internal data class ExplorerFolderActions(
+    val play: (() -> Unit)?,
+    val addToQueue: (() -> Unit)?,
+)
+
 @Composable
-fun SingleCardExplorerContent(
+internal fun SingleCardExplorerContent(
     songs: List<Song>,
     onSongClick: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
@@ -175,7 +180,8 @@ fun SingleCardExplorerContent(
     onSongLongPress: (Song) -> Unit = {},
     onSongSelectionToggle: (Song) -> Unit = {},
     multiSelectionState: chromahub.rhythm.app.features.local.presentation.viewmodel.MultiSelectionStateHolder? = null,
-    explorerSortOrder: ExplorerSortOrder = ExplorerSortOrder.FILENAME_ASC
+    explorerSortOrder: ExplorerSortOrder = ExplorerSortOrder.FILENAME_ASC,
+    onFolderActions: (ExplorerFolderActions) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as Activity
@@ -612,6 +618,7 @@ fun SingleCardExplorerContent(
                     key = { _, item -> "storage_${item.path}" }
                 ) { index, item ->
                     ExplorerItemCard(
+                        onFolderActions = onFolderActions,
                         item = item,
                         onItemClick = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
@@ -687,6 +694,7 @@ fun SingleCardExplorerContent(
                         key = { _, item -> "pinned_${item.path}" }
                     ) { index, item ->
                         ExplorerItemCard(
+                            onFolderActions = onFolderActions,
                             item = item,
                             onItemClick = {
                                 HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
@@ -736,6 +744,7 @@ fun SingleCardExplorerContent(
                     }
                 ) { index, item ->
                     ExplorerItemCard(
+                        onFolderActions = onFolderActions,
                         item = item,
                         onItemClick = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
@@ -2212,7 +2221,7 @@ fun ExplorerBreadcrumb(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExplorerItemCard(
+internal fun ExplorerItemCard(
     item: ExplorerItem,
     onItemClick: () -> Unit,
     onSongClick: (Song) -> Unit,
@@ -2227,6 +2236,7 @@ fun ExplorerItemCard(
     onPinToggle: (() -> Unit)? = null,
     onPlayFolder: ((ExplorerItem) -> Unit)? = null,
     onAddFolderToQueue: ((ExplorerItem) -> Unit)? = null,
+    onFolderActions: (ExplorerFolderActions) -> Unit,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     isSelected: Boolean = false,
@@ -2404,124 +2414,23 @@ fun ExplorerItemCard(
                             }
                         }
 
-                        var showMenu by remember { mutableStateOf(false) }
                         if (onPlayFolder != null || onAddFolderToQueue != null) {
-                            Box {
-                                FilledIconButton(
-                                    onClick = {
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                        showMenu = true
-                                    },
-                                    modifier = Modifier
-                                        .width(32.dp)
-                                        .height(44.dp),
-                                    shape = RoundedCornerShape(50),
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            IconButton(
+                                onClick = {
+                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                                    onFolderActions(
+                                        ExplorerFolderActions(
+                                            play = onPlayFolder?.let { action -> { action(item) } },
+                                            addToQueue = onAddFolderToQueue?.let { action -> { action(item) } },
+                                        ),
                                     )
-                                ) {
-                                    Icon(
-                                        imageVector = RhythmIcons.More,
-                                        contentDescription = stringResource(R.string.cd_folder_options),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-
-                                DropdownMenu(
-                                    expanded = showMenu,
-                                    onDismissRequest = {
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                        showMenu = false
-                                    },
-                                    modifier = Modifier
-                                        .widthIn(min = 220.dp)
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(5.dp),
-                                    shape = RoundedCornerShape(18.dp)
-                                ) {
-                                    if (onPlayFolder != null) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = stringResource(R.string.explorertabcontent_play_folder_as_playlist),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                                        shape = CircleShape,
-                                                        modifier = Modifier.size(32.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = RhythmIcons.AddToPlaylist,
-                                                            contentDescription = null,
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(6.dp)
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                    showMenu = false
-                                                    onPlayFolder(item)
-                                                }
-                                            )
-                                        }
-                                    }
-
-                                    if (onAddFolderToQueue != null) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = stringResource(R.string.explorertabcontent_add_all_to_queue),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                                        shape = CircleShape,
-                                                        modifier = Modifier.size(32.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = RhythmIcons.Queue,
-                                                            contentDescription = null,
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(6.dp)
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                    showMenu = false
-                                                    onAddFolderToQueue(item)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = RhythmIcons.More,
+                                    contentDescription = stringResource(R.string.cd_folder_options),
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }

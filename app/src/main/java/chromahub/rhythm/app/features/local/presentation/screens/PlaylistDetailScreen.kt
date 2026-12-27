@@ -5,6 +5,10 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
@@ -53,7 +57,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuElevation
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuShape
@@ -800,6 +803,9 @@ fun PlaylistDetailScreen(
         )
     }
 
+    val playlistHazeState = rememberHazeState()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().hazeSource(state = playlistHazeState)) {
     CollapsibleHeaderScreen(
         title = playlist.name,
         containerColor = MaterialTheme.colorScheme.background,
@@ -875,257 +881,6 @@ fun PlaylistDetailScreen(
                         }
                     )
                 )
-            }
-        },
-        actions = {
-            val isDefault = playlist.isDefault
-            if (canEditPlaylist || isStreamingPlaylist) {
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    modifier = Modifier
-                        .widthIn(min = 220.dp)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(4.dp),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    val playlistMenuItems = buildList {
-                    // Add songs option
-                    if (onAddSongs != null || !isStreamingPlaylist) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_add_songs_button),
-                                icon = RhythmIcons.Add,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    showSongPicker = true
-                                }
-                            )
-                        )
-                    }
-
-                    // Reorder songs option
-                    if (isDefault || ((onReorderSongs != null || onUpdatePlaylistSongs != null) && playlist.songs.isNotEmpty())) {
-                        add(
-                            RhythmMenuItem(
-                                title = if (isReorderMode) context.getString(R.string.playlist_done_reordering) else context.getString(R.string.playlist_reorder_songs),
-                                icon = if (isReorderMode) RhythmIcons.Check else MaterialSymbolIcon("reorder"),
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    isReorderMode = !isReorderMode
-                                    // Exit multi-select mode and search when entering reorder mode
-                                    if (isReorderMode) {
-                                        isMultiSelectMode = false
-                                        selectedSongs = emptySet()
-                                        showSearchBar = false
-                                        searchQuery = ""
-                                    }
-                                }
-                            )
-                        )
-                    }
-
-                    // Select songs option (multi-select mode)
-                    if (playlist.songs.isNotEmpty()) {
-                        add(
-                            RhythmMenuItem(
-                                title = if (isMultiSelectMode) "Cancel selection" else "Select songs",
-                                icon = if (isMultiSelectMode) RhythmIcons.Close else MaterialSymbolIcon("check_box"),
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    isMultiSelectMode = !isMultiSelectMode
-                                    // Exit reorder mode when entering multi-select mode
-                                    if (isMultiSelectMode) {
-                                        isReorderMode = false
-                                    } else {
-                                        selectedSongs = emptySet()
-                                    }
-                                }
-                            )
-                        )
-                    }
-
-                    // Export playlist option
-                    if (!isDefault && (onExportPlaylist != null || onExportPlaylistToCustomLocation != null)) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_action_export),
-                                icon = MaterialSymbolIcon("file_upload"),
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    showExportDialog = true
-                                }
-                            )
-                        )
-                    }
-
-                    // Import playlist option
-                    if (!isDefault && onImportPlaylist != null) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_action_import),
-                                icon = RhythmIcons.Actions.Download,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    showImportDialog = true
-                                }
-                            )
-                        )
-                    }
-
-                    // Customize playlist image option (local playlists only)
-                    if (canEditPlaylist) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_action_customize_image),
-                                icon = RhythmIcons.Image,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    showCustomizeImageDialog = true
-                                }
-                            )
-                        )
-                    }
-
-                    // Rename playlist option
-                    if (!isDefault) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_action_rename),
-                                icon = RhythmIcons.Edit,
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                onClick = {
-                                    showMenu = false
-                                    newPlaylistName = playlist.name
-                                    showRenameDialog = true
-                                }
-                            )
-                        )
-                    }
-
-                    // Delete playlist option
-                    if (!isDefault) {
-                        add(
-                            RhythmMenuItem(
-                                title = stringResource(R.string.playlist_action_delete),
-                                icon = RhythmIcons.Delete,
-                                iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                iconTint = MaterialTheme.colorScheme.onErrorContainer,
-                                isDestructive = true,
-                                onClick = {
-                                    showMenu = false
-                                    showDeleteDialog = true
-                                }
-                            )
-                        )
-                    }
-                    }
-                    RhythmGroupedMenuContent(items = playlistMenuItems)
-                }
-
-                // Sort menu dropdown
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                    shape = RhythmSortMenuShape,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    shadowElevation = RhythmSortMenuElevation,
-                    modifier = Modifier
-                        .widthIn(min = 250.dp)
-                        .padding(8.dp)
-                ) {
-                    val currentKey = when (currentPlaylistSort) {
-                        PlaylistSortOrder.TITLE_ASC, PlaylistSortOrder.TITLE_DESC -> "TITLE"
-                        PlaylistSortOrder.ARTIST_ASC, PlaylistSortOrder.ARTIST_DESC -> "ARTIST"
-                        PlaylistSortOrder.ALBUM_ASC, PlaylistSortOrder.ALBUM_DESC -> "ALBUM"
-                        PlaylistSortOrder.DURATION_ASC, PlaylistSortOrder.DURATION_DESC -> "DURATION"
-                        PlaylistSortOrder.DATE_ADDED_ASC, PlaylistSortOrder.DATE_ADDED_DESC -> "DATE_ADDED"
-                    }
-                    val isAscending = when (currentPlaylistSort) {
-                        PlaylistSortOrder.TITLE_ASC, PlaylistSortOrder.ARTIST_ASC, PlaylistSortOrder.ALBUM_ASC, PlaylistSortOrder.DURATION_ASC, PlaylistSortOrder.DATE_ADDED_ASC -> true
-                        else -> false
-                    }
-
-                    fun getPlaylistDetailSortOrder(key: String, asc: Boolean): PlaylistSortOrder {
-                        return when (key) {
-                            "TITLE" -> if (asc) PlaylistSortOrder.TITLE_ASC else PlaylistSortOrder.TITLE_DESC
-                            "ARTIST" -> if (asc) PlaylistSortOrder.ARTIST_ASC else PlaylistSortOrder.ARTIST_DESC
-                            "ALBUM" -> if (asc) PlaylistSortOrder.ALBUM_ASC else PlaylistSortOrder.ALBUM_DESC
-                            "DURATION" -> if (asc) PlaylistSortOrder.DURATION_ASC else PlaylistSortOrder.DURATION_DESC
-                            "DATE_ADDED" -> if (asc) PlaylistSortOrder.DATE_ADDED_ASC else PlaylistSortOrder.DATE_ADDED_DESC
-                            else -> PlaylistSortOrder.TITLE_ASC
-                        }
-                    }
-
-                    val sortOptions = listOf(
-                        RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
-                        RhythmSortOption("ARTIST", context.getString(R.string.library_sort_artist), RhythmIcons.ArtistFilled),
-                        RhythmSortOption("ALBUM", context.getString(R.string.library_sort_album), RhythmIcons.Music.Album),
-                        RhythmSortOption("DURATION", context.getString(R.string.sort_duration), MaterialSymbolIcon("timer", filled = true)),
-                        RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange)
-                    )
-
-                    RhythmSortMenuContent(
-                        selectedKey = currentKey,
-                        isAscending = isAscending,
-                        options = sortOptions,
-                        onKeySelected = { key ->
-                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                            val newOrder = getPlaylistDetailSortOrder(key, isAscending)
-                            currentPlaylistSort = newOrder
-                            appSettings.setPlaylistDetailSortOrder(newOrder.name)
-                            showSortMenu = false
-                            val sortedSongs = when (newOrder) {
-                                PlaylistSortOrder.TITLE_ASC -> playlist.songs.sortedBy { it.title.lowercase() }
-                                PlaylistSortOrder.TITLE_DESC -> playlist.songs.sortedByDescending { it.title.lowercase() }
-                                PlaylistSortOrder.ARTIST_ASC -> playlist.songs.sortedBy { it.artist.lowercase() }
-                                PlaylistSortOrder.ARTIST_DESC -> playlist.songs.sortedByDescending { it.artist.lowercase() }
-                                PlaylistSortOrder.ALBUM_ASC -> playlist.songs.sortedBy { it.album.lowercase() }
-                                PlaylistSortOrder.ALBUM_DESC -> playlist.songs.sortedByDescending { it.album.lowercase() }
-                                PlaylistSortOrder.DURATION_ASC -> playlist.songs.sortedBy { it.duration }
-                                PlaylistSortOrder.DURATION_DESC -> playlist.songs.sortedByDescending { it.duration }
-                                PlaylistSortOrder.DATE_ADDED_ASC -> playlist.songs.sortedBy { it.dateAdded }
-                                PlaylistSortOrder.DATE_ADDED_DESC -> playlist.songs.sortedByDescending { it.dateAdded }
-                            }
-                            localPlaylistEntries = keyTracker.sync(sortedSongs)
-                            onUpdatePlaylistSongs?.invoke(sortedSongs)
-                        },
-                        onDirectionToggled = { asc ->
-                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                            val newOrder = getPlaylistDetailSortOrder(currentKey, asc)
-                            currentPlaylistSort = newOrder
-                            appSettings.setPlaylistDetailSortOrder(newOrder.name)
-                            showSortMenu = false
-                            val sortedSongs = when (newOrder) {
-                                PlaylistSortOrder.TITLE_ASC -> playlist.songs.sortedBy { it.title.lowercase() }
-                                PlaylistSortOrder.TITLE_DESC -> playlist.songs.sortedByDescending { it.title.lowercase() }
-                                PlaylistSortOrder.ARTIST_ASC -> playlist.songs.sortedBy { it.artist.lowercase() }
-                                PlaylistSortOrder.ARTIST_DESC -> playlist.songs.sortedByDescending { it.artist.lowercase() }
-                                PlaylistSortOrder.ALBUM_ASC -> playlist.songs.sortedBy { it.album.lowercase() }
-                                PlaylistSortOrder.ALBUM_DESC -> playlist.songs.sortedByDescending { it.album.lowercase() }
-                                PlaylistSortOrder.DURATION_ASC -> playlist.songs.sortedBy { it.duration }
-                                PlaylistSortOrder.DURATION_DESC -> playlist.songs.sortedByDescending { it.duration }
-                                PlaylistSortOrder.DATE_ADDED_ASC -> playlist.songs.sortedBy { it.dateAdded }
-                                PlaylistSortOrder.DATE_ADDED_DESC -> playlist.songs.sortedByDescending { it.dateAdded }
-                            }
-                            localPlaylistEntries = keyTracker.sync(sortedSongs)
-                            onUpdatePlaylistSongs?.invoke(sortedSongs)
-                        }
-                    )
-                }
             }
         },
         headerContent = {
@@ -2710,6 +2465,247 @@ fun PlaylistDetailScreen(
                 )
             }
             }
+        }
+    }
+        }
+        val menuPosition = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 62.dp, end = 16.dp)
+        OxytocinFrostedPopover(
+            visible = showMenu,
+            hazeState = playlistHazeState,
+            onDismiss = { showMenu = false },
+            modifier = menuPosition,
+        ) {
+            val isDefault = playlist.isDefault
+        val playlistMenuItems = buildList {
+        // Add songs option
+        if (onAddSongs != null || !isStreamingPlaylist) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_add_songs_button),
+                    icon = RhythmIcons.Add,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        showSongPicker = true
+                    }
+                )
+            )
+        }
+
+        // Reorder songs option
+        if (isDefault || ((onReorderSongs != null || onUpdatePlaylistSongs != null) && playlist.songs.isNotEmpty())) {
+            add(
+                RhythmMenuItem(
+                    title = if (isReorderMode) context.getString(R.string.playlist_done_reordering) else context.getString(R.string.playlist_reorder_songs),
+                    icon = if (isReorderMode) RhythmIcons.Check else MaterialSymbolIcon("reorder"),
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        isReorderMode = !isReorderMode
+                        // Exit multi-select mode and search when entering reorder mode
+                        if (isReorderMode) {
+                            isMultiSelectMode = false
+                            selectedSongs = emptySet()
+                            showSearchBar = false
+                            searchQuery = ""
+                        }
+                    }
+                )
+            )
+        }
+
+        // Select songs option (multi-select mode)
+        if (playlist.songs.isNotEmpty()) {
+            add(
+                RhythmMenuItem(
+                    title = if (isMultiSelectMode) "Cancel selection" else "Select songs",
+                    icon = if (isMultiSelectMode) RhythmIcons.Close else MaterialSymbolIcon("check_box"),
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        isMultiSelectMode = !isMultiSelectMode
+                        // Exit reorder mode when entering multi-select mode
+                        if (isMultiSelectMode) {
+                            isReorderMode = false
+                        } else {
+                            selectedSongs = emptySet()
+                        }
+                    }
+                )
+            )
+        }
+
+        // Export playlist option
+        if (!isDefault && (onExportPlaylist != null || onExportPlaylistToCustomLocation != null)) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_action_export),
+                    icon = MaterialSymbolIcon("file_upload"),
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        showExportDialog = true
+                    }
+                )
+            )
+        }
+
+        // Import playlist option
+        if (!isDefault && onImportPlaylist != null) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_action_import),
+                    icon = RhythmIcons.Actions.Download,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        showImportDialog = true
+                    }
+                )
+            )
+        }
+
+        // Customize playlist image option (local playlists only)
+        if (canEditPlaylist) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_action_customize_image),
+                    icon = RhythmIcons.Image,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = {
+                        showMenu = false
+                        showCustomizeImageDialog = true
+                    }
+                )
+            )
+        }
+
+        // Rename playlist option
+        if (!isDefault) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_action_rename),
+                    icon = RhythmIcons.Edit,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = {
+                        showMenu = false
+                        newPlaylistName = playlist.name
+                        showRenameDialog = true
+                    }
+                )
+            )
+        }
+
+        // Delete playlist option
+        if (!isDefault) {
+            add(
+                RhythmMenuItem(
+                    title = stringResource(R.string.playlist_action_delete),
+                    icon = RhythmIcons.Delete,
+                    iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                    iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                    isDestructive = true,
+                    onClick = {
+                        showMenu = false
+                        showDeleteDialog = true
+                    }
+                )
+            )
+        }
+        }
+        RhythmGroupedMenuContent(items = playlistMenuItems)
+        }
+        OxytocinFrostedPopover(
+            visible = showSortMenu,
+            hazeState = playlistHazeState,
+            onDismiss = { showSortMenu = false },
+            modifier = menuPosition,
+        ) {
+        val currentKey = when (currentPlaylistSort) {
+            PlaylistSortOrder.TITLE_ASC, PlaylistSortOrder.TITLE_DESC -> "TITLE"
+            PlaylistSortOrder.ARTIST_ASC, PlaylistSortOrder.ARTIST_DESC -> "ARTIST"
+            PlaylistSortOrder.ALBUM_ASC, PlaylistSortOrder.ALBUM_DESC -> "ALBUM"
+            PlaylistSortOrder.DURATION_ASC, PlaylistSortOrder.DURATION_DESC -> "DURATION"
+            PlaylistSortOrder.DATE_ADDED_ASC, PlaylistSortOrder.DATE_ADDED_DESC -> "DATE_ADDED"
+        }
+        val isAscending = when (currentPlaylistSort) {
+            PlaylistSortOrder.TITLE_ASC, PlaylistSortOrder.ARTIST_ASC, PlaylistSortOrder.ALBUM_ASC, PlaylistSortOrder.DURATION_ASC, PlaylistSortOrder.DATE_ADDED_ASC -> true
+            else -> false
+        }
+
+        fun getPlaylistDetailSortOrder(key: String, asc: Boolean): PlaylistSortOrder {
+            return when (key) {
+                "TITLE" -> if (asc) PlaylistSortOrder.TITLE_ASC else PlaylistSortOrder.TITLE_DESC
+                "ARTIST" -> if (asc) PlaylistSortOrder.ARTIST_ASC else PlaylistSortOrder.ARTIST_DESC
+                "ALBUM" -> if (asc) PlaylistSortOrder.ALBUM_ASC else PlaylistSortOrder.ALBUM_DESC
+                "DURATION" -> if (asc) PlaylistSortOrder.DURATION_ASC else PlaylistSortOrder.DURATION_DESC
+                "DATE_ADDED" -> if (asc) PlaylistSortOrder.DATE_ADDED_ASC else PlaylistSortOrder.DATE_ADDED_DESC
+                else -> PlaylistSortOrder.TITLE_ASC
+            }
+        }
+
+        val sortOptions = listOf(
+            RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
+            RhythmSortOption("ARTIST", context.getString(R.string.library_sort_artist), RhythmIcons.ArtistFilled),
+            RhythmSortOption("ALBUM", context.getString(R.string.library_sort_album), RhythmIcons.Music.Album),
+            RhythmSortOption("DURATION", context.getString(R.string.sort_duration), MaterialSymbolIcon("timer", filled = true)),
+            RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange)
+        )
+
+        RhythmSortMenuContent(
+            selectedKey = currentKey,
+            isAscending = isAscending,
+            options = sortOptions,
+            onKeySelected = { key ->
+                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                val newOrder = getPlaylistDetailSortOrder(key, isAscending)
+                currentPlaylistSort = newOrder
+                appSettings.setPlaylistDetailSortOrder(newOrder.name)
+                showSortMenu = false
+                val sortedSongs = when (newOrder) {
+                    PlaylistSortOrder.TITLE_ASC -> playlist.songs.sortedBy { it.title.lowercase() }
+                    PlaylistSortOrder.TITLE_DESC -> playlist.songs.sortedByDescending { it.title.lowercase() }
+                    PlaylistSortOrder.ARTIST_ASC -> playlist.songs.sortedBy { it.artist.lowercase() }
+                    PlaylistSortOrder.ARTIST_DESC -> playlist.songs.sortedByDescending { it.artist.lowercase() }
+                    PlaylistSortOrder.ALBUM_ASC -> playlist.songs.sortedBy { it.album.lowercase() }
+                    PlaylistSortOrder.ALBUM_DESC -> playlist.songs.sortedByDescending { it.album.lowercase() }
+                    PlaylistSortOrder.DURATION_ASC -> playlist.songs.sortedBy { it.duration }
+                    PlaylistSortOrder.DURATION_DESC -> playlist.songs.sortedByDescending { it.duration }
+                    PlaylistSortOrder.DATE_ADDED_ASC -> playlist.songs.sortedBy { it.dateAdded }
+                    PlaylistSortOrder.DATE_ADDED_DESC -> playlist.songs.sortedByDescending { it.dateAdded }
+                }
+                localPlaylistEntries = keyTracker.sync(sortedSongs)
+                onUpdatePlaylistSongs?.invoke(sortedSongs)
+            },
+            onDirectionToggled = { asc ->
+                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                val newOrder = getPlaylistDetailSortOrder(currentKey, asc)
+                currentPlaylistSort = newOrder
+                appSettings.setPlaylistDetailSortOrder(newOrder.name)
+                showSortMenu = false
+                val sortedSongs = when (newOrder) {
+                    PlaylistSortOrder.TITLE_ASC -> playlist.songs.sortedBy { it.title.lowercase() }
+                    PlaylistSortOrder.TITLE_DESC -> playlist.songs.sortedByDescending { it.title.lowercase() }
+                    PlaylistSortOrder.ARTIST_ASC -> playlist.songs.sortedBy { it.artist.lowercase() }
+                    PlaylistSortOrder.ARTIST_DESC -> playlist.songs.sortedByDescending { it.artist.lowercase() }
+                    PlaylistSortOrder.ALBUM_ASC -> playlist.songs.sortedBy { it.album.lowercase() }
+                    PlaylistSortOrder.ALBUM_DESC -> playlist.songs.sortedByDescending { it.album.lowercase() }
+                    PlaylistSortOrder.DURATION_ASC -> playlist.songs.sortedBy { it.duration }
+                    PlaylistSortOrder.DURATION_DESC -> playlist.songs.sortedByDescending { it.duration }
+                    PlaylistSortOrder.DATE_ADDED_ASC -> playlist.songs.sortedBy { it.dateAdded }
+                    PlaylistSortOrder.DATE_ADDED_DESC -> playlist.songs.sortedByDescending { it.dateAdded }
+                }
+                localPlaylistEntries = keyTracker.sync(sortedSongs)
+                onUpdatePlaylistSongs?.invoke(sortedSongs)
+            }
+        )
         }
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.blur
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
+import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedMenuContent
+import chromahub.rhythm.app.shared.presentation.components.common.RhythmMenuItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
@@ -1146,6 +1148,8 @@ fun LibraryScreen(
     var headerToolsExpanded by remember { mutableStateOf(false) }
     var showHeaderSortMenu by remember { mutableStateOf(false) }
     var showHeaderViewMenu by remember { mutableStateOf(false) }
+    var explorerFolderActions by remember { mutableStateOf<ExplorerFolderActions?>(null) }
+    var showExplorerFolderActions by remember { mutableStateOf(false) }
     val utilTabId = visibleTabIds.getOrNull(selectedTabIndex)
     val headerPlSortStr by appSettings.playlistSortOrder.collectAsState()
     val headerPlSort = runCatching { LibraryPlaylistSortOrder.valueOf(headerPlSortStr) }.getOrDefault(LibraryPlaylistSortOrder.NAME_ASC)
@@ -1159,6 +1163,7 @@ fun LibraryScreen(
         headerToolsExpanded = false
         showHeaderSortMenu = false
         showHeaderViewMenu = false
+        showExplorerFolderActions = false
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned { libraryRootTop = it.positionInRoot().y }) {
     CompositionLocalProvider(LocalLibraryFastScroll provides libraryFastScroll) {
@@ -2309,7 +2314,11 @@ fun LibraryScreen(
                                         onSongLongPress = onSongLongPress,
                                         onSongSelectionToggle = onSongSelectionToggle,
                                         multiSelectionState = multiSelectionState,
-                                        explorerSortOrder = explorerSortOrder
+                                        explorerSortOrder = explorerSortOrder,
+                                        onFolderActions = {
+                                            explorerFolderActions = it
+                                            showExplorerFolderActions = true
+                                        },
                                     )
                                 }
                             }
@@ -2641,6 +2650,32 @@ fun LibraryScreen(
                 )
             }
         }
+    }
+    OxytocinFrostedPopover(
+        visible = tabActive && showExplorerFolderActions,
+        hazeState = libraryPopupHaze,
+        onDismiss = { showExplorerFolderActions = false },
+        modifier = popoverPosition,
+    ) {
+        val options = explorerFolderActions
+        val playLabel = stringResource(R.string.explorertabcontent_play_folder_as_playlist)
+        val queueLabel = stringResource(R.string.explorertabcontent_add_all_to_queue)
+        RhythmGroupedMenuContent(
+            items = buildList {
+                options?.play?.let { play ->
+                    add(RhythmMenuItem(playLabel, RhythmIcons.AddToPlaylist) {
+                        showExplorerFolderActions = false
+                        play()
+                    })
+                }
+                options?.addToQueue?.let { addToQueue ->
+                    add(RhythmMenuItem(queueLabel, RhythmIcons.Queue) {
+                        showExplorerFolderActions = false
+                        addToQueue()
+                    })
+                }
+            },
+        )
     }
     }
 
