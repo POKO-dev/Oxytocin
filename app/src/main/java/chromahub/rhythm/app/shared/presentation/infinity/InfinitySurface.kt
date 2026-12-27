@@ -223,22 +223,18 @@ fun Modifier.infinitySurfaceModifier(
         enhancedScope == "ENTIRE_APP" || textureTarget == InfinityTextureTarget.BOTTOM_BAR
     )
 
-    val hdr = LocalOxytocinHdrConfig.current
-    val rawFill = customTint ?: when (variant) {
+    val fillTint = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fillBar
         InfinitySurfaceVariant.SHEET -> palette.fillSheet
         InfinitySurfaceVariant.CONTROL, InfinitySurfaceVariant.LENS -> palette.fillControl
         InfinitySurfaceVariant.CARD -> palette.fillCard
     }
-    val rawFallback = customTint ?: when (variant) {
+    val fallbackFill = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fallbackBar
         InfinitySurfaceVariant.SHEET -> palette.fallbackSheet
         InfinitySurfaceVariant.CONTROL, InfinitySurfaceVariant.LENS -> palette.fallbackCard
         InfinitySurfaceVariant.CARD -> palette.fallbackCard
     }
-    val isDockGlass = textureTarget == InfinityTextureTarget.BOTTOM_BAR
-    val fillTint = if (isDockGlass) rawFill else rawFill.hdrControlSurface(hdr)
-    val fallbackFill = if (isDockGlass) rawFallback else rawFallback.hdrControlSurface(hdr)
     val borderColor = if (strongBorder) palette.borderStrong else palette.borderSubtle
     val scaledBlurRadius = variant.blurRadiusDp * InfinityTokens.blurScale(clarity)
     val noiseAmt = if (applyEnhancedTexture) 0.042f else 0.032f
@@ -296,12 +292,7 @@ fun InfinitySurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = InfinityTokens.palette(clarity = clarity)
-    val foreground = contentColor ?: palette.foreground
-    val resolvedContentColor = if (textureTarget == InfinityTextureTarget.BOTTOM_BAR) {
-        foreground
-    } else {
-        foreground.hdrControlForeground(LocalOxytocinHdrConfig.current)
-    }
+    val resolvedContentColor = contentColor ?: palette.foreground
     Box(
         modifier = modifier.infinitySurfaceModifier(
             variant = variant,

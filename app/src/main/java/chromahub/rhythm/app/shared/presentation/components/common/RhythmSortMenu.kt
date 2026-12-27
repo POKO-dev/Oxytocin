@@ -6,8 +6,6 @@
 
 package chromahub.rhythm.app.shared.presentation.components.common
 
-import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
-import chromahub.rhythm.app.shared.presentation.infinity.hdrControlForeground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,7 +95,6 @@ private fun OxytocinSortRow(
     onClick: () -> Unit,
 ) {
     val palette = InfinityTokens.palette()
-    val foreground = palette.foreground.hdrControlForeground(LocalOxytocinHdrConfig.current)
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(16.dp)
     val rowSelected = selected
@@ -114,19 +111,19 @@ private fun OxytocinSortRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
         }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = foreground,
+            color = palette.foreground,
             modifier = Modifier.weight(1f),
         )
         if (selected) {
             Spacer(Modifier.width(8.dp))
-            Icon(imageVector = RhythmIcons.Check, contentDescription = null, tint = foreground, modifier = Modifier.size(19.dp))
+            Icon(imageVector = RhythmIcons.Check, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(19.dp))
         }
     }
 }

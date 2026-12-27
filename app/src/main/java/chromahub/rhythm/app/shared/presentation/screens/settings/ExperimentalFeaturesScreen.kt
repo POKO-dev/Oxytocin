@@ -668,7 +668,7 @@ fun LabsSettingsScreen(
                                 Column {
                                     Text(
                                         text = if (hdrScope == "UI_ONLY") {
-                                            "Brighten controls and glows while keeping artwork and backdrops in SDR"
+                                            "Brighten playback accents and glows while keeping artwork and backdrops in SDR"
                                         } else {
                                             "Brighten the interface, compatible artwork, and ambient backdrops"
                                         },
@@ -757,7 +757,7 @@ fun LabsSettingsScreen(
                             description = {
                                 Column {
                                     Text(
-                                        text = "Adjust the brightness of HDR controls and glows (${(hdrGlowIntensity * 100).toInt()}%)",
+                                        text = "Adjust the brightness of HDR accents and glows (${(hdrGlowIntensity * 100).toInt()}%)",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

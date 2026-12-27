@@ -12,7 +12,6 @@ import android.view.Display
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import java.util.Locale
 
@@ -105,20 +104,6 @@ data class OxytocinHdrConfig(
 
 val LocalOxytocinHdrConfig = compositionLocalOf { OxytocinHdrConfig() }
 
-/** Raise bright UI content while keeping dark text legible on light surfaces. */
-internal fun Color.hdrControlForeground(config: OxytocinHdrConfig): Color {
-    if (!config.uiHdrActive || this == Color.Unspecified || alpha <= 0f || luminance() < 0.33f) return this
-    val gain = 1f + (config.effectiveSpecularGain - 1f) * 0.9f
-    return toOxytocinHdrColor(gain, config)
-}
-
-/** Lift a UI face without changing its glass tint, opacity, or edge lighting. */
-internal fun Color.hdrControlSurface(config: OxytocinHdrConfig): Color {
-    if (!config.uiHdrActive || this == Color.Unspecified || alpha <= 0f) return this
-    val gain = 1f + (config.effectiveSpecularGain - 1f) * 0.48f
-    return toOxytocinHdrColor(gain, config)
-}
-
 /**
  * Safely promotes a Compose [Color] into wide-gamut 12-bit color spaces and/or super-white
  * `ColorSpaces.ExtendedSrgb` HDR luminance (>1.0f). Never throws on gamut conversion bounds.
@@ -166,16 +151,20 @@ fun Color.toOxytocinHdrColor(
             this
         }
 
-        val safeGain = gain.coerceIn(1f, 3.0f)
-        if (config.enabled && safeGain > 1.001f) {
-            val ext = baseColor.convert(ColorSpaces.ExtendedSrgb)
+        val maxHeadroom = if (config.contentHdrActive) 3.5f else 1.6f
+        val headroom = config.peakHeadroom.coerceIn(1f, maxHeadroom)
+        // Apply exposure in linear light so increasing luminance preserves the original RGB balance.
+        val exposure = (gain.coerceAtLeast(1f) * gain.coerceAtLeast(1f)).coerceAtMost(headroom)
+        if (config.enabled && exposure > 1.001f) {
+            val linearSpace = ColorSpaces.LinearExtendedSrgb
+            val linear = baseColor.convert(linearSpace)
             Color(
-                red = (ext.red * safeGain).coerceIn(-0.5f, 4.0f),
-                green = (ext.green * safeGain).coerceIn(-0.5f, 4.0f),
-                blue = (ext.blue * safeGain).coerceIn(-0.5f, 4.0f),
+                red = (linear.red * exposure).coerceIn(linearSpace.getMinValue(0), linearSpace.getMaxValue(0)),
+                green = (linear.green * exposure).coerceIn(linearSpace.getMinValue(1), linearSpace.getMaxValue(1)),
+                blue = (linear.blue * exposure).coerceIn(linearSpace.getMinValue(2), linearSpace.getMaxValue(2)),
                 alpha = alpha,
-                colorSpace = ColorSpaces.ExtendedSrgb,
-            )
+                colorSpace = linearSpace,
+            ).convert(ColorSpaces.ExtendedSrgb)
         } else {
             baseColor
         }

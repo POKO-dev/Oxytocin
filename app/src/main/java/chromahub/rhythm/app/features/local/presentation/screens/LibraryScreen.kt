@@ -6,9 +6,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
-import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
-import chromahub.rhythm.app.shared.presentation.infinity.hdrControlForeground
-import chromahub.rhythm.app.shared.presentation.infinity.hdrControlSurface
 import chromahub.rhythm.app.util.coil.rememberOxytocinCoverRequest
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityLivingAmbientBackdrop
 import chromahub.rhythm.app.shared.presentation.infinity.infinitySurfaceModifier
@@ -1173,7 +1170,6 @@ fun LibraryScreen(
     val libraryPalette = InfinityTokens.palette()
     val hasHeaderArtwork = headerCanvas?.preferredAnimationUrl != null || heroArtUri != null
     val immersiveCover = libraryImmersiveArtworkEnabled && hasHeaderArtwork
-    val libraryHdr = LocalOxytocinHdrConfig.current
     val libraryGlassTint = if (immersiveCover) {
         libraryPalette.fillBar.copy(alpha = libraryPalette.fillBar.alpha * 0.72f)
     } else {
@@ -1449,7 +1445,7 @@ fun LibraryScreen(
                                                 Icon(
                                                     imageVector = MaterialSymbolIcon(LibraryGridScale.symbolName(headerGridScale), filled = true),
                                                     contentDescription = stringResource(R.string.cd_toggle_view_type),
-                                                    tint = headerTitleColor.hdrControlForeground(libraryHdr),
+                                                    tint = headerTitleColor,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -1479,7 +1475,7 @@ fun LibraryScreen(
                                                 Icon(
                                                     imageVector = RhythmIcons.Sort,
                                                     contentDescription = "Sort",
-                                                    tint = headerTitleColor.hdrControlForeground(libraryHdr),
+                                                    tint = headerTitleColor,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -1506,7 +1502,7 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = RhythmIcons.Settings,
                                             contentDescription = context.getString(R.string.home_settings_cd),
-                                            tint = headerTitleColor.hdrControlForeground(libraryHdr),
+                                            tint = headerTitleColor,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -1648,7 +1644,7 @@ fun LibraryScreen(
                     .clip(listShape)
                     .oxytocinGlassSheen(shape = listShape, variant = InfinitySurfaceVariant.CARD),
                 shape = listShape,
-                color = libraryGlassTint.hdrControlSurface(libraryHdr),
+                color = libraryGlassTint,
                 shadowElevation = 0.dp,
             ) {
                 PullToRefreshBox(

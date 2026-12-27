@@ -926,7 +926,6 @@ fun <K> InfinitySegmentedRail(
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_seg_label_tint",
                     )
-                    val displayTint = textColor.hdrControlForeground(LocalOxytocinHdrConfig.current)
                     val src = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -954,13 +953,13 @@ fun <K> InfinitySegmentedRail(
                             InfinityGlyph(
                                 icon = item.icon,
                                 contentDescription = null,
-                                tint = displayTint,
+                                tint = textColor,
                                 modifier = Modifier.size(if (compact) 15.dp else 18.dp),
                             )
                         }
                         Text(
                             text = item.label,
-                            color = displayTint,
+                            color = textColor,
                             fontSize = if (compact) 13.sp else 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
