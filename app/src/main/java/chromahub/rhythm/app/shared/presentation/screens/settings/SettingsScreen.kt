@@ -598,6 +598,10 @@ fun SettingsScreen(
             visible = progressiveScrollBlur && !isSearchActive &&
                 (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0),
             modifier = Modifier.statusBarsPadding().padding(top = 58.dp),
+            strength = {
+                if (lazyListState.firstVisibleItemIndex > 0) 1f
+                else (lazyListState.firstVisibleItemScrollOffset / 80f).coerceIn(0f, 1f)
+            },
         )
         CompositionLocalProvider(LocalInfinityHazeState provides null) {
         if (showDefaultScreenDialog) {

@@ -68,12 +68,15 @@ fun Modifier.oxytocinGlassSheen(
 ): Modifier {
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
     val enhancedScope = LocalEnhancedTexturesScope.current
-    if (!enhancedEnabled || (enhancedScope != "ENTIRE_APP" && textureTarget != InfinityTextureTarget.BOTTOM_BAR)) {
-        return this
-    }
-    val buttonGlow = LocalButtonGlow.current
-    val palette = InfinityTokens.palette()
+    val textured = enhancedEnabled &&
+        (enhancedScope == "ENTIRE_APP" || textureTarget == InfinityTextureTarget.BOTTOM_BAR)
     val hdr = LocalOxytocinHdrConfig.current
+    val hdrControl = hdr.uiHdrActive && hdr.glowIntensity > 0f &&
+        (variant == InfinitySurfaceVariant.PILL || variant == InfinitySurfaceVariant.BAR ||
+            variant == InfinitySurfaceVariant.CONTROL)
+    if (!textured && !hdrControl) return this
+    val buttonGlow = textured && LocalButtonGlow.current
+    val palette = InfinityTokens.palette()
     val specGain = hdr.effectiveSpecularGain
     val rawTopLight = palette.topHighlight
     val topLight = if (hdr.uiHdrActive) {
@@ -96,6 +99,7 @@ fun Modifier.oxytocinGlassSheen(
                 size.height > 110.dp.toPx()
 
             when {
+                !textured -> Unit
                 isBottomDock -> {
                     // Dock controls and player quality badge — continuous curved shoulder wrap
                     val strokePx = if (isCircular) {
@@ -183,22 +187,30 @@ fun Modifier.oxytocinGlassSheen(
                     )
                 }
             }
-            if (buttonGlow && !isCardOrSheet) {
-                val light = if (hdr.uiHdrActive) {
-                    palette.accent.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
+            if ((buttonGlow || hdrControl) && !isCardOrSheet) {
+                val light = if (hdrControl) {
+                    androidx.compose.ui.graphics.lerp(palette.accent, palette.topHighlight, 0.58f)
+                        .toOxytocinHdrColor(gain = hdr.effectiveSpecularGain, config = hdr)
                 } else {
                     palette.accent
+                }
+                val peak = if (hdrControl) {
+                    (if (palette.isDark) 0.70f else 0.58f) * hdr.glowIntensity
+                } else if (palette.isDark) {
+                    0.40f
+                } else {
+                    0.28f
                 }
                 drawOutline(
                     outline = outline,
                     brush = Brush.radialGradient(
-                        0f to light.copy(alpha = if (palette.isDark) 0.40f else 0.28f),
-                        0.40f to light.copy(alpha = 0.14f),
+                        0f to light.copy(alpha = peak),
+                        0.45f to light.copy(alpha = peak * 0.48f),
                         1f to light.copy(alpha = 0f),
                         center = Offset(size.width * 0.19f, size.height * 0.08f),
                         radius = minOf(size.width * 0.76f, 86.dp.toPx()),
                     ),
-                    style = Stroke(width = 5.dp.toPx()),
+                    style = Stroke(width = if (buttonGlow) 5.dp.toPx() else 3.dp.toPx()),
                 )
             }
         }

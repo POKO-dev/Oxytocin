@@ -36,7 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -107,7 +107,7 @@ internal fun BoxScope.OxytocinFrostedPopover(
             val pivot = ((anchorCenter - x) / panelWidth).coerceIn(0f, 1f)
             FrostedPopoverPanel(
                 visible, hazeState, quickActionsTint,
-                modifier = Modifier.align(if (opensBelow) Alignment.TopLeft else Alignment.BottomLeft)
+                modifier = Modifier.align(if (opensBelow) AbsoluteAlignment.TopLeft else AbsoluteAlignment.BottomLeft)
                     .absoluteOffset(x = x, y = y),
                 origin = TransformOrigin(pivot, if (opensBelow) 0f else 1f),
                 maxWidth = panelWidth,

@@ -6,7 +6,13 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityLivingAmbientBackdrop
+import chromahub.rhythm.app.shared.presentation.infinity.infinitySurfaceModifier
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinProgressiveBackdropBlur
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.boundsInWindow
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinLibraryCornerLight
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
@@ -108,6 +114,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility as TrayAnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -233,7 +240,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -1203,16 +1209,42 @@ fun LibraryScreen(
     CompositionLocalProvider(LocalLibraryFastScroll provides libraryFastScroll) {
     Box(Modifier.fillMaxSize().background(libraryPalette.background).hazeSource(state = libraryPopupHaze)) {
         if (immersiveCover) {
-            LibraryHeaderBackdrop(
-                artwork = heroArtUri,
-                canvas = headerCanvas,
-                artworkKey = activeHeaderKey,
-                headerHeight = headerHeight,
-                immersive = true,
-                smoothBlend = librarySmoothCoverBlend,
-                tabActive = tabActive,
-                hazeState = headerHazeState,
-            )
+            val ambient = rememberLivingAmbientPalette(heroArtUri)
+            val blurEnabled = LocalInfinityBlurEnabled.current
+            val softenAboveEdge = librarySmoothCoverBlend && headerCanvas?.preferredAnimationUrl == null
+            Box(Modifier.matchParentSize().hazeSource(state = headerHazeState)) {
+                InfinityLivingAmbientBackdrop(
+                    palette = ambient,
+                    running = tabActive && isPlaying,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(Modifier.matchParentSize().background(
+                    libraryPalette.background.copy(alpha = if (libraryPalette.isDark) 0.38f else 0.65f),
+                ))
+                LibraryHeaderBackdrop(
+                    artwork = heroArtUri,
+                    canvas = headerCanvas,
+                    artworkKey = activeHeaderKey,
+                    headerHeight = headerHeight,
+                    immersive = true,
+                    smoothBlend = librarySmoothCoverBlend,
+                    tabActive = tabActive,
+                    hazeState = headerHazeState,
+                )
+            }
+            if (blurEnabled) {
+                Box(
+                    Modifier.align(Alignment.TopCenter)
+                        .offset(y = headerHeight + if (softenAboveEdge) (-24).dp else 2.dp)
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .oxytocinProgressiveBackdropBlur(
+                            hazeState = headerHazeState,
+                            peakRadius = 32.dp,
+                            fadeAtStart = true,
+                        ),
+                )
+            }
         }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1371,7 +1403,7 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                        AnimatedVisibility(
+                        TrayAnimatedVisibility(
                             visible = headerToolsExpanded,
                             modifier = Modifier.align(Alignment.CenterEnd)
                                 .padding(end = 50.dp)
@@ -1614,7 +1646,7 @@ fun LibraryScreen(
                     .clip(listShape)
                     .oxytocinLibraryCornerLight(listShape),
                 shape = listShape,
-                color = libraryPalette.fillCard.copy(alpha = if (libraryPalette.isDark) 0.25f else 0.38f),
+                color = libraryPalette.fillCard.copy(alpha = if (immersiveCover) 0.18f else 0.38f),
                 shadowElevation = 0.dp,
             ) {
                 PullToRefreshBox(
@@ -1791,6 +1823,7 @@ fun LibraryScreen(
                                                                         if (inlinePalette.isDark) Color.White else inlinePalette.foreground,
                                                                         CircleShape,
                                                                     )
+                                                                    .oxytocinGlassSheen(shape = CircleShape, subtle = true)
                                                                     .clickable(enabled = filteredSongs.isNotEmpty()) {
                                                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                                                         onPlayQueue(filteredSongs)
@@ -1819,7 +1852,11 @@ fun LibraryScreen(
                                                                 modifier = Modifier
                                                                     .height(38.dp)
                                                                     .clip(CircleShape)
-                                                                    .background(inlinePalette.fillCard, CircleShape)
+                                                                    .infinitySurfaceModifier(
+                                                                        variant = InfinitySurfaceVariant.PILL,
+                                                                        shape = CircleShape,
+                                                                        hazeState = if (immersiveCover) headerHazeState else null,
+                                                                    )
                                                                     .clickable(enabled = filteredSongs.isNotEmpty()) {
                                                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                                                         onShuffleQueue(filteredSongs)
@@ -1861,10 +1898,15 @@ fun LibraryScreen(
                                                                     modifier = Modifier
                                                                         .height(38.dp)
                                                                         .clip(CircleShape)
-                                                                        .background(
-                                                                            if (filterActive || showQualityFilters) inlinePalette.accent.copy(alpha = 0.22f)
-                                                                            else inlinePalette.fillCard,
-                                                                            CircleShape,
+                                                                        .infinitySurfaceModifier(
+                                                                            variant = InfinitySurfaceVariant.PILL,
+                                                                            shape = CircleShape,
+                                                                            hazeState = if (immersiveCover) headerHazeState else null,
+                                                                            customTint = if (filterActive || showQualityFilters) {
+                                                                                androidx.compose.ui.graphics.lerp(inlinePalette.fillBar, inlinePalette.accent, 0.16f)
+                                                                            } else {
+                                                                                null
+                                                                            },
                                                                         )
                                                                         .clickable {
                                                                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
@@ -2313,6 +2355,16 @@ fun LibraryScreen(
         modifier = Modifier.offset { IntOffset(0, (libraryListTop - libraryRootTop).roundToInt()) }
             .padding(horizontal = 10.dp)
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+        strength = {
+            val state = when (headerTabId) {
+                "SONGS" -> songsListState
+                "LIKED" -> likedSongsListState
+                "DATES" -> datesListState
+                else -> null
+            }
+            if (state == null || state.firstVisibleItemIndex > 0) 1f
+            else ((state.firstVisibleItemScrollOffset - 72) / 72f).coerceIn(0f, 1f)
+        },
     )
     AnimatedVisibility(
         visible = tabActive && libraryScrollToTop && !isListAtTop && !isSelectionMode &&
@@ -2730,7 +2782,6 @@ private fun LibraryHeaderBackdrop(
 ) {
     val context = LocalContext.current
     val palette = InfinityTokens.palette()
-    val ambient = rememberLivingAmbientPalette(if (immersive) artwork else null)
     val blurEnabled = LocalInfinityBlurEnabled.current
     val depth = if (immersive) 144.dp else 0.dp
     val topBandLuminance by produceState(initialValue = 0.25f, artwork) {
@@ -2741,13 +2792,30 @@ private fun LibraryHeaderBackdrop(
         animationSpec = tween(320),
         label = "library_cover_scrim",
     )
-    val density = LocalDensity.current
     val background = palette.background
     val black = Color.Black.convert(background.colorSpace)
     val animatedCover = canvas?.preferredAnimationUrl != null
 
     Box(Modifier.fillMaxWidth().height(headerHeight + depth).clipToBounds()) {
-        Box(Modifier.matchParentSize().background(background).hazeSource(state = hazeState)) {
+        val artworkLayer = if (immersive) {
+            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val fade = Brush.verticalGradient(
+                        0f to Color.White,
+                        0.54f to Color.White.copy(alpha = 0.43f),
+                        1f to Color.White.copy(alpha = 0f),
+                        startY = (headerHeight - 20.dp).toPx(),
+                        endY = (headerHeight + depth).toPx(),
+                    )
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(brush = fade, blendMode = BlendMode.DstIn)
+                    }
+                }
+        } else {
+            Modifier.background(background).hazeSource(state = hazeState)
+        }
+        Box(Modifier.matchParentSize().then(artworkLayer)) {
             AnimatedContent(
                 targetState = Triple(artworkKey, canvas, artwork),
                 contentKey = { it.first },
@@ -2799,25 +2867,12 @@ private fun LibraryHeaderBackdrop(
                 }
             }
             if (immersive) {
-                val coverTint = ambient.deep.convert(background.colorSpace)
                 Box(
                     Modifier.fillMaxWidth().height(headerHeight).background(
                         Brush.verticalGradient(
                             0f to black.copy(alpha = (topScrimStrength + 0.12f).coerceAtMost(0.76f)),
                             0.58f to black.copy(alpha = topScrimStrength),
                             1f to black.copy(alpha = 0f),
-                        )
-                    )
-                )
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0f to coverTint.copy(alpha = 0f),
-                            0.35f to coverTint.copy(alpha = 0.34f),
-                            0.70f to background.copy(alpha = 0.86f),
-                            1f to background,
-                            startY = with(density) { (headerHeight - 22.dp).toPx() },
-                            endY = with(density) { (headerHeight + depth).toPx() },
                         )
                     )
                 )
@@ -2835,21 +2890,17 @@ private fun LibraryHeaderBackdrop(
                 )
             }
         }
-        if (blurEnabled && (immersive || (smoothBlend && !animatedCover))) {
-            val preBlend = when {
-                smoothBlend && !animatedCover -> if (immersive) 26.dp else 54.dp
-                else -> 0.dp
-            }
+        if (blurEnabled && !immersive && smoothBlend && !animatedCover) {
             InfinitySurface(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(depth + preBlend)
+                    .height(54.dp)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithCache {
                         val mask = Color.White
                         val fade = Brush.verticalGradient(
                             0f to mask.copy(alpha = 0f),
-                            0.52f to mask.copy(alpha = if (immersive) 0.76f else 0.5f),
+                            0.52f to mask.copy(alpha = 0.5f),
                             1f to mask,
                         )
                         onDrawWithContent {
