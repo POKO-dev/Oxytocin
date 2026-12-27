@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.navigation
 
+import androidx.compose.ui.zIndex
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
@@ -217,6 +218,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateDp
@@ -1844,7 +1846,7 @@ private fun LocalNavigationContent(
             val showingLibrary = effectiveAnchorRoute == libraryPattern
             if (showingHome || showingLibrary) {
                 tabStateHolder.SaveableStateProvider("home") {
-                    PersistentLocalTab(visible = showingHome, active = currentRoute == Screen.Home.route) {
+                    PersistentLocalTab(visible = showingHome, active = currentRoute == Screen.Home.route, direction = -1) {
                         HomeScreen(
                                 musicViewModel = viewModel,
                                 songs = displaySongs,
@@ -2018,7 +2020,7 @@ private fun LocalNavigationContent(
                     }
                 }
                 tabStateHolder.SaveableStateProvider("library") {
-                    PersistentLocalTab(visible = showingLibrary, active = currentRoute == libraryPattern) {
+                    PersistentLocalTab(visible = showingLibrary, active = currentRoute == libraryPattern, direction = 1) {
                         LibraryScreen(
                             songs = displaySongs,
                             albums = displayAlbums,
@@ -2281,11 +2283,23 @@ private fun LocalNavigationContent(
             }
 
             // Detail routes are drawn above the retained tabs.
+            val destinationReveal = remember { Animatable(1f) }
+            LaunchedEffect(currentRoute) {
+                if (currentRoute != Screen.Home.route && currentRoute != libraryPattern && currentRoute != Screen.Player.route) {
+                    destinationReveal.snapTo(0.25f)
+                    destinationReveal.animateTo(1f, InfinityMotion.baseTween())
+                }
+            }
+            CompositionLocalProvider(LocalTabTitleReveal provides destinationReveal.asState()) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
                 modifier = Modifier
                     .fillMaxSize(),
+                enterTransition = { chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter() },
+                exitTransition = { chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit() },
+                popEnterTransition = { chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter() },
+                popExitTransition = { chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit() },
                 predictivePopEnterTransition = { swipeEdge ->
                     when {
                         targetState.destination.route == Screen.Player.route -> {
@@ -4622,6 +4636,7 @@ private fun LocalNavigationContent(
                     }
                 }
             }
+            }
         }
     }
 
@@ -4720,29 +4735,33 @@ internal val LocalLibraryTabActive = compositionLocalOf { true }
 private fun PersistentLocalTab(
     visible: Boolean,
     active: Boolean,
+    direction: Int,
     content: @Composable () -> Unit,
 ) {
     val revealState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.fastTween(),
+        animationSpec = if (visible) InfinityMotion.travelTween() else InfinityMotion.baseTween(),
         label = "local_tab_reveal",
     )
-    val reveal by revealState
     CompositionLocalProvider(
         LocalLibraryTabActive provides active,
         LocalTabTitleReveal provides revealState,
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
+                .zIndex(if (visible) 1f else 0f)
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        if (visible || reveal > 0f) placeable.place(0, 0)
+                        if (visible || revealState.value > 0f) placeable.place(0, 0)
                     }
                 }
                 .graphicsLayer {
+                    val reveal = revealState.value
                     alpha = reveal
-                    translationY = (1f - reveal) * 5.dp.toPx()
+                    translationX = direction * (1f - reveal) * 23.dp.toPx()
+                    scaleX = 0.986f + 0.014f * reveal
+                    scaleY = scaleX
                 },
         ) {
             content()

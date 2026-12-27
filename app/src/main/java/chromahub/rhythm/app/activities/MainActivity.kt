@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                         val targetHeadroom = when {
                             !experimentalHdrEnabled -> 1.0f
-                            hdrScope == "UI_ONLY" -> hdrPeakHeadroom.coerceIn(1.0f, 1.2f)
+                            hdrScope == "UI_ONLY" -> hdrPeakHeadroom.coerceIn(1.0f, 1.35f)
                             else -> hdrPeakHeadroom.coerceIn(1.2f, 3.5f)
                         }
                         val lp = window.attributes

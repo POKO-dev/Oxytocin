@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -103,6 +104,7 @@ internal fun OxytocinDetailPage(
                     Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 8.dp)) {
                         Text(
                             text = title,
+                            modifier = Modifier.oxytocinTabTitleMotion(),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.foreground,

@@ -597,8 +597,8 @@ internal val LocalTabTitleReveal = compositionLocalOf<State<Float>?> { null }
 
 private fun GraphicsLayerScope.applyTextMotionBlur(progress: Float) {
     renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.08f) {
-        val radius = progress * 2f * density
-        RenderEffect.createBlurEffect(radius, radius * 0.4f, Shader.TileMode.DECAL)
+        val radius = progress * 5f * density
+        RenderEffect.createBlurEffect(radius, radius * 0.34f, Shader.TileMode.DECAL)
             .asComposeRenderEffect()
     } else null
 }
@@ -606,7 +606,11 @@ private fun GraphicsLayerScope.applyTextMotionBlur(progress: Float) {
 @Composable
 internal fun Modifier.oxytocinTabTitleMotion(): Modifier {
     val reveal = LocalTabTitleReveal.current ?: return this
-    return graphicsLayer { applyTextMotionBlur(1f - reveal.value) }
+    return graphicsLayer {
+        val unsettled = 1f - reveal.value
+        translationY = unsettled * 3.dp.toPx()
+        applyTextMotionBlur(unsettled)
+    }
 }
 
 @Composable
@@ -889,23 +893,14 @@ fun OxytocinAudioQualityBadge(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = resolved.dolbySubLabel ?: "DOLBY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                    fontSize = 10.5.sp,
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = resolvedAccent,
                 maxLines = 1,
             )
         } else {
             Text(
                 text = resolved.primaryLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.35.sp,
-                    fontSize = 10.5.sp,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = resolvedAccent,
                 maxLines = 1,
             )

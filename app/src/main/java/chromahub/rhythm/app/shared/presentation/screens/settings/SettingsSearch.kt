@@ -108,6 +108,24 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
     return buildList {
         // ======================== MAIN SETTINGS SCREEN ========================
         
+        add(SearchableSettingItem(
+            id = "mini_player_glow",
+            title = "Mini-player Glow",
+            description = "Add a beat-reactive light inside the lower edge of the mini-player",
+            keywords = listOf("mini player", "glow", "light", "hdr"),
+            icon = MaterialSymbolIcon("flare"),
+            route = SettingsRoutes.PLAYER_CUSTOMIZATION,
+            parentScreen = "Now Playing",
+        ))
+        add(SearchableSettingItem(
+            id = "button_glow",
+            title = "Button Glow",
+            description = "Add a soft edge light to controls with Enhanced Textures",
+            keywords = listOf("enhanced textures", "glow", "light", "hdr", "buttons"),
+            icon = MaterialSymbolIcon("flare"),
+            route = SettingsRoutes.THEME_CUSTOMIZATION,
+            parentScreen = "Theme",
+        ))
         // Look & Feel Section
         add(SearchableSettingItem(
             id = "sakura_pink_theme",

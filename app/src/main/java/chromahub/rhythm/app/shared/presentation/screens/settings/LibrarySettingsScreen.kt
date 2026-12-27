@@ -187,6 +187,8 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     val libraryHideHeaderPlaytime by appSettings.libraryHideHeaderPlaytime.collectAsState()
     val libraryHideHeaderAll by appSettings.libraryHideHeaderAll.collectAsState()
     val libraryImmersiveArtworkEnabled by appSettings.libraryImmersiveArtworkEnabled.collectAsState()
+    val backdropBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
+    val batterySaverEnabled by appSettings.batterySaverEnabled.collectAsState()
     val librarySmoothCoverBlend by appSettings.librarySmoothCoverBlend.collectAsState()
     val showAlphabetBar by appSettings.showAlphabetBar.collectAsState()
     val showScrollToTop by appSettings.showScrollToTop.collectAsState()
@@ -269,7 +271,11 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                     SettingItem(
                         MaterialSymbolIcon("blur_on"),
                         context.getString(R.string.settings_library_smooth_cover_blend),
-                        context.getString(R.string.settings_library_smooth_cover_blend_desc),
+                        if (backdropBlurEnabled && !batterySaverEnabled) {
+                            context.getString(R.string.settings_library_smooth_cover_blend_desc)
+                        } else {
+                            "Available when backdrop blur is on and battery saver is off"
+                        },
                         toggleState = librarySmoothCoverBlend,
                         onToggleChange = appSettings::setLibrarySmoothCoverBlend,
                     ),
@@ -288,7 +294,7 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                     SettingItem(
                         MaterialSymbolIcon("visibility_off"),
                         context.getString(R.string.settings_library_hide_header_all),
-                        null,
+                        "Hide the title, item count, and playtime together",
                         toggleState = libraryHideHeaderAll,
                         onToggleChange = appSettings::setLibraryHideHeaderAll,
                     ),

@@ -71,6 +71,7 @@ fun Modifier.oxytocinGlassSheen(
     if (!enhancedEnabled || (enhancedScope != "ENTIRE_APP" && textureTarget != InfinityTextureTarget.BOTTOM_BAR)) {
         return this
     }
+    val buttonGlow = LocalButtonGlow.current
     val palette = InfinityTokens.palette()
     val hdr = LocalOxytocinHdrConfig.current
     val specGain = hdr.effectiveSpecularGain
@@ -182,7 +183,58 @@ fun Modifier.oxytocinGlassSheen(
                     )
                 }
             }
+            if (buttonGlow && !isCardOrSheet) {
+                val light = if (hdr.uiHdrActive) {
+                    palette.accent.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
+                } else {
+                    palette.accent
+                }
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.radialGradient(
+                        0f to light.copy(alpha = if (palette.isDark) 0.40f else 0.28f),
+                        0.40f to light.copy(alpha = 0.14f),
+                        1f to light.copy(alpha = 0f),
+                        center = Offset(size.width * 0.19f, size.height * 0.08f),
+                        radius = minOf(size.width * 0.76f, 86.dp.toPx()),
+                    ),
+                    style = Stroke(width = 5.dp.toPx()),
+                )
+            }
         }
+}
+
+/** Light the rounded shoulders of the Library panel without drawing a line between them. */
+@Composable
+internal fun Modifier.oxytocinLibraryCornerLight(shape: Shape): Modifier {
+    if (!LocalEnhancedTexturesEnabled.current || LocalEnhancedTexturesScope.current != "ENTIRE_APP") return this
+    val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
+    val light = if (hdr.uiHdrActive) {
+        palette.topHighlight.toOxytocinHdrColor(gain = hdr.effectiveSpecularGain, config = hdr)
+    } else {
+        palette.topHighlight
+    }
+    return drawWithContent {
+        drawContent()
+        if (size.minDimension <= 1f) return@drawWithContent
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val radius = minOf(size.width * 0.27f, 92.dp.toPx())
+        val alpha = if (palette.isDark) 0.46f else 0.68f
+        for (x in listOf(0f, size.width)) {
+            drawOutline(
+                outline = outline,
+                brush = Brush.radialGradient(
+                    0f to light.copy(alpha = alpha),
+                    0.60f to light.copy(alpha = alpha * 0.46f),
+                    1f to light.copy(alpha = 0f),
+                    center = Offset(x, 5.dp.toPx()),
+                    radius = radius,
+                ),
+                style = Stroke(width = 2.4.dp.toPx()),
+            )
+        }
+    }
 }
 
 /**

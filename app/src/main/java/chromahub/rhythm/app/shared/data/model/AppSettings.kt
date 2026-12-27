@@ -204,6 +204,8 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_INFINITY_CLARITY = "infinity_clarity"
         private const val KEY_INFINITY_BLUR_ENABLED = "infinity_blur_enabled"
         private const val KEY_ENHANCED_TEXTURES_ENABLED = "oxytocin_enhanced_textures_enabled"
+        private const val KEY_BUTTON_GLOW = "oxytocin_button_glow"
+        private const val KEY_MINI_PLAYER_GLOW = "oxytocin_mini_player_glow"
         private const val KEY_ENHANCED_TEXTURES_SCOPE = "oxytocin_enhanced_textures_scope"
         private const val KEY_OXYTOCIN_CUTE_CATS_ENABLED = "oxytocin_cute_cats_enabled"
         private const val KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED = "oxytocin_experimental_hdr_enabled"
@@ -1044,6 +1046,12 @@ class AppSettings private constructor(context: Context) {
 
     private val _enhancedTexturesEnabled = MutableStateFlow(prefs.getBoolean(KEY_ENHANCED_TEXTURES_ENABLED, false))
     val enhancedTexturesEnabled: StateFlow<Boolean> = _enhancedTexturesEnabled.asStateFlow()
+
+    private val _buttonGlow = MutableStateFlow(prefs.getBoolean(KEY_BUTTON_GLOW, false))
+    val buttonGlow: StateFlow<Boolean> = _buttonGlow.asStateFlow()
+
+    private val _miniPlayerGlow = MutableStateFlow(prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false))
+    val miniPlayerGlow: StateFlow<Boolean> = _miniPlayerGlow.asStateFlow()
 
     private val _enhancedTexturesScope = MutableStateFlow(
         prefs.getString(KEY_ENHANCED_TEXTURES_SCOPE, "ENTIRE_APP") ?: "ENTIRE_APP"
@@ -3024,6 +3032,16 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     fun setEnhancedTexturesEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_ENHANCED_TEXTURES_ENABLED, enabled) }
         _enhancedTexturesEnabled.value = enabled
+    }
+
+    fun setButtonGlow(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_BUTTON_GLOW, enabled) }
+        _buttonGlow.value = enabled
+    }
+
+    fun setMiniPlayerGlow(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_MINI_PLAYER_GLOW, enabled) }
+        _miniPlayerGlow.value = enabled
     }
 
     fun setEnhancedTexturesScope(scope: String) {
@@ -6477,6 +6495,8 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _infinityClarity.value = prefs.getFloat(KEY_INFINITY_CLARITY, 1.0f).coerceIn(0f, 1f)
         _infinityBlurEnabled.value = prefs.getBoolean(KEY_INFINITY_BLUR_ENABLED, true)
         _enhancedTexturesEnabled.value = prefs.getBoolean(KEY_ENHANCED_TEXTURES_ENABLED, false)
+        _buttonGlow.value = prefs.getBoolean(KEY_BUTTON_GLOW, false)
+        _miniPlayerGlow.value = prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false)
         _enhancedTexturesScope.value = prefs.getString(KEY_ENHANCED_TEXTURES_SCOPE, "ENTIRE_APP") ?: "ENTIRE_APP"
         _cuteCatsEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CUTE_CATS_ENABLED, false)
         _experimentalHdrEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, false)

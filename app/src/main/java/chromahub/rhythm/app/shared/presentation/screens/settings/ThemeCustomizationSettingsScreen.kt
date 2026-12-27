@@ -253,6 +253,7 @@ fun ThemeCustomizationSettingsScreen(
     val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
     val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
+    val buttonGlow by appSettings.buttonGlow.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
 
     // Font states
@@ -552,6 +553,19 @@ fun ThemeCustomizationSettingsScreen(
                                 }
                             )
                             if (enhancedTexturesEnabled) {
+                                add(
+                                    toMaterial3SettingsItem(
+                                        context = context,
+                                        hapticFeedback = haptic,
+                                        item = SettingItem(
+                                            icon = MaterialSymbolIcon("flare"),
+                                            title = "Button Glow",
+                                            description = "Add a soft edge light to controls in the selected texture scope",
+                                            toggleState = buttonGlow,
+                                            onToggleChange = appSettings::setButtonGlow,
+                                        ),
+                                    )
+                                )
                                 add(
                                     Material3SettingsItem(
                                         icon = MaterialSymbolIcon("layers"),

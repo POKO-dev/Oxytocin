@@ -39,6 +39,7 @@ import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityColors
 import chromahub.rhythm.app.shared.presentation.infinity.LocalEnhancedTexturesEnabled
+import chromahub.rhythm.app.shared.presentation.infinity.LocalButtonGlow
 import chromahub.rhythm.app.shared.presentation.infinity.LocalEnhancedTexturesScope
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityClarity
@@ -531,6 +532,7 @@ fun RhythmTheme(
     val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
     val batterySaverEnabled by appSettings.batterySaverEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
+    val buttonGlow by appSettings.buttonGlow.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
     val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
     val hdrScope by appSettings.hdrScope.collectAsState()
@@ -575,6 +577,7 @@ fun RhythmTheme(
         LocalInfinityBlurEnabled provides (infinityBlurEnabled && !batterySaverEnabled),
         LocalSakuraPinkTheme provides isSakuraActive,
         LocalEnhancedTexturesEnabled provides enhancedTexturesEnabled,
+        LocalButtonGlow provides buttonGlow,
         LocalEnhancedTexturesScope provides enhancedTexturesScope,
         LocalOxytocinHdrConfig provides hdrConfig,
     ) {

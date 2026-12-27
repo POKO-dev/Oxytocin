@@ -6,6 +6,9 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinLibraryCornerLight
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
@@ -1153,6 +1156,7 @@ fun LibraryScreen(
     }
     var headerToolsExpanded by remember { mutableStateOf(false) }
     var showHeaderSortMenu by remember { mutableStateOf(false) }
+    var libraryOptionsAnchor by remember { mutableStateOf<Rect?>(null) }
     var showHeaderViewMenu by remember { mutableStateOf(false) }
     var explorerFolderActions by remember { mutableStateOf<ExplorerFolderActions?>(null) }
     var showExplorerFolderActions by remember { mutableStateOf(false) }
@@ -1265,194 +1269,81 @@ fun LibraryScreen(
                             bottom = (10f - 4f * collapsedFraction).dp,
                         ),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            val showTitle = !libraryHideHeaderAll && !libraryHideHeaderTitle
-                            if (showTitle) {
-                                val titleSize = (32f - 8f * collapsedFraction).sp
-                                Text(
-                                    text = if (isStreamingMode && streamingServiceConnected && streamingServiceName.isNotBlank()) {
-                                        "$streamingServiceName ${context.getString(R.string.library_title)}"
-                                    } else {
-                                        context.getString(R.string.library_title)
-                                    },
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = titleSize,
-                                        letterSpacing = (-0.5).sp,
-                                        shadow = headerTextShadow,
-                                    ),
-                                    color = headerTitleColor,
-                                    modifier = Modifier.oxytocinTabTitleMotion(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            AnimatedVisibility(
-                                visible = !libraryHideHeaderAll && collapsedFraction < 0.45f,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                val totalSongsMin = remember(filteredSongs) {
-                                    filteredSongs.sumOf { it.duration.coerceAtLeast(0L) } / 60_000L
-                                }
-                                val headerSubtitle = when (headerTabId) {
-                                    "SONGS" -> {
-                                        val parts = buildList {
-                                            if (!libraryHideHeaderCount && filteredSongs.isNotEmpty()) {
-                                                add("${filteredSongs.size} tracks")
-                                            }
-                                            if (!libraryHideHeaderPlaytime && filteredSongs.isNotEmpty()) {
-                                                val hrs = totalSongsMin / 60L
-                                                val mins = totalSongsMin % 60L
-                                                add(if (hrs > 0L) "${hrs}h ${mins}m" else "${mins}m")
-                                            }
-                                        }
-                                        parts.joinToString(" · ")
-                                    }
-                                    "LIKED" -> if (!libraryHideHeaderCount && likedSongs.isNotEmpty()) "${likedSongs.size} liked tracks" else ""
-                                    "ALBUMS" -> if (!libraryHideHeaderCount && albums.isNotEmpty()) "${albums.size} albums" else ""
-                                    "ARTISTS" -> if (!libraryHideHeaderCount && artists.isNotEmpty()) "${artists.size} artists" else ""
-                                    "ALBUM_ARTISTS" -> if (!libraryHideHeaderCount && sortedAlbumArtists.isNotEmpty()) "${sortedAlbumArtists.size} album artists" else ""
-                                    "PLAYLISTS" -> if (!libraryHideHeaderCount && playlists.isNotEmpty()) "${playlists.size} playlists" else ""
-                                    else -> ""
-                                }
-                                if (headerSubtitle.isNotEmpty()) {
-                                    OxytocinBlurAnimatedText(
-                                        text = headerSubtitle,
-                                        style = MaterialTheme.typography.labelMedium.copy(
+                    val actionOffset = (19f - 8f * collapsedFraction).dp
+                    val showSortAction = utilTabId in setOf("SONGS", "ALBUMS", "DATES", "PLAYLISTS", "EXPLORER")
+                    Box(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                val showTitle = !libraryHideHeaderAll && !libraryHideHeaderTitle
+                                if (showTitle) {
+                                    val titleSize = (32f - 8f * collapsedFraction).sp
+                                    Text(
+                                        text = if (isStreamingMode && streamingServiceConnected && streamingServiceName.isNotBlank()) {
+                                            "$streamingServiceName ${context.getString(R.string.library_title)}"
+                                        } else {
+                                            context.getString(R.string.library_title)
+                                        },
+                                        style = MaterialTheme.typography.headlineLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = titleSize,
+                                            letterSpacing = (-0.5).sp,
                                             shadow = headerTextShadow,
                                         ),
-                                        color = headerSubColor,
-                                        textAlign = TextAlign.Start,
-                                        durationMs = 200,
-                                        modifier = Modifier.padding(top = 2.dp),
+                                        color = headerTitleColor,
+                                        modifier = Modifier.oxytocinTabTitleMotion(),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        // Single anchored top-right action trigger + spring-expanding frosted contextual tray
-                        val showSortAction = utilTabId == "SONGS" || utilTabId == "ALBUMS" || utilTabId == "DATES" || utilTabId == "PLAYLISTS" || utilTabId == "EXPLORER"
-                        Row(
-                            modifier = Modifier.offset(y = (12f * (1f - collapsedFraction)).dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AnimatedVisibility(
-                                visible = headerToolsExpanded,
-                                enter = expandHorizontally(
-                                    expandFrom = Alignment.End,
-                                    animationSpec = InfinityMotion.tactileSpring(),
-                                ) + fadeIn(InfinityMotion.fastTween()),
-                                exit = shrinkHorizontally(
-                                    shrinkTowards = Alignment.End,
-                                    animationSpec = InfinityMotion.fastTween(),
-                                ) + fadeOut(InfinityMotion.fastTween()),
-                            ) {
-                                Box(
-                                    Modifier.height(40.dp).oxytocinQuickActionsGlass(
-                                        shape = CircleShape,
-                                        hazeState = headerHazeState,
-                                        chromeTint = quickActionsTint,
-                                    ),
+                                AnimatedVisibility(
+                                    visible = !libraryHideHeaderAll && collapsedFraction < 0.45f,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        if (headerGridScale != null) {
-                                            Box {
-                                                val viewPillSrc = remember { MutableInteractionSource() }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .infinityPress(interactionSource = viewPillSrc, pressedScale = 0.88f)
-                                                        .clickable(
-                                                            interactionSource = viewPillSrc,
-                                                            indication = null,
-                                                        ) {
-                                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                                            showHeaderViewMenu = true
-                                                            headerToolsExpanded = false
-                                                        },
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        imageVector = MaterialSymbolIcon(LibraryGridScale.symbolName(headerGridScale), filled = true),
-                                                        contentDescription = stringResource(R.string.cd_toggle_view_type),
-                                                        tint = headerTitleColor,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
+                                    val totalSongsMin = remember(filteredSongs) {
+                                        filteredSongs.sumOf { it.duration.coerceAtLeast(0L) } / 60_000L
+                                    }
+                                    val headerSubtitle = when (headerTabId) {
+                                        "SONGS" -> {
+                                            val parts = buildList {
+                                                if (!libraryHideHeaderCount && filteredSongs.isNotEmpty()) {
+                                                    add("${filteredSongs.size} tracks")
                                                 }
-
-                                            }
-                                        }
-
-                                        if (showSortAction) {
-                                            Box {
-                                                val sortPillSrc = remember { MutableInteractionSource() }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .infinityPress(interactionSource = sortPillSrc, pressedScale = 0.88f)
-                                                        .clickable(
-                                                            interactionSource = sortPillSrc,
-                                                            indication = null,
-                                                        ) {
-                                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                                            showHeaderSortMenu = true
-                                                            headerToolsExpanded = false
-                                                        },
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        imageVector = RhythmIcons.Sort,
-                                                        contentDescription = "Sort",
-                                                        tint = headerTitleColor,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
+                                                if (!libraryHideHeaderPlaytime && filteredSongs.isNotEmpty()) {
+                                                    val hrs = totalSongsMin / 60L
+                                                    val mins = totalSongsMin % 60L
+                                                    add(if (hrs > 0L) "${hrs}h ${mins}m" else "${mins}m")
                                                 }
-
                                             }
+                                            parts.joinToString(" · ")
                                         }
-
-                                        val settingsPillSrc = remember { MutableInteractionSource() }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .infinityPress(interactionSource = settingsPillSrc, pressedScale = 0.88f)
-                                                .clickable(
-                                                    interactionSource = settingsPillSrc,
-                                                    indication = null,
-                                                ) {
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                                    headerToolsExpanded = false
-                                                    onSettingsClick()
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = RhythmIcons.Settings,
-                                                contentDescription = context.getString(R.string.home_settings_cd),
-                                                tint = headerTitleColor,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                        "LIKED" -> if (!libraryHideHeaderCount && likedSongs.isNotEmpty()) "${likedSongs.size} liked tracks" else ""
+                                        "ALBUMS" -> if (!libraryHideHeaderCount && albums.isNotEmpty()) "${albums.size} albums" else ""
+                                        "ARTISTS" -> if (!libraryHideHeaderCount && artists.isNotEmpty()) "${artists.size} artists" else ""
+                                        "ALBUM_ARTISTS" -> if (!libraryHideHeaderCount && sortedAlbumArtists.isNotEmpty()) "${sortedAlbumArtists.size} album artists" else ""
+                                        "PLAYLISTS" -> if (!libraryHideHeaderCount && playlists.isNotEmpty()) "${playlists.size} playlists" else ""
+                                        else -> ""
+                                    }
+                                    if (headerSubtitle.isNotEmpty()) {
+                                        OxytocinBlurAnimatedText(
+                                            text = headerSubtitle,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                shadow = headerTextShadow,
+                                            ),
+                                            color = headerSubColor,
+                                            textAlign = TextAlign.Start,
+                                            durationMs = 200,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
                                     }
                                 }
                             }
 
+                            Spacer(modifier = Modifier.width(10.dp))
                             // Keep the trigger visually light over the artwork; the
                             // actions themselves live in the frosted expanding tray.
                             val togglePillSrc = remember { MutableInteractionSource() }
@@ -1460,6 +1351,8 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
+                                    .offset(y = actionOffset)
+                                    .onGloballyPositioned { libraryOptionsAnchor = it.boundsInWindow() }
                                     .infinityPress(interactionSource = togglePillSrc, pressedScale = 0.90f)
                                     .clip(CircleShape)
                                     .semantics { contentDescription = optionsLabel }
@@ -1476,6 +1369,116 @@ fun LibraryScreen(
                                     tint = headerTitleColor,
                                     modifier = Modifier.size(21.dp),
                                 )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = headerToolsExpanded,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                                .padding(end = 50.dp)
+                                .offset(y = actionOffset),
+                            enter = expandHorizontally(
+                                expandFrom = Alignment.End,
+                                animationSpec = InfinityMotion.tactileSpring(),
+                            ) + fadeIn(InfinityMotion.fastTween()),
+                            exit = shrinkHorizontally(
+                                shrinkTowards = Alignment.End,
+                                animationSpec = InfinityMotion.fastTween(),
+                            ) + fadeOut(InfinityMotion.fastTween()),
+                        ) {
+                            Box(
+                                Modifier.height(40.dp).oxytocinQuickActionsGlass(
+                                    shape = CircleShape,
+                                    hazeState = headerHazeState,
+                                    chromeTint = quickActionsTint,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (headerGridScale != null) {
+                                        Box {
+                                            val viewPillSrc = remember { MutableInteractionSource() }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .infinityPress(interactionSource = viewPillSrc, pressedScale = 0.88f)
+                                                    .clickable(
+                                                        interactionSource = viewPillSrc,
+                                                        indication = null,
+                                                    ) {
+                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                                                        showHeaderViewMenu = true
+                                                        headerToolsExpanded = false
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = MaterialSymbolIcon(LibraryGridScale.symbolName(headerGridScale), filled = true),
+                                                    contentDescription = stringResource(R.string.cd_toggle_view_type),
+                                                    tint = headerTitleColor,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+
+                                        }
+                                    }
+
+                                    if (showSortAction) {
+                                        Box {
+                                            val sortPillSrc = remember { MutableInteractionSource() }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .infinityPress(interactionSource = sortPillSrc, pressedScale = 0.88f)
+                                                    .clickable(
+                                                        interactionSource = sortPillSrc,
+                                                        indication = null,
+                                                    ) {
+                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                                                        showHeaderSortMenu = true
+                                                        headerToolsExpanded = false
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = RhythmIcons.Sort,
+                                                    contentDescription = "Sort",
+                                                    tint = headerTitleColor,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+
+                                        }
+                                    }
+
+                                    val settingsPillSrc = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .infinityPress(interactionSource = settingsPillSrc, pressedScale = 0.88f)
+                                            .clickable(
+                                                interactionSource = settingsPillSrc,
+                                                indication = null,
+                                            ) {
+                                                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                                                headerToolsExpanded = false
+                                                onSettingsClick()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = RhythmIcons.Settings,
+                                            contentDescription = context.getString(R.string.home_settings_cd),
+                                            tint = headerTitleColor,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1517,7 +1520,7 @@ fun LibraryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(start = 14.dp, top = 11.dp, end = 14.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1601,15 +1604,18 @@ fun LibraryScreen(
 
             val isMediaScanning by musicViewModel.isMediaScanning.collectAsState()
 
+            val listShape = RoundedCornerShape(28.dp)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .onGloballyPositioned { libraryListTop = it.positionInRoot().y }
-                    .padding(start = 10.dp, top = 0.dp, end = 10.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Transparent,
-                shadowElevation = 0.dp
+                    .padding(horizontal = 10.dp)
+                    .clip(listShape)
+                    .oxytocinLibraryCornerLight(listShape),
+                shape = listShape,
+                color = libraryPalette.fillCard.copy(alpha = if (libraryPalette.isDark) 0.25f else 0.38f),
+                shadowElevation = 0.dp,
             ) {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -2304,7 +2310,9 @@ fun LibraryScreen(
     chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
         hazeState = libraryPopupHaze,
         visible = tabActive && progressiveScrollBlur && !isListAtTop && pastLibraryActionRow && libraryListTop > libraryRootTop,
-        modifier = Modifier.offset { IntOffset(0, (libraryListTop - libraryRootTop).roundToInt()) },
+        modifier = Modifier.offset { IntOffset(0, (libraryListTop - libraryRootTop).roundToInt()) }
+            .padding(horizontal = 10.dp)
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
     )
     AnimatedVisibility(
         visible = tabActive && libraryScrollToTop && !isListAtTop && !isSelectionMode &&
@@ -2348,6 +2356,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderViewMenu = false },
         modifier = popoverPosition,
+        anchor = libraryOptionsAnchor,
         quickActionsTint = quickActionsTint,
     ) {
         if (headerGridScale != null) {
@@ -2397,6 +2406,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderSortMenu = false },
         modifier = popoverPosition,
+        anchor = libraryOptionsAnchor,
         quickActionsTint = quickActionsTint,
     ) {
         when (utilTabId) {

@@ -101,6 +101,7 @@ val LocalInfinityClarity = compositionLocalOf { 1f }
 val LocalInfinityBlurEnabled = compositionLocalOf { true }
 val LocalSakuraPinkTheme = compositionLocalOf { false }
 val LocalEnhancedTexturesEnabled = compositionLocalOf { false }
+val LocalButtonGlow = compositionLocalOf { false }
 val LocalEnhancedTexturesScope = compositionLocalOf { "ENTIRE_APP" }
 
 @Immutable

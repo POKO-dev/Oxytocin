@@ -9,6 +9,16 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.player
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
+import chromahub.rhythm.app.util.findActivity
 import android.annotation.SuppressLint
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -135,7 +145,6 @@ import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.isDolbyAtmosOrSpatial
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
-import chromahub.rhythm.app.shared.presentation.infinity.oxytocinQuickActionsGlass
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
@@ -256,9 +265,25 @@ fun InfinityPlayerScreen(
     var showAudioRoutingDialog by remember { mutableStateOf(false) }
     var showSpatialStageSheet by remember { mutableStateOf(false) }
     var showQuickActions by remember { mutableStateOf(false) }
+    var quickActionsAnchor by remember { mutableStateOf<Rect?>(null) }
     var showFullMenuOptions by remember { mutableStateOf(false) }
     var showInlineLyricsPeek by remember { mutableStateOf(false) }
     var isCleanFullScreenMode by remember { mutableStateOf(false) }
+    val hideStatusBar = isCleanFullScreenMode && !lyricsVisible
+    val window = context.findActivity()?.window
+    if (hideStatusBar && window != null) {
+        DisposableEffect(window, view) {
+            val statusBars = WindowInsetsCompat.Type.statusBars()
+            val controller = WindowCompat.getInsetsController(window, view)
+            val wasVisible = ViewCompat.getRootWindowInsets(view)?.isVisible(statusBars) ?: true
+            controller.hide(statusBars)
+            onDispose {
+                if (wasVisible) controller.show(statusBars)
+            }
+        }
+    }
+    BackHandler(enabled = hideStatusBar) { isCleanFullScreenMode = false }
+
     var artLoadFailed by remember(song?.id) { mutableStateOf(false) }
     var swipeDismissDragY by remember { mutableFloatStateOf(0f) }
     var horizontalSwipeOffset by remember { mutableFloatStateOf(0f) }
@@ -785,6 +810,7 @@ fun InfinityPlayerScreen(
                             fillColor = topChromeFill,
                             borderColor = animatedChromeBorder,
                             useLiveBlur = true,
+                            modifier = Modifier.onGloballyPositioned { quickActionsAnchor = it.boundsInWindow() },
                             onClick = {
                                 showFullMenuOptions = false
                                 showQuickActions = true
@@ -859,6 +885,7 @@ fun InfinityPlayerScreen(
                             fillColor = topChromeFill,
                             borderColor = animatedChromeBorder,
                             useLiveBlur = true,
+                            modifier = Modifier.onGloballyPositioned { quickActionsAnchor = it.boundsInWindow() },
                             onClick = {
                                 showFullMenuOptions = false
                                 showQuickActions = true
@@ -1318,327 +1345,288 @@ fun InfinityPlayerScreen(
             }
             }
 
-            // === Layer 4: 2-Tier 3-Bar Menu Sheet (Essentials first -> Expandable Full Options) ===
-            AnimatedVisibility(
+            OxytocinFrostedPopover(
                 visible = showQuickActions,
-                enter = fadeIn(InfinityMotion.fastTween()),
-                exit = fadeOut(InfinityMotion.fastTween()),
+                hazeState = playerHazeState,
+                onDismiss = { showQuickActions = false },
+                anchor = quickActionsAnchor,
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 48.dp, end = 12.dp),
+                quickActionsTint = animatedChromeTint,
+                dimAmount = 0.24f,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { showQuickActions = false },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = showQuickActions,
-                enter = fadeIn(InfinityMotion.fastTween()) +
-                    slideInVertically(InfinityMotion.tactileSpring()) { it / 4 } +
-                    scaleIn(initialScale = 0.94f),
-                exit = fadeOut(InfinityMotion.fastTween()) +
-                    slideOutVertically { it / 4 } +
-                    scaleOut(targetScale = 0.94f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().oxytocinQuickActionsGlass(
-                        shape = RoundedCornerShape(32.dp),
-                        hazeState = playerHazeState,
-                        chromeTint = animatedChromeTint,
-                    ),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.26f), CircleShape),
-                        )
-
-                        // Hidden album shortcut sits cleanly at top of the 3-bar menu
-                        val albumName = song?.album
-                        if (!albumName.isNullOrBlank() && !albumName.equals("<unknown>", ignoreCase = true)) {
-                            val albumRowShape = RoundedCornerShape(20.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(albumRowShape)
-                                    .background(Color.White.copy(alpha = 0.09f), albumRowShape)
-                                    .oxytocinGlassSheen(shape = albumRowShape, subtle = true)
-                                    .clickable {
-                                        showQuickActions = false
-                                        performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                        onShowAlbumBottomSheet()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                M3ImageUtils.TrackImage(
-                                    imageUrl = song.artworkUri,
-                                    trackName = song.album,
-                                    shape = RoundedCornerShape(12.dp),
-                                    applyExpressiveShape = false,
-                                    modifier = Modifier.size(40.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = song.album,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "Open album",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.58f),
-                                    )
-                                }
-                                Icon(
-                                    imageVector = MaterialSymbolIcon("chevron_right"),
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-
-                        // Quick Full-Screen (Hide UI) pill inside 3-bar menu
-                        val fullScreenShape = RoundedCornerShape(20.dp)
+                    // Hidden album shortcut sits cleanly at top of the 3-bar menu
+                    val albumName = song?.album
+                    if (!albumName.isNullOrBlank() && !albumName.equals("<unknown>", ignoreCase = true)) {
+                        val albumRowShape = RoundedCornerShape(20.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(fullScreenShape)
-                                .background(Color.White.copy(alpha = 0.09f), fullScreenShape)
-                                .oxytocinGlassSheen(shape = fullScreenShape, subtle = true)
+                                .clip(albumRowShape)
+                                .background(Color.White.copy(alpha = 0.09f), albumRowShape)
+                                .oxytocinGlassSheen(shape = albumRowShape, subtle = true)
                                 .clickable {
-                                    performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
                                     showQuickActions = false
-                                    isCleanFullScreenMode = true
+                                    performInfinityHaptic(view, InfinityHapticKind.TICK)
+                                    onShowAlbumBottomSheet()
                                 }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon("fullscreen", filled = true),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp),
+                            M3ImageUtils.TrackImage(
+                                imageUrl = song.artworkUri,
+                                trackName = song.album,
+                                shape = RoundedCornerShape(12.dp),
+                                applyExpressiveShape = false,
+                                modifier = Modifier.size(40.dp),
                             )
-                            Text(
-                                text = "Full-Screen · Hide UI",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "Tap cover to restore",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.54f),
-                            )
-                        }
-
-                        // Tier 1: Essentials (Like thumbs-up, Queue, FX/Speed, Output)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OxytocinMenuTile(
-                                label = if (isFavorite) "Liked" else "Like",
-                                active = isFavorite,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
-                                    onToggleFavorite()
-                                },
-                            ) { tint ->
-                                OxytocinIcons.Like(
-                                    liked = isFavorite,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = tint,
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = song.album,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "Open album",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.58f),
                                 )
                             }
-                            QuickActionTile(
-                                icon = RhythmIcons.Queue,
-                                label = "Queue",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showQuickActions = false
-                                    onQueueClick()
-                                },
-                            )
-                            QuickActionTile(
-                                icon = MaterialSymbolIcon("speed", filled = spaceEffectsActive),
-                                label = if (spaceEffectsActive) "FX On" else "Space FX",
-                                active = spaceEffectsActive,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showQuickActions = false
-                                    onPlaybackSpeed()
-                                },
-                            )
-                            QuickActionTile(
-                                icon = deviceIcon,
-                                label = "Output",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showQuickActions = false
-                                    onDeviceClick()
-                                },
+                            Icon(
+                                imageVector = MaterialSymbolIcon("chevron_right"),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            QuickActionTile(
-                                icon = MaterialSymbolIcon("surround_sound", filled = true),
-                                label = "3D Stage",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showQuickActions = false
-                                    showSpatialStageSheet = true
-                                },
-                            )
-                            QuickActionTile(
-                                icon = MaterialSymbolIcon("motion_photos_on", filled = appleCanvasEnabled),
-                                label = "Motion",
-                                active = appleCanvasEnabled,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                                    appSettings.setAppleCanvasEnabled(!appleCanvasEnabled)
-                                },
-                            )
-                            QuickActionTile(
-                                icon = MaterialSymbolIcon("graphic_eq", filled = true),
-                                label = "Quality",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showQuickActions = false
-                                    showPlaybackQualitySheet = true
-                                },
-                            )
-                            QuickActionTile(
-                                icon = MaterialSymbolIcon(if (showFullMenuOptions) "expand_less" else "expand_more"),
-                                label = if (showFullMenuOptions) "Less" else "Full Menu",
-                                active = showFullMenuOptions,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                    showFullMenuOptions = !showFullMenuOptions
-                                },
+                    // Quick Full-Screen (Hide UI) pill inside 3-bar menu
+                    val fullScreenShape = RoundedCornerShape(20.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(fullScreenShape)
+                            .background(Color.White.copy(alpha = 0.09f), fullScreenShape)
+                            .oxytocinGlassSheen(shape = fullScreenShape, subtle = true)
+                            .clickable {
+                                performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
+                                showQuickActions = false
+                                isCleanFullScreenMode = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbolIcon("fullscreen", filled = true),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Text(
+                            text = "Full screen",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Tap cover to restore",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.54f),
+                        )
+                    }
+
+                    // Tier 1: Essentials (Like thumbs-up, Queue, FX/Speed, Output)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OxytocinMenuTile(
+                            label = if (isFavorite) "Liked" else "Like",
+                            active = isFavorite,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
+                                onToggleFavorite()
+                            },
+                        ) { tint ->
+                            OxytocinIcons.Like(
+                                liked = isFavorite,
+                                modifier = Modifier.size(20.dp),
+                                tint = tint,
                             )
                         }
+                        QuickActionTile(
+                            icon = RhythmIcons.Queue,
+                            label = "Queue",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showQuickActions = false
+                                onQueueClick()
+                            },
+                        )
+                        QuickActionTile(
+                            icon = MaterialSymbolIcon("speed", filled = spaceEffectsActive),
+                            label = if (spaceEffectsActive) "FX On" else "Space FX",
+                            active = spaceEffectsActive,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showQuickActions = false
+                                onPlaybackSpeed()
+                            },
+                        )
+                        QuickActionTile(
+                            icon = deviceIcon,
+                            label = "Output",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showQuickActions = false
+                                onDeviceClick()
+                            },
+                        )
+                    }
 
-                        // Tier 2: Expandable Full Options
-                        AnimatedVisibility(
-                            visible = showFullMenuOptions,
-                            enter = expandVertically(InfinityMotion.tactileSpring()) + fadeIn(InfinityMotion.fastTween()),
-                            exit = shrinkVertically(InfinityMotion.fastTween()) + fadeOut(InfinityMotion.fastTween()),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("equalizer"),
-                                        label = "Equalizer",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onEqualizer()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("bedtime", filled = true),
-                                        label = "Timer",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onSleepTimer()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("tune"),
-                                        label = "Pitch",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onPlaybackPitch()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("playlist_add"),
-                                        label = "Playlist",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onAddToPlaylist()
-                                        },
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("share"),
-                                        label = "Share",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onShareFile()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("info"),
-                                        label = "Song Info",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onSongInfoClick()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("bookmark"),
-                                        label = "Bookmarks",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onShowBookmarks()
-                                        },
-                                    )
-                                    QuickActionTile(
-                                        icon = MaterialSymbolIcon("settings"),
-                                        label = "Settings",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            showQuickActions = false
-                                            onMoreClick()
-                                        },
-                                    )
-                                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        QuickActionTile(
+                            icon = MaterialSymbolIcon("surround_sound", filled = true),
+                            label = "3D Stage",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showQuickActions = false
+                                showSpatialStageSheet = true
+                            },
+                        )
+                        QuickActionTile(
+                            icon = MaterialSymbolIcon("motion_photos_on", filled = appleCanvasEnabled),
+                            label = "Motion",
+                            active = appleCanvasEnabled,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                appSettings.setAppleCanvasEnabled(!appleCanvasEnabled)
+                            },
+                        )
+                        QuickActionTile(
+                            icon = MaterialSymbolIcon("graphic_eq", filled = true),
+                            label = "Quality",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showQuickActions = false
+                                showPlaybackQualitySheet = true
+                            },
+                        )
+                        QuickActionTile(
+                            icon = MaterialSymbolIcon(if (showFullMenuOptions) "expand_less" else "expand_more"),
+                            label = if (showFullMenuOptions) "Less" else "Full Menu",
+                            active = showFullMenuOptions,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                performInfinityHaptic(view, InfinityHapticKind.TICK)
+                                showFullMenuOptions = !showFullMenuOptions
+                            },
+                        )
+                    }
+
+                    // Tier 2: Expandable Full Options
+                    AnimatedVisibility(
+                        visible = showFullMenuOptions,
+                        enter = expandVertically(InfinityMotion.tactileSpring()) + fadeIn(InfinityMotion.fastTween()),
+                        exit = shrinkVertically(InfinityMotion.fastTween()) + fadeOut(InfinityMotion.fastTween()),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("equalizer"),
+                                    label = "Equalizer",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onEqualizer()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("bedtime", filled = true),
+                                    label = "Timer",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onSleepTimer()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("tune"),
+                                    label = "Pitch",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onPlaybackPitch()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("playlist_add"),
+                                    label = "Playlist",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onAddToPlaylist()
+                                    },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("share"),
+                                    label = "Share",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onShareFile()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("info"),
+                                    label = "Song Info",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onSongInfoClick()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("bookmark"),
+                                    label = "Bookmarks",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onShowBookmarks()
+                                    },
+                                )
+                                QuickActionTile(
+                                    icon = MaterialSymbolIcon("settings"),
+                                    label = "Settings",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        showQuickActions = false
+                                        onMoreClick()
+                                    },
+                                )
                             }
                         }
                     }

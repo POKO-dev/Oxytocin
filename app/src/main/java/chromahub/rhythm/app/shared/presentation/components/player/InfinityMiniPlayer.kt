@@ -68,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -125,6 +124,7 @@ fun InfinityMiniPlayer(
     val miniPlayerSwipeTracks by appSettings.miniPlayerSwipeTracks.collectAsState()
     val miniPlayerSwipeDismiss by appSettings.miniPlayerSwipeDismiss.collectAsState()
     val miniPlayerCornerRadius by appSettings.miniPlayerCornerRadius.collectAsState()
+    val miniPlayerGlow by appSettings.miniPlayerGlow.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
 
     val isTablet = windowScreenWidthDp() >= 600
@@ -450,31 +450,6 @@ fun InfinityMiniPlayer(
         },
     ) {
         val cardShape = RoundedCornerShape(28.dp)
-        val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
-        val glowDrift = if (isPlaying) {
-            rememberInfiniteTransition(label = "mini_player_glow").animateFloat(
-                initialValue = -0.055f,
-                targetValue = 0.055f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(2_800, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "mini_player_glow_drift",
-            )
-        } else null
-        val ambientColors = rememberLivingAmbientPalette(song?.artworkUri)
-        val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-        val rawGlowColor = if (song?.artworkUri != null) ambientColors.accent else palette.accent
-        val glowColor = if (hdr.uiHdrActive) {
-            rawGlowColor.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
-        } else {
-            rawGlowColor
-        }
-        val glowSeam = (if (hdr.uiHdrActive) {
-            ambientColors.seamRight.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain * 0.9f, config = hdr)
-        } else {
-            ambientColors.seamRight
-        }).convert(glowColor.colorSpace)
         val trackTextAlpha by animateFloatAsState(
             targetValue = if (!useTabletLayout &&
                 (abs(carouselOffsetX.value) > 16f || abs(carouselOffsetY.value) > 16f)) 0f else 1f,
@@ -482,44 +457,6 @@ fun InfinityMiniPlayer(
             label = "miniplayer_track_text_visibility",
         )
         Box(modifier = cardModifier) {
-            androidx.compose.foundation.Canvas(
-                modifier = Modifier
-                    .matchParentSize()
-                    .layout { measurable, constraints ->
-                        val width = constraints.maxWidth
-                        val height = constraints.maxHeight
-                        val bottomOutset = 22.dp.roundToPx()
-                        val aura = measurable.measure(
-                            Constraints.fixed(width, height + bottomOutset),
-                        )
-                        layout(width, height) {
-                            aura.place(0, 0)
-                        }
-                    },
-            ) {
-                if (size.minDimension > 0f) {
-                    val energy = if (isPlaying) 0.25f + bpmPulse * 0.65f else 0.08f
-                    val radius = size.width * (0.40f + bpmPulse * 0.04f)
-                    val verticalRadius = (13f + bpmPulse * 7f).dp.toPx()
-                    val origin = Offset(
-                        x = size.width * (0.5f + (glowDrift?.value ?: 0f)),
-                        y = size.height - 22.dp.roundToPx(),
-                    )
-                    scale(scaleX = 1f, scaleY = verticalRadius / radius, pivot = origin) {
-                        drawCircle(
-                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                0f to glowColor.copy(alpha = energy),
-                                0.56f to glowSeam.copy(alpha = energy * 0.56f),
-                                1f to glowColor.copy(alpha = 0f),
-                                center = origin,
-                                radius = radius,
-                            ),
-                            radius = radius,
-                            center = origin,
-                        )
-                    }
-                }
-            }
         InfinitySurface(
             modifier = Modifier.fillMaxSize(),
             variant = InfinitySurfaceVariant.BAR,
@@ -527,6 +464,70 @@ fun InfinityMiniPlayer(
             borderWidth = 0.dp,
             textureTarget = InfinityTextureTarget.BOTTOM_BAR,
         ) {
+            if (miniPlayerGlow) {
+                val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+                val glowDrift = if (isPlaying) {
+                    rememberInfiniteTransition(label = "mini_player_glow").animateFloat(
+                        initialValue = -0.055f,
+                        targetValue = 0.055f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(2_800, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                        label = "mini_player_glow_drift",
+                    )
+                } else null
+                val ambientColors = rememberLivingAmbientPalette(song?.artworkUri)
+                val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+                val rawGlowColor = if (song?.artworkUri != null) ambientColors.accent else palette.accent
+                val glowColor = if (hdr.uiHdrActive) {
+                    rawGlowColor.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
+                } else {
+                    rawGlowColor
+                }
+                val glowSeam = (if (hdr.uiHdrActive) {
+                    ambientColors.seamRight.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain * 0.9f, config = hdr)
+                } else {
+                    ambientColors.seamRight
+                }).convert(glowColor.colorSpace)
+                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                    if (size.minDimension > 0f) {
+                        val pulse = bpmPulse.coerceIn(0f, 1f)
+                        val drift = glowDrift?.value ?: 0f
+                        val energy = if (isPlaying) 0.35f + pulse * 0.43f else 0.18f
+                        val radius = size.width * 0.32f
+                        val lowerEdge = size.height + 1.dp.toPx()
+                        val left = Offset(size.width * (0.33f + drift), lowerEdge)
+                        val right = Offset(size.width * (0.68f - drift), lowerEdge)
+                        scale(scaleX = 1f, scaleY = (13f + pulse * 7f).dp.toPx() / radius, pivot = left) {
+                            drawCircle(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    0f to glowColor.copy(alpha = energy),
+                                    0.42f to glowColor.copy(alpha = energy * 0.53f),
+                                    1f to glowColor.copy(alpha = 0f),
+                                    center = left,
+                                    radius = radius,
+                                ),
+                                radius = radius,
+                                center = left,
+                            )
+                        }
+                        scale(scaleX = 1f, scaleY = (11f + pulse * 5f).dp.toPx() / radius, pivot = right) {
+                            drawCircle(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    0f to glowSeam.copy(alpha = energy * 0.78f),
+                                    0.48f to glowSeam.copy(alpha = energy * 0.32f),
+                                    1f to glowSeam.copy(alpha = 0f),
+                                    center = right,
+                                    radius = radius,
+                                ),
+                                radius = radius,
+                                center = right,
+                            )
+                        }
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

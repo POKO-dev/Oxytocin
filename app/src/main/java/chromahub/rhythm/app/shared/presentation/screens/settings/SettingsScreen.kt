@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
@@ -450,6 +451,7 @@ fun SettingsScreen(
                             color = settingsPalette.foreground,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .oxytocinTabTitleMotion()
                                 .graphicsLayer {
                                     alpha = if (lazyListState.firstVisibleItemIndex > 0) 0f
                                         else (1f - lazyListState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
