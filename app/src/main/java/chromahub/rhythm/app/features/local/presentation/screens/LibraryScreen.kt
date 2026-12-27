@@ -114,7 +114,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.*
-import androidx.compose.animation.AnimatedVisibility as TrayAnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1403,7 +1402,7 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                        TrayAnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = headerToolsExpanded,
                             modifier = Modifier.align(Alignment.CenterEnd)
                                 .padding(end = 50.dp)
