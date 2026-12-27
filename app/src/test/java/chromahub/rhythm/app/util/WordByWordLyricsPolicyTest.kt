@@ -13,6 +13,14 @@ import org.junit.Test
 class WordByWordLyricsPolicyTest {
 
     @Test
+    fun contractionsKeepTheirApostropheFragmentsTogether() {
+        fun word(text: String) = WordByWordWord(text, isPart = false, timestamp = 0L, endtime = 100L)
+        assertEquals("don't stop", WordByWordLyricsPolicy.formatLineText(listOf(word("don"), word("'"), word("t"), word("stop"))))
+        assertEquals("I'm here", WordByWordLyricsPolicy.formatLineText(listOf(word("I"), word("'m"), word("here"))))
+        assertEquals("you’re here", WordByWordLyricsPolicy.formatLineText(listOf(word("you"), word("’re"), word("here"))))
+    }
+
+    @Test
     fun formatLineText_suppressesSyntheticSpacesInsideCjkRunsButPreservesLatinAndMixed() {
         val cjkSyllables = listOf(
             WordByWordWord("夜", isPart = false, timestamp = 100L, endtime = 200L),

@@ -67,6 +67,7 @@ fun ReplayGainSettingsScreen(
     val isOffloadEnforced = batterySaverEnabled && (batterySaverMode == "auto" || (batterySaverMode == "manual" && batterySaverEnableOffload))
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.replay_gain),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -141,7 +142,6 @@ fun ReplayGainSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "replay_gain_controls") {

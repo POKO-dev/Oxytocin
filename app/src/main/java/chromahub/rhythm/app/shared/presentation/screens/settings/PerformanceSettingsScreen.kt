@@ -177,6 +177,7 @@ fun PerformanceSettingsScreen(onBackClick: () -> Unit) {
     val batterySaverDisableAutoFetchArtwork by appSettings.batterySaverDisableAutoFetchArtwork.collectAsState()
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.performancesettingsscreen_performance),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -251,7 +252,6 @@ fun PerformanceSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

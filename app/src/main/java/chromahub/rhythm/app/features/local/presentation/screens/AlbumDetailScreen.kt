@@ -6,6 +6,8 @@
 package chromahub.rhythm.app.features.local.presentation.screens
 
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
@@ -823,570 +825,128 @@ fun AlbumDetailScreen(
             }
         }
     } else {
-        val topAppBarState = rememberTopAppBarState()
-        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-            topAppBarState,
-            canScroll = { true }
+        val albumPalette = InfinityTokens.palette()
+        val currentKey = when (sortOrder) {
+            AlbumSortOrder.TRACK_NUMBER -> "TRACK_NUMBER"
+            AlbumSortOrder.TITLE_ASC, AlbumSortOrder.TITLE_DESC -> "TITLE"
+            AlbumSortOrder.DURATION_ASC, AlbumSortOrder.DURATION_DESC -> "DURATION"
+        }
+        val ascending = !sortOrder.name.endsWith("_DESC")
+        val sortOptions = listOf(
+            RhythmSortOption("TRACK_NUMBER", context.getString(R.string.sort_track_number), RhythmIcons.FormatListNumbered),
+            RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
+            RhythmSortOption("DURATION", context.getString(R.string.sort_duration), RhythmIcons.AccessTime),
         )
-        Box(modifier = Modifier.fillMaxSize()) {
-            val collapsedFraction = scrollBehavior.state.collapsedFraction
-
-            // Fixed background artwork — smoothly fades out on scroll
-            val expandedAlpha = ((0.65f - collapsedFraction) / 0.4f).coerceIn(0f, 1f)
-            if (expandedAlpha > 0.01f && !isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(450.dp)
-                        .clipToBounds()
-                        .graphicsLayer {
-                            alpha = expandedAlpha
-                            // Zoom in effect: art scales up as user scrolls down
-                            scaleX = 1f + collapsedFraction * 0.15f
-                            scaleY = 1f + collapsedFraction * 0.15f
-                        }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    ) {
-                        if (displayArtworkUri != null) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .apply(ImageUtils.buildImageRequest(displayArtworkUri, albumName, context.cacheDir, M3PlaceholderType.ALBUM))
-                                    .build(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                MaterialTheme.colorScheme.tertiaryContainer
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-
-                        if (hasCanvas) {
-                            CanvasArtworkPlayer(
-                                primaryUrl = canvasArtwork?.animated,
-                                fallbackUrl = canvasArtwork?.videoUrl,
-                                alwaysPlay = true,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Black.copy(alpha = 0.28f),
-                                                Color.Transparent,
-                                                backgroundColor.copy(alpha = 0.55f),
-                                                backgroundColor
-                                            )
-                                        )
-                                    )
-                            )
-                    }
-
-                    // Album info — bottom aligned, slides up with collapse
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(24.dp)
-                            .graphicsLayer {
-                                translationY = -collapsedFraction * 120f
-                            }
-                    ) {
-                        // Album name — multiline handled with maxLines=3
-                        Text(
-                            text = albumName,
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        // Merge artist + tracks together, year+quality BIG on right spanning both lines
-                        val albumYear = album?.year ?: allDisplaySongs.firstNotNullOfOrNull { it.year.takeIf { y -> y > 0 } }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Left column: artist on top, tracks below (entire column clickable)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        val song = allDisplaySongs.firstOrNull()
-                                        if (song != null) handleArtistTap(song)
-                                    }
-                            ) {
-                                // Artist name — accent/primary color
-                                Text(
-                                    text = displayArtist,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                // Track count + duration
-                                Text(
-                                    text = "${allDisplaySongs.size} tracks • ${formatDuration(totalDuration, useHoursFormat)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            // Right side: BIG year + quality icon, spanning both lines
-                            if (albumYear != null && albumYear > 0) {
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(verticalArrangement = Arrangement.Center) {
-                                    Text(
-                                        text = albumYear.toString(),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.32f),
-                                    )
-                                }
-                            }
-                            allDisplaySongs.firstOrNull()?.let { firstSong ->
-                                Spacer(modifier = Modifier.width(6.dp))
-                                AudioQualityIcon(
-                                    song = firstSong,
-                                    iconSize = 32.dp,
-                                    padding = 0.dp
-                                )
-                            }
-                        }
-                    }
-                }
+        fun selectAlbumOrder(key: String, asc: Boolean) {
+            val next = when (key) {
+                "TITLE" -> if (asc) AlbumSortOrder.TITLE_ASC else AlbumSortOrder.TITLE_DESC
+                "DURATION" -> if (asc) AlbumSortOrder.DURATION_ASC else AlbumSortOrder.DURATION_DESC
+                else -> AlbumSortOrder.TRACK_NUMBER
             }
-
-            // Loading state
-            if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    M3CircularLoader(modifier = Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 5f)
-                }
-                FilledIconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, top = 8.dp)
-                        .size(40.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(
-                        imageVector = RhythmIcons.Back,
-                        contentDescription = stringResource(R.string.cd_back),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Sort menu state
-            val currentKey = when (sortOrder) {
-                AlbumSortOrder.TRACK_NUMBER -> "TRACK_NUMBER"
-                AlbumSortOrder.TITLE_ASC, AlbumSortOrder.TITLE_DESC -> "TITLE"
-                AlbumSortOrder.DURATION_ASC, AlbumSortOrder.DURATION_DESC -> "DURATION"
-            }
-            val isAscending = when (sortOrder) {
-                AlbumSortOrder.TITLE_DESC, AlbumSortOrder.DURATION_DESC -> false
-                else -> true
-            }
-            val sortOptions = remember(context) {
-                listOf(
-                    RhythmSortOption("TRACK_NUMBER", context.getString(R.string.sort_track_number), RhythmIcons.FormatListNumbered),
-                    RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
-                    RhythmSortOption("DURATION", context.getString(R.string.sort_duration), RhythmIcons.AccessTime)
-                )
-            }
-
-            // Scaffold with transparent topBar
-            Scaffold(
-                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    Column {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LargeTopAppBar(
-                            title = {
-                                val titleAlpha = ((collapsedFraction - 0.2f) / 0.4f).coerceIn(0f, 1f)
-                                if (titleAlpha > 0.01f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(start = 10.dp)
-                                            .graphicsLayer { alpha = titleAlpha }
-                                    ) {
-                                        OxytocinBlurAnimatedText(
-                                            text = albumName,
-                                            style = MaterialTheme.typography.headlineSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = (20 + (26 - 20) * (1 - collapsedFraction)).sp
-                                            ),
-                                            color = InfinityTokens.palette().foreground,
-                                            textAlign = TextAlign.Start,
-                                            durationMs = 240,
-                                        )
-                                    }
-                                }
-                            },
-                            navigationIcon = {
-                                IconButton(
-                                    onClick = onBack,
-                                    modifier = Modifier.padding(start = 12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.16f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = RhythmIcons.Back,
-                                            contentDescription = stringResource(R.string.cd_back),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(end = 14.dp)
-                                ) {
-                                    Box {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.16f), CircleShape)
-                                                .clickable {
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                                    showSortMenu = true
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = RhythmIcons.Actions.Sort,
-                                                contentDescription = stringResource(R.string.content_desc_sort_songs),
-                                                tint = Color.White,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-
-                                        DropdownMenu(
-                                            expanded = showSortMenu,
-                                            onDismissRequest = { showSortMenu = false },
-                                            shape = RhythmSortMenuShape,
-                                            containerColor = InfinityTokens.palette().fillCard,
-                                            shadowElevation = RhythmSortMenuElevation,
-                                            modifier = Modifier
-                                                .widthIn(min = 250.dp)
-                                                .padding(8.dp)
-                                        ) {
-                                            RhythmSortMenuContent(
-                                                selectedKey = currentKey,
-                                                isAscending = isAscending,
-                                                options = sortOptions,
-                                                onKeySelected = { key ->
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                    val newOrder = when (key) {
-                                                        "TRACK_NUMBER" -> AlbumSortOrder.TRACK_NUMBER
-                                                        "TITLE" -> if (isAscending) AlbumSortOrder.TITLE_ASC else AlbumSortOrder.TITLE_DESC
-                                                        "DURATION" -> if (isAscending) AlbumSortOrder.DURATION_ASC else AlbumSortOrder.DURATION_DESC
-                                                        else -> AlbumSortOrder.TRACK_NUMBER
-                                                    }
-                                                    appSettings.setAlbumSortOrder(newOrder.name)
-                                                    showSortMenu = false
-                                                },
-                                                onDirectionToggled = { asc ->
-                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                    val newOrder = when (currentKey) {
-                                                        "TRACK_NUMBER" -> AlbumSortOrder.TRACK_NUMBER
-                                                        "TITLE" -> if (asc) AlbumSortOrder.TITLE_ASC else AlbumSortOrder.TITLE_DESC
-                                                        "DURATION" -> if (asc) AlbumSortOrder.DURATION_ASC else AlbumSortOrder.DURATION_DESC
-                                                        else -> AlbumSortOrder.TRACK_NUMBER
-                                                    }
-                                                    appSettings.setAlbumSortOrder(newOrder.name)
-                                                    showSortMenu = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            scrollBehavior = scrollBehavior,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                scrolledContainerColor = Color.Transparent
-                            )
-                        )
-                    }
-                }
-            ) { paddingValues ->
-                val density = LocalDensity.current
-                val collapsedTopPadding = paddingValues.calculateTopPadding()
-                // Interpolate content top padding between artwork height (expanded) and top bar height (collapsed)
-                val dynamicTopPadding = 450.dp + (collapsedTopPadding - 450.dp) * collapsedFraction
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = dynamicTopPadding)
-                ) {
-                    LazyColumn(
+            appSettings.setAlbumSortOrder(next.name)
+        }
+        OxytocinDetailPage(
+            title = albumName,
+            subtitle = "$displayArtist · ${allDisplaySongs.size} tracks · ${formatDuration(totalDuration, useHoursFormat)}",
+            bottomPadding = (LocalMiniPlayerPadding.current.calculateBottomPadding() + 24.dp).coerceAtLeast(100.dp),
+            onBack = onBack,
+            onSubtitleClick = { allDisplaySongs.firstOrNull()?.let(::handleArtistTap) },
+            artwork = {
+                if (displayArtworkUri != null) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .apply(ImageUtils.buildImageRequest(displayArtworkUri, albumName, context.cacheDir, M3PlaceholderType.ALBUM))
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = (LocalMiniPlayerPadding.current.calculateBottomPadding() + 24.dp).coerceAtLeast(100.dp)),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (!isLoading) {
-                            // Play/Shuffle buttons
-                            item {
-                                AnimatedVisibility(
-                                    visible = allDisplaySongs.isNotEmpty(),
-                                    enter = expandVertically(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(animationSpec = tween(300)),
-                                    exit = shrinkVertically(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) + fadeOut(animationSpec = tween(200))
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 24.dp)
-                                            .padding(top = 12.dp, bottom = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            val albumPaletteTablet = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1.15f)
-                                                    .height(52.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                                    .clickable {
-                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                        if (isAlbumActive) {
-                                                            viewModel.togglePlayPause()
-                                                        } else {
-                                                            onPlayAll(displaySongs)
-                                                        }
-                                                    },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons.PlayPauseMorph(
-                                                        isPlaying = isAlbumPlaying,
-                                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                    Text(
-                                                        text = if (isAlbumPlaying) stringResource(R.string.action_pause) else if (isAlbumActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimary,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(52.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isAlbumActive && isShuffleActive) albumPaletteTablet.accent.copy(alpha = 0.24f) else albumPaletteTablet.fillCard,
-                                                        CircleShape,
-                                                    )
-                                                    .clickable {
-                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                        onShufflePlay(displaySongs)
-                                                    },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = RhythmIcons.Shuffle,
-                                                        contentDescription = null,
-                                                        tint = if (isAlbumActive && isShuffleActive) albumPaletteTablet.accent else albumPaletteTablet.foreground,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.action_shuffle),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = if (isAlbumActive && isShuffleActive) albumPaletteTablet.accent else albumPaletteTablet.foreground,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            val queuePalette = InfinityTokens.palette()
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(48.dp)
-                                                    .clip(CircleShape)
-                                                    .background(queuePalette.fillCard, CircleShape)
-                                                    .clickable(enabled = displaySongs.isNotEmpty()) {
-                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                                        displaySongs.forEach { onAddToQueue(it) }
-                                                    },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = RhythmIcons.Queue,
-                                                        contentDescription = null,
-                                                        tint = queuePalette.foreground,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.action_add_to_queue),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = queuePalette.foreground,
-                                                        maxLines = 1,
-                                                    )
-                                                }
-                                            }
-
-                                            if (onDownloadAll != null) {
-                                                DownloadAllActionButton(
-                                                    songCount = displaySongs.size,
-                                                    downloadedSongCount = downloadedSongCount,
-                                                    activeDownloadProgress = activeDownloadProgress,
-                                                    onDownloadAll = onDownloadAll,
-                                                    onCancelDownloadAll = onCancelDownloadAll,
-                                                    height = 52.dp,
-                                                    isFirst = false,
-                                                    isLast = true,
-                                                    compact = false
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(albumPalette.fillCard))
+                }
+                if (hasCanvas) {
+                    CanvasArtworkPlayer(
+                        primaryUrl = canvasArtwork?.animated,
+                        fallbackUrl = canvasArtwork?.videoUrl,
+                        alwaysPlay = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            },
+            sortContent = { dismiss ->
+                RhythmSortMenuContent(
+                    selectedKey = currentKey,
+                    isAscending = ascending,
+                    options = sortOptions,
+                    onKeySelected = { key -> selectAlbumOrder(key, ascending); dismiss() },
+                    onDirectionToggled = { asc -> selectAlbumOrder(currentKey, asc); dismiss() },
+                )
+            },
+        ) {
+            if (isLoading) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { M3CircularLoader(modifier = Modifier.size(42.dp)) } }
+            } else {
+                if (displaySongs.isNotEmpty()) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            InfinityPillButton(
+                                onClick = { if (isAlbumActive) viewModel.togglePlayPause() else onPlayAll(displaySongs) },
+                                modifier = Modifier.weight(1f),
+                                tone = InfinityButtonTone.ACCENT,
+                            ) {
+                                OxytocinIcons.PlayPauseMorph(isPlaying = isAlbumPlaying, tint = albumPalette.onPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (isAlbumPlaying) stringResource(R.string.action_pause) else if (isAlbumActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all), maxLines = 1)
                             }
-
-                            // Disc filter
-                            if (shouldShowDiscFilter) {
-                                item {
-                                    AlbumDiscFilterChips(
-                                        selectedDisc = selectedDisc,
-                                        availableDiscs = availableDiscs,
-                                        onDiscSelected = { disc ->
-                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                            appSettings.setAlbumBottomSheetDiscFilter(disc)
-                                        }
-                                    )
-                                }
-                            }
-
-                            // Songs Section Header
-                            if (displaySongs.isNotEmpty()) {
-                                item {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    AlbumSongsSectionHeader(
-                                        songsCount = displaySongs.size,
-                                        context = context
-                                    )
-                                }
-                            }
-
-                            // Songs
-                            itemsIndexed(displaySongs, key = { _, song -> song.id }) { index, song ->
-                                AnimateIn {
-                                    AlbumSongItem(
-                                        song = song,
-                                        index = index,
-                                        totalCount = displaySongs.size,
-                                        currentSong = currentSong,
-                                        isPlaying = isPlaying,
-                                        useHoursFormat = useHoursFormat,
-                                        onClick = { onSongClickInContext(song, displaySongs) },
-                                        onMoreClick = {
-                                            selectedSongForOptions = song
-                                            showSongOptionsSheet = true
-                                        }
-                                    )
-                                }
+                            InfinityPillButton(onClick = { onShufflePlay(displaySongs) }, modifier = Modifier.weight(1f)) {
+                                Icon(imageVector = RhythmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.action_shuffle), maxLines = 1)
                             }
                         }
-
-                        if (description != null) {
-                            item {
-                                Spacer(modifier = Modifier.height(24.dp))
-                                AboutAlbumSection(
-                                    description = description!!,
-                                    modifier = Modifier.padding(horizontal = 24.dp)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            InfinityPillButton(onClick = { displaySongs.forEach(onAddToQueue) }, modifier = Modifier.weight(1f)) {
+                                Icon(imageVector = RhythmIcons.Queue, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.action_add_to_queue), maxLines = 1)
+                            }
+                            if (onDownloadAll != null) {
+                                DownloadAllActionButton(
+                                    songCount = displaySongs.size,
+                                    downloadedSongCount = downloadedSongCount,
+                                    activeDownloadProgress = activeDownloadProgress,
+                                    onDownloadAll = onDownloadAll,
+                                    onCancelDownloadAll = onCancelDownloadAll,
+                                    height = 48.dp,
+                                    isFirst = false,
+                                    isLast = true,
+                                    compact = false,
                                 )
                             }
                         }
                     }
-
-                    val headerBlendAlpha by animateFloatAsState(
-                        targetValue = ((collapsedFraction - 0.65f) / 0.35f).coerceIn(0f, 1f),
-                        animationSpec = tween(250),
-                        label = "albumHeaderBlendAlpha"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(24.dp)
-                            .graphicsLayer { alpha = headerBlendAlpha }
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        backgroundColor,
-                                        backgroundColor.copy(alpha = 0.72f),
-                                        backgroundColor.copy(alpha = 0.32f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
+                }
+                if (shouldShowDiscFilter) {
+                    item {
+                        AlbumDiscFilterChips(selectedDisc = selectedDisc, availableDiscs = availableDiscs, onDiscSelected = { appSettings.setAlbumBottomSheetDiscFilter(it) })
+                    }
+                }
+                if (displaySongs.isNotEmpty()) {
+                    item { AlbumSongsSectionHeader(songsCount = displaySongs.size, context = context) }
+                    itemsIndexed(displaySongs, key = { _, song -> song.id }) { _, song ->
+                        OxytocinDetailSongRow(
+                            song = song,
+                            subtitle = song.artist,
+                            isCurrent = currentSong?.id == song.id,
+                            isPlaying = isPlaying,
+                            useHoursFormat = useHoursFormat,
+                            onClick = { onSongClickInContext(song, displaySongs) },
+                            onMoreClick = { selectedSongForOptions = song; showSongOptionsSheet = true },
+                        )
+                    }
+                }
+                if (description != null) {
+                    item { AboutAlbumSection(description = description!!, modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) }
                 }
             }
         }

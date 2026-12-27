@@ -183,6 +183,7 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
     val floatingNavSearchLeft by appSettings.floatingNavSearchLeft.collectAsState()
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = "Mini-Player & Navigation",
         showBackButton = true,
         onBackClick = onBackClick
@@ -355,22 +356,15 @@ fun MiniPlayerArtworkSizeSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
         ) {
-            val sizeSliderState = rememberSyncedSliderState(
+            chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                 value = tempSize.toFloat(),
+                valueRange = 40f..72f,
                 steps = 31,
-                valueRange = 40f..72f
-            )
-            Slider(
-                state = sizeSliderState,
                 onValueChange = { tempSize = it.roundToInt() },
                 onValueChangeFinished = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     onSizeSelected(tempSize)
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary
-                )
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -415,22 +409,15 @@ fun MiniPlayerCornerRadiusSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
         ) {
-            val radiusSliderState = rememberSyncedSliderState(
+            chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                 value = tempRadius.toFloat(),
+                valueRange = 0f..28f,
                 steps = 27,
-                valueRange = 0f..28f
-            )
-            Slider(
-                state = radiusSliderState,
                 onValueChange = { tempRadius = it.roundToInt() },
                 onValueChangeFinished = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     onRadiusSelected(tempRadius)
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary
-                )
             )
 
             Spacer(modifier = Modifier.height(16.dp))

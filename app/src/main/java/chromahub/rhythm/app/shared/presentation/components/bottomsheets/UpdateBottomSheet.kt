@@ -62,6 +62,9 @@ import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.screens.settings.ChangelogHighlightCard
 import chromahub.rhythm.app.shared.presentation.screens.settings.parseOxytocinChangelog
 import chromahub.rhythm.app.shared.presentation.viewmodel.AppUpdaterViewModel
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatMood
+import chromahub.rhythm.app.shared.data.model.AppSettings
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Pure Oxytocin flagship update popup (zero Rhythm logo/buttons, zero eyebrow pills, zero release date).
@@ -74,6 +77,8 @@ fun UpdateBottomSheet(
     onUpdateClick: (Boolean) -> Unit,
 ) {
     val view = LocalView.current
+    val context = LocalContext.current
+    val cuteCatsEnabled by remember(context) { AppSettings.getInstance(context).cuteCatsEnabled }.collectAsState()
     val palette = InfinityTokens.palette()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -123,21 +128,21 @@ fun UpdateBottomSheet(
                     .padding(top = 6.dp, bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground),
-                        contentDescription = "Oxytocin",
-                        modifier = Modifier.size(56.dp),
-                    )
+                val updateMood = when {
+                    !error.isNullOrBlank() -> OxytocinCatMood.COZY
+                    isDownloading -> OxytocinCatMood.BOX
+                    downloadedFile != null -> OxytocinCatMood.SPARKLE
+                    else -> OxytocinCatMood.VIBE
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
+                if (cuteCatsEnabled) {
+                    Image(
+                        painter = painterResource(updateMood.drawableRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(96.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
                 Text(
                     text = if (downloadedFile != null) "Ready to update" else "New Oxytocin update",

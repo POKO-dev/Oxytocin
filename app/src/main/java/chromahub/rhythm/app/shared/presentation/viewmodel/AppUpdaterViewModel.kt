@@ -1684,6 +1684,17 @@ class AppUpdaterViewModel(
                 return
             }
 
+            @Suppress("DEPRECATION")
+            val archivePackage = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName
+            if (archivePackage != context.packageName) {
+                _error.value = if (archivePackage == null) {
+                    "The downloaded file is not a readable app package."
+                } else {
+                    "This update belongs to a different app and cannot update this installation."
+                }
+                return
+            }
+
             // For Android 8.0 and later, check if install from unknown sources is allowed
             if (!context.packageManager.canRequestPackageInstalls()) {
                 // Automatically open settings to allow install from unknown sources

@@ -196,6 +196,7 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
     val autoHideLyricsControls by appSettings.autoHideLyricsControls.collectAsState()
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_gestures),
         showBackButton = true,
         onBackClick = onBackClick

@@ -53,6 +53,7 @@ fun DefaultPlaylistsSettingsScreen(
     val smartPlaylistRecentlyPlayed by appSettings.smartPlaylistRecentlyPlayed.collectAsState()
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_default_playlists),
         showBackButton = true,
         onBackClick = {
@@ -111,7 +112,6 @@ fun DefaultPlaylistsSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

@@ -460,6 +460,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
     )
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_media_scan),
         showBackButton = true,
         onBackClick = onBackClick
@@ -475,7 +476,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1195,13 +1195,10 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                                         .padding(horizontal = 20.dp, vertical = 20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    val mediaScanSliderState = rememberSyncedSliderState(
+                                    chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                         value = currentSeconds,
                                         steps = 59,
-                                        valueRange = 0f..300f
-                                    )
-                                    Slider(
-                                        state = mediaScanSliderState,
+                                        valueRange = 0f..300f,
                                         onValueChange = { value ->
                                             val stepped = kotlin.math.round(value / 5f) * 5f
                                             if (stepped != currentSeconds) {

@@ -335,6 +335,7 @@ fun CacheManagementSettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_cache),
         showBackButton = true,
         onBackClick = onBackClick

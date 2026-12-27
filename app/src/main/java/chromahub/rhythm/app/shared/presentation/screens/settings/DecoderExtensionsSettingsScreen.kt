@@ -176,6 +176,7 @@ fun DecoderExtensionsSettingsScreen(
     val showEngines = selectedFilter == null || selectedFilter == "All" || selectedFilter == "Engines" || selectedFilter == "MIDI"
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_category_decoder_extensions_title),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -235,7 +236,6 @@ fun DecoderExtensionsSettingsScreen(
             ),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

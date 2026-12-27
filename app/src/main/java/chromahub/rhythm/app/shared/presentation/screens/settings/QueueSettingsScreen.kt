@@ -89,6 +89,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
     var showContextPrefBottomSheet by remember { mutableStateOf(false) }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_queue_title),
         showBackButton = true,
         onBackClick = onBackClick
@@ -230,7 +231,6 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             items(

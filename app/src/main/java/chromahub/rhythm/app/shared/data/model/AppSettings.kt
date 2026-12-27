@@ -223,6 +223,8 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_LIBRARY_HIDE_HEADER_PLAYTIME = "oxytocin_library_hide_header_playtime"
         private const val KEY_LIBRARY_HIDE_HEADER_ALL = "oxytocin_library_hide_header_all"
         private const val KEY_LIBRARY_IMMERSIVE_ARTWORK = "oxytocin_library_immersive_artwork"
+        private const val KEY_LIBRARY_SMOOTH_COVER_BLEND = "oxytocin_library_smooth_cover_blend"
+        private const val KEY_PROGRESSIVE_SCROLL_BLUR = "oxytocin_progressive_scroll_blur"
         private const val KEY_OXYTOCIN_SMART_TASTE_QUEUE_ENABLED = "oxytocin_smart_taste_queue_enabled"
         private const val KEY_OXYTOCIN_FILTER_NON_MUSIC_AUDIO = "oxytocin_filter_non_music_audio"
         private const val KEY_OXYTOCIN_FILTER_LOSSY_AUDIO = "oxytocin_filter_lossy_audio"
@@ -675,6 +677,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_PLAYER_SHOW_SONG_INFO_ON_ARTWORK = "player_show_song_info_on_artwork"
         private const val KEY_PLAYER_ARTWORK_CORNER_RADIUS = "player_artwork_corner_radius" // 0-40 dp
         private const val KEY_PLAYER_SHOW_AUDIO_QUALITY_BADGES = "player_show_audio_quality_badges"
+        private const val KEY_PLAYER_QUALITY_PILL_BLUR = "player_quality_pill_blur"
         private const val KEY_EXPRESSIVE_QUALITY_BADGE_ALWAYS_VISIBLE = "expressive_quality_badge_always_visible"
         private const val KEY_PLAYER_PROGRESS_STYLE = "player_progress_style" // "NORMAL", "WAVY", "ROUNDED", "THIN", "THICK"
         private const val KEY_PLAYER_PROGRESS_THUMB_STYLE = "player_progress_thumb_style" // "NONE", "DEFAULT", "CIRCLE", "SQUARE", "PILL", "DIAMOND", "FLOWER", "HEART", "COOKIE", "PUFFY"
@@ -1101,6 +1104,10 @@ class AppSettings private constructor(context: Context) {
 
     private val _libraryImmersiveArtworkEnabled = MutableStateFlow(prefs.getBoolean(KEY_LIBRARY_IMMERSIVE_ARTWORK, false))
     val libraryImmersiveArtworkEnabled: StateFlow<Boolean> = _libraryImmersiveArtworkEnabled.asStateFlow()
+    private val _librarySmoothCoverBlend = MutableStateFlow(prefs.getBoolean(KEY_LIBRARY_SMOOTH_COVER_BLEND, false))
+    val librarySmoothCoverBlend: StateFlow<Boolean> = _librarySmoothCoverBlend.asStateFlow()
+    private val _progressiveScrollBlur = MutableStateFlow(prefs.getBoolean(KEY_PROGRESSIVE_SCROLL_BLUR, false))
+    val progressiveScrollBlur: StateFlow<Boolean> = _progressiveScrollBlur.asStateFlow()
 
     private val _smartTasteQueueEnabled = MutableStateFlow(prefs.getBoolean(KEY_OXYTOCIN_SMART_TASTE_QUEUE_ENABLED, true))
     val smartTasteQueueEnabled: StateFlow<Boolean> = _smartTasteQueueEnabled.asStateFlow()
@@ -3150,6 +3157,16 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     fun setLibraryImmersiveArtworkEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_LIBRARY_IMMERSIVE_ARTWORK, enabled) }
         _libraryImmersiveArtworkEnabled.value = enabled
+    }
+
+    fun setLibrarySmoothCoverBlend(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_LIBRARY_SMOOTH_COVER_BLEND, enabled) }
+        _librarySmoothCoverBlend.value = enabled
+    }
+
+    fun setProgressiveScrollBlur(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_PROGRESSIVE_SCROLL_BLUR, enabled) }
+        _progressiveScrollBlur.value = enabled
     }
 
     fun setSmartTasteQueueEnabled(enabled: Boolean) {
@@ -6488,6 +6505,8 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _libraryHideHeaderPlaytime.value = prefs.getBoolean(KEY_LIBRARY_HIDE_HEADER_PLAYTIME, false)
         _libraryHideHeaderAll.value = prefs.getBoolean(KEY_LIBRARY_HIDE_HEADER_ALL, false)
         _libraryImmersiveArtworkEnabled.value = prefs.getBoolean(KEY_LIBRARY_IMMERSIVE_ARTWORK, false)
+        _librarySmoothCoverBlend.value = prefs.getBoolean(KEY_LIBRARY_SMOOTH_COVER_BLEND, false)
+        _progressiveScrollBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_SCROLL_BLUR, false)
         _smartTasteQueueEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_SMART_TASTE_QUEUE_ENABLED, true)
         _filterNonMusicAudio.value = prefs.getBoolean(KEY_OXYTOCIN_FILTER_NON_MUSIC_AUDIO, true)
         _filterLossyAudio.value = prefs.getBoolean(KEY_OXYTOCIN_FILTER_LOSSY_AUDIO, false)
@@ -6552,6 +6571,7 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _playerShowSongInfoOnArtwork.value = prefs.getBoolean(KEY_PLAYER_SHOW_SONG_INFO_ON_ARTWORK, true)
         _playerArtworkCornerRadius.value = prefs.getInt(KEY_PLAYER_ARTWORK_CORNER_RADIUS, 28)
         _playerShowAudioQualityBadges.value = prefs.getBoolean(KEY_PLAYER_SHOW_AUDIO_QUALITY_BADGES, true)
+        _playerQualityPillBlur.value = prefs.getBoolean(KEY_PLAYER_QUALITY_PILL_BLUR, false)
         _expressiveQualityBadgeAlwaysVisible.value = prefs.getBoolean(KEY_EXPRESSIVE_QUALITY_BADGE_ALWAYS_VISIBLE, false)
         
         // Lyrics song preferences and renaming behavior
@@ -7156,6 +7176,13 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     fun setPlayerShowAudioQualityBadges(value: Boolean) {
         _playerShowAudioQualityBadges.value = value
         prefs.edit { putBoolean(KEY_PLAYER_SHOW_AUDIO_QUALITY_BADGES, value) }
+    }
+
+    private val _playerQualityPillBlur = MutableStateFlow(prefs.getBoolean(KEY_PLAYER_QUALITY_PILL_BLUR, false))
+    val playerQualityPillBlur: StateFlow<Boolean> = _playerQualityPillBlur.asStateFlow()
+    fun setPlayerQualityPillBlur(value: Boolean) {
+        _playerQualityPillBlur.value = value
+        prefs.edit { putBoolean(KEY_PLAYER_QUALITY_PILL_BLUR, value) }
     }
 
     private val _expressiveQualityBadgeAlwaysVisible = MutableStateFlow(prefs.getBoolean(KEY_EXPRESSIVE_QUALITY_BADGE_ALWAYS_VISIBLE, false))

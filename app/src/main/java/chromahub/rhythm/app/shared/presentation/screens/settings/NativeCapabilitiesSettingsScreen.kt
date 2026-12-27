@@ -332,6 +332,7 @@ fun NativeCapabilitiesSettingsScreen(
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_category_native_capabilities_title),
         showBackButton = true,
         onBackClick = onBackClick
@@ -343,7 +344,6 @@ fun NativeCapabilitiesSettingsScreen(
             ),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {

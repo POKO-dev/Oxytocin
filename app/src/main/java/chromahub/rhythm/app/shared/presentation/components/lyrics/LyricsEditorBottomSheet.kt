@@ -5,6 +5,8 @@
 
 package chromahub.rhythm.app.shared.presentation.components.lyrics
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 
@@ -96,7 +98,6 @@ import androidx.compose.runtime.collectAsState
 import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveAssistChip
 import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveStatusBadge
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -186,7 +187,7 @@ fun LyricsEditorBottomSheet(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    
+
     var selectedFormat by remember(lyricsData) {
         mutableStateOf(
             if (lyricsData?.wordByWordLyrics?.isNotBlank() == true) LyricFormat.WORD_BY_WORD
@@ -194,14 +195,14 @@ fun LyricsEditorBottomSheet(
             else LyricFormat.SOURCE
         )
     }
-    
+
     val sourceForm = remember(lyricsData) {
         lyricsData?.wordByWordLyrics?.takeIf { it.isNotBlank() }
             ?: lyricsData?.syncedLyrics?.takeIf { it.isNotBlank() }
             ?: lyricsData?.plainLyrics?.takeIf { it.isNotBlank() }
             ?: ""
     }
-    
+
     val lineByLineForm = remember(lyricsData) {
         lyricsData?.syncedLyrics?.takeIf { it.isNotBlank() }
             ?: lyricsData?.wordByWordLyrics?.takeIf { it.isNotBlank() }?.let {
@@ -214,21 +215,21 @@ fun LyricsEditorBottomSheet(
             ?: lyricsData?.plainLyrics?.takeIf { it.isNotBlank() }
             ?: ""
     }
-    
+
     val wordByWordForm = remember(lyricsData) {
         lyricsData?.wordByWordLyrics?.takeIf { it.isNotBlank() } ?: ""
     }
-    
+
     var editedSource by remember { mutableStateOf(sourceForm) }
     var editedLineByLine by remember { mutableStateOf(lineByLineForm) }
     var editedWordByWord by remember { mutableStateOf(wordByWordForm) }
-    
+
     val editedLyrics = when (selectedFormat) {
         LyricFormat.SOURCE -> editedSource
         LyricFormat.LINE_BY_LINE -> editedLineByLine
         LyricFormat.WORD_BY_WORD -> editedWordByWord
     }
-    
+
     fun updateEditedLyrics(newText: String) {
         when (selectedFormat) {
             LyricFormat.SOURCE -> editedSource = newText
@@ -236,10 +237,10 @@ fun LyricsEditorBottomSheet(
             LyricFormat.WORD_BY_WORD -> editedWordByWord = newText
         }
     }
-    
+
     var timeOffset by remember { mutableIntStateOf(initialTimeOffset) }
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    
+
     // Helper functions for lyrics document handling
     fun getDocumentDisplayName(uri: Uri): String? {
         return try {
@@ -271,10 +272,10 @@ fun LyricsEditorBottomSheet(
     fun maybeRenameLyricsDocument(uri: Uri, expectedFileName: String): Uri {
         // Validate inputs
         if (expectedFileName.isBlank()) return uri
-        
+
         val currentName = getDocumentDisplayName(uri) ?: return uri
         if (currentName.isBlank()) return uri
-        
+
         // Check if provider appended .txt to our .lrc filename
         // E.g., we wanted "song.lrc" but got "song.lrc.txt"
         val currentNameWithoutTxt = if (currentName.endsWith(".txt", ignoreCase = true) && currentName.length > 4) {
@@ -282,15 +283,15 @@ fun LyricsEditorBottomSheet(
         } else {
             currentName
         }
-        
+
         // Check if removing .txt from current name gives us the expected filename
         val shouldRename = currentName.endsWith(".txt", ignoreCase = true) &&
             currentNameWithoutTxt.equals(expectedFileName, ignoreCase = true)
-        
+
         if (!shouldRename) {
             return uri
         }
-        
+
         return try {
             DocumentsContract.renameDocument(context.contentResolver, uri, expectedFileName) ?: uri
         } catch (e: Exception) {
@@ -298,20 +299,20 @@ fun LyricsEditorBottomSheet(
             uri
         }
     }
-    
+
     // Check if lyrics are synced (contain LRC timestamps or word-by-word JSON)
     val hasSyncedLyrics = remember(editedLyrics, selectedFormat) {
         selectedFormat == LyricFormat.WORD_BY_WORD ||
         editedLyrics.contains(Regex("""\[\d{2}:\d{2}\.\d{2,3}\]"""))
     }
-    
+
     // Update edited states when lyricsData changes
     LaunchedEffect(lyricsData) {
         editedSource = sourceForm
         editedLineByLine = lineByLineForm
         editedWordByWord = wordByWordForm
     }
-    
+
     // Update timeOffset when initialTimeOffset changes
     LaunchedEffect(initialTimeOffset) {
         timeOffset = initialTimeOffset
@@ -320,7 +321,7 @@ fun LyricsEditorBottomSheet(
     // Function to adjust LRC timestamps or word-by-word JSON timestamps
     fun adjustLyricsTimestamps(lyrics: String, offsetMs: Int): String {
         if (offsetMs == 0) return lyrics
-        
+
         if (selectedFormat == LyricFormat.WORD_BY_WORD) {
             return try {
                 val parsed = RhythmLyricsParser.parseWordByWordLyrics(lyrics)
@@ -366,7 +367,7 @@ fun LyricsEditorBottomSheet(
                 lyrics
             }
         }
-        
+
         val lrcRegex = Regex("""^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$""", RegexOption.MULTILINE)
         return lyrics.lines().joinToString("\n") { line ->
             lrcRegex.matchEntire(line)?.let { match ->
@@ -374,19 +375,19 @@ fun LyricsEditorBottomSheet(
                 val seconds = match.groupValues[2].toInt()
                 val centiseconds = match.groupValues[3].padEnd(3, '0').take(3).toInt()
                 val text = match.groupValues[4]
-                
+
                 // Convert to milliseconds
                 var totalMs = (minutes * 60 * 1000) + (seconds * 1000) + centiseconds
                 totalMs += offsetMs
-                
+
                 // Don't allow negative timestamps
                 if (totalMs < 0) totalMs = 0
-                
+
                 // Convert back to LRC format
                 val newMinutes = totalMs / 60000
                 val newSeconds = (totalMs % 60000) / 1000
                 val newCentiseconds = (totalMs % 1000)
-                
+
                 "[%02d:%02d.%03d]%s".format(newMinutes, newSeconds, newCentiseconds, text)
             } ?: line
         }
@@ -406,10 +407,10 @@ fun LyricsEditorBottomSheet(
 
     fun applyLoadedLyrics(loadedLyrics: String) {
         val loadedTrimmed = loadedLyrics.trim()
-        
+
         val isWordByWordJson = (loadedTrimmed.startsWith("[") || loadedTrimmed.startsWith("{")) && 
             (loadedTrimmed.contains("\"timestamp\"") || loadedTrimmed.contains("\"words\""))
-            
+
         val isLrc = loadedLyrics.contains(Regex("\\[\\d{2}:\\d{2}\\.\\d{2,3}]"))
 
         val isTtml = loadedTrimmed.startsWith("<") && (
@@ -419,7 +420,7 @@ fun LyricsEditorBottomSheet(
             loadedTrimmed.contains("<p>") ||
             loadedTrimmed.contains("<span ")
         )
-        
+
         if (isWordByWordJson) {
             editedWordByWord = loadedLyrics
             editedSource = loadedLyrics
@@ -522,13 +523,13 @@ fun LyricsEditorBottomSheet(
                     if (result.lyrics != null) {
                         val loadedLyrics = result.lyrics
                         val loadedFileName = getDocumentDisplayName(selectedUri)
-                        
+
                         if (song != null && song.path != null && loadedFileName != null) {
                             val songFile = File(song.path)
                             val songNameWithoutExt = songFile.nameWithoutExtension
                             val loadedExt = File(loadedFileName).extension.lowercase().ifEmpty { "lrc" }
                             val expectedLrcName = "$songNameWithoutExt.$loadedExt"
-                            
+
                             if (!loadedFileName.equals(expectedLrcName, ignoreCase = true)) {
                                 when (lrcRenameBehavior) {
                                     "always" -> {
@@ -672,7 +673,7 @@ fun LyricsEditorBottomSheet(
                 val songId = song.id
                 val currentPref = songLyricsPreferences[songId]
                 val customLrc = songCustomLrcFiles[songId]
-                
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -715,7 +716,7 @@ fun LyricsEditorBottomSheet(
                         size = RhythmButtonSize.Medium,
                         isShowingCheck = false
                     )
-                    
+
                     if (customLrc != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(
@@ -841,7 +842,7 @@ fun LyricsEditorBottomSheet(
                             fontWeight = FontWeight.SemiBold,
                             color = if (hasSyncedLyrics) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -853,7 +854,7 @@ fun LyricsEditorBottomSheet(
                                     textColor = if (timeOffset != 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            
+
                             ExpressiveAssistChip(
                                 onClick = {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
@@ -877,10 +878,10 @@ fun LyricsEditorBottomSheet(
                             )
                         }
                     }
-                    
-                    
+
+
                     Spacer(modifier = Modifier.height(12.dp))
-                    
+
                     RhythmGroupedButton(
                         modifier = Modifier.fillMaxWidth(),
                         size = RhythmButtonSize.Large
@@ -927,7 +928,7 @@ fun LyricsEditorBottomSheet(
                                 )
                             }
                         }
-                        
+
                         RhythmButtonWeighted(
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
@@ -970,7 +971,7 @@ fun LyricsEditorBottomSheet(
                                 )
                             }
                         }
-                        
+
                         RhythmButtonWeighted(
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
@@ -1013,7 +1014,7 @@ fun LyricsEditorBottomSheet(
                                 )
                             }
                         }
-                        
+
                         RhythmButtonWeighted(
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
@@ -1196,7 +1197,7 @@ fun LyricsEditorBottomSheet(
         }
 
         if (showRenameDialog && song != null) {
-            AlertDialog(
+            OxytocinAlertDialog(
                 onDismissRequest = { 
                     showRenameDialog = false 
                     appSettings.setSongCustomLrcFile(song.id, pendingFileName)
@@ -1281,7 +1282,7 @@ fun LyricsEditorBottomSheet(
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             showRenameDialog = false
                             if (rememberChoiceCheckbox) {

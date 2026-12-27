@@ -6,6 +6,8 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
@@ -177,12 +179,12 @@ fun SingleCardExplorerContent(
 ) {
     val context = LocalContext.current
     val activity = context as Activity
-    
+
     // State for creating playlist from folder
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var folderSongsForPlaylist by remember { mutableStateOf<List<Song>>(emptyList()) }
     var playlistNamePrefix by remember { mutableStateOf("") }
-    
+
     val playlists by musicViewModel.playlists.collectAsState()
 
     // Check storage permission based on Android version
@@ -351,7 +353,7 @@ fun SingleCardExplorerContent(
     var songPathMap by remember { mutableStateOf<Map<String, Song>>(emptyMap()) }
     var isPathMapLoading by remember { mutableStateOf(true) }
     var songPathMapVersion by remember { mutableIntStateOf(0) }
-    
+
     LaunchedEffect(songs) {
         isPathMapLoading = true
         songPathMap = withContext(Dispatchers.IO) {
@@ -384,7 +386,7 @@ fun SingleCardExplorerContent(
             val cacheKey = currentPath
             directoryCache.remove(cacheKey)
             debounceJob?.cancel()
-            
+
             if (currentPath == null) {
                 val storageItems = getStorageRoots(context, mediaScanMode, whitelistedFolders)
                 currentItems = storageItems
@@ -395,7 +397,7 @@ fun SingleCardExplorerContent(
                     isLoadingDirectory = true
                     return@LaunchedEffect
                 }
-                
+
                 isLoadingDirectory = true
                 try {
                     val items = withContext(Dispatchers.IO) {
@@ -419,7 +421,7 @@ fun SingleCardExplorerContent(
     LaunchedEffect(currentPath, songPathMap, mediaScanMode, whitelistedFolders) {
         debounceJob?.cancel()
         val cacheKey = currentPath
-        
+
         if (currentPath == null) {
             isLoadingDirectory = true
             val storageItems = withContext(Dispatchers.IO) {
@@ -434,13 +436,13 @@ fun SingleCardExplorerContent(
                 isLoadingDirectory = true
                 return@LaunchedEffect
             }
-            
+
             if (lastCacheVersion != songPathMapVersion) {
                 android.util.Log.d("LibraryScreen", "SongPathMap version changed, clearing cache")
                 directoryCache.clear()
                 lastCacheVersion = songPathMapVersion
             }
-            
+
             val cached = directoryCache[cacheKey]
             if (cached != null) {
                 isLoadingDirectory = false
@@ -448,18 +450,18 @@ fun SingleCardExplorerContent(
             } else {
                 isLoadingDirectory = true
                 currentItems = emptyList()
-                
+
                 debounceJob = launch {
                     try {
                         val items = withContext(Dispatchers.IO) {
                             getDirectoryContentsOptimized(currentPath, songPathMap, context, mediaScanMode, whitelistedFolders)
                         }
-                        
+
                         val sortedItems = items.sortedWith(
                             compareBy<ExplorerItem> { it.type != ExplorerItemType.FOLDER }
                                 .thenBy { it.name.lowercase() }
                         )
-                        
+
                         if (isActive) {
                             currentItems = sortedItems
                             if (directoryCache.size >= 20) {
@@ -923,15 +925,15 @@ fun SingleCardExplorerContent(
             }
         }
     }
-    
+
     // Create playlist dialog for folder
     if (showCreatePlaylistDialog) {
         val scope = rememberCoroutineScope()
         var playlistName by remember { mutableStateOf(playlistNamePrefix) }
         var isCreating by remember { mutableStateOf(false) }
         var isError by remember { mutableStateOf(false) }
-        
-        AlertDialog(
+
+        OxytocinAlertDialog(
             onDismissRequest = {
                 if (!isCreating) {
                     showCreatePlaylistDialog = false
@@ -1042,7 +1044,7 @@ fun SingleCardExplorerContent(
             },
             dismissButton = {
                 if (!isCreating) {
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             showCreatePlaylistDialog = false
                             folderSongsForPlaylist = emptyList()
@@ -1074,7 +1076,7 @@ fun getStorageRoots(
     try {
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P || Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
             android.util.Log.d("LibraryScreen", "Using Android 9/10 specific storage access method")
-            
+
             val externalFilesDirs = context.getExternalFilesDirs(null)
             externalFilesDirs.forEachIndexed { index, dir ->
                 if (dir != null) {
@@ -1089,14 +1091,14 @@ fun getStorageRoots(
                             storageRoot = parent
                             depth++
                         }
-                        
+
                         val canAccess = try {
                             storageRoot.exists() && (storageRoot.canRead() || storageRoot.list() != null)
                         } catch (e: SecurityException) {
                             android.util.Log.w("LibraryScreen", "Cannot access storage at ${storageRoot.absolutePath}", e)
                             false
                         }
-                        
+
                         if (canAccess && !items.any { it.path == storageRoot.absolutePath }) {
                             val storageName = if (index == 0) "Internal Storage" else "SD Card ${if (index > 1) index else ""}".trim()
                             items.add(ExplorerItem(
@@ -1114,7 +1116,7 @@ fun getStorageRoots(
                     }
                 }
             }
-            
+
             if (items.isEmpty() || Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
                 try {
                     @Suppress("DEPRECATION")
@@ -1160,7 +1162,7 @@ fun getStorageRoots(
                             break
                         }
                     }
-                    
+
                     if (sdCardRoot.exists() && sdCardRoot.canRead()) {
                         val storageName = "SD Card ${if (index > 1) index else ""}"
                         items.add(ExplorerItem(
@@ -1174,7 +1176,7 @@ fun getStorageRoots(
                     }
                 }
             }
-            
+
             val storageDir = File("/storage")
             if (storageDir.exists() && storageDir.isDirectory) {
                 storageDir.listFiles()?.forEach { file ->
@@ -1184,7 +1186,7 @@ fun getStorageRoots(
                         !file.name.startsWith(".") &&
                         file.canRead() &&
                         !items.any { it.path == file.absolutePath }) {
-                        
+
                         items.add(ExplorerItem(
                             name = "Removable Storage (${file.name})",
                             path = file.absolutePath,
@@ -1197,7 +1199,7 @@ fun getStorageRoots(
                 }
             }
         }
-        
+
         android.util.Log.d("LibraryScreen", "Found ${items.size} storage roots")
     } catch (e: Exception) {
         android.util.Log.e("LibraryScreen", "Error getting storage roots", e)
@@ -1324,20 +1326,20 @@ fun getDirectoryContentsOptimized(
 ): List<ExplorerItem> {
     val startTime = System.currentTimeMillis()
     android.util.Log.d("LibraryScreen", "Loading directory: $directoryPath (Android ${Build.VERSION.SDK_INT})")
-    
+
     val items = mutableListOf<ExplorerItem>()
     val normalizedDirPath = directoryPath.replace("\\", "/").replace("//", "/").trimEnd('/')
     val audioExtensions = setOf("mp3", "flac", "m4a", "mp4", "aac", "ogg", "wav", "wma", "aiff", "aif", "opus", "opa", "mkv", "mka", "ac3", "ac4", "eac", "eac3", "dts", "dtshd", "dtsx", "truehd", "alac", "m4b", "oga", "mid", "midi", "adts", "ape", "wv", "tta", "tak", "dsf", "dff", "dsd", "mhm", "mhm1")
-    
+
     val subdirectorySongCounts = mutableMapOf<String, Int>()
     val directoriesWithSongs = mutableSetOf<String>()
     val songsInCurrentDir = mutableListOf<Pair<String, Song>>()
-    
+
     songPathMap.forEach { (rawSongPath, song) ->
         try {
             val normalizedSongPath = rawSongPath.replace("\\", "/").replace("//", "/").trimEnd('/')
             val parentDir = File(normalizedSongPath).parent?.replace("\\", "/")?.replace("//", "/")?.trimEnd('/') ?: return@forEach
-            
+
             if (parentDir == normalizedDirPath) {
                 songsInCurrentDir.add(normalizedSongPath to song)
             } else if (parentDir.startsWith("$normalizedDirPath/")) {
@@ -1356,16 +1358,16 @@ fun getDirectoryContentsOptimized(
             // Skip
         }
     }
-    
+
     android.util.Log.d("LibraryScreen", "Found ${songsInCurrentDir.size} songs in current dir, ${subdirectorySongCounts.size} subdirs with songs")
-    
+
     try {
         val directory = File(directoryPath)
         if (!directory.exists()) {
             android.util.Log.d("LibraryScreen", "Directory does not exist: $directoryPath")
             return items
         }
-        
+
         val files = try {
             directory.listFiles()
         } catch (e: SecurityException) {
@@ -1375,7 +1377,7 @@ fun getDirectoryContentsOptimized(
             android.util.Log.e("LibraryScreen", "Error listing files for $directoryPath", e)
             null
         }
-        
+
         if (files != null) {
             android.util.Log.d("LibraryScreen", "File system listing succeeded, found ${files.size} items")
             files.forEach { file ->
@@ -1392,9 +1394,9 @@ fun getDirectoryContentsOptimized(
                                     return@forEach
                                 }
                             }
-                            
+
                             var audioCount = subdirectorySongCounts[folderPath] ?: 0
-                            
+
                             if (audioCount == 0) {
                                 try {
                                     val canonicalPath = file.canonicalPath.replace("\\", "/").replace("//", "/").trimEnd('/')
@@ -1403,12 +1405,12 @@ fun getDirectoryContentsOptimized(
                                     // Ignore
                                 }
                             }
-                            
+
                             if (audioCount == 0) {
                                 val folderPrefix = "$folderPath/"
                                 audioCount = songPathMap.keys.count { it.startsWith(folderPrefix) }
                             }
-                            
+
                             if (audioCount > 0) {
                                 items.add(ExplorerItem(
                                     name = file.name,
@@ -1433,18 +1435,18 @@ fun getDirectoryContentsOptimized(
 
                             val normalizedPath = file.absolutePath.replace("\\", "/").replace("//", "/")
                             var song = songPathMap[normalizedPath]
-                            
+
                             if (song == null) {
                                 song = songPathMap[file.absolutePath]
                             }
-                            
+
                             if (song == null) {
                                 val lowercasePath = normalizedPath.lowercase()
                                 song = songPathMap.entries.find { 
                                     it.key.lowercase() == lowercasePath 
                                 }?.value
                             }
-                            
+
                             if (song != null) {
                                 items.add(ExplorerItem(
                                     name = song.title,
@@ -1462,7 +1464,7 @@ fun getDirectoryContentsOptimized(
                     android.util.Log.d("LibraryScreen", "Skipping file ${file.name}: ${e.message}")
                 }
             }
-            
+
             if (items.none { !it.isDirectory } && songsInCurrentDir.isNotEmpty()) {
                 android.util.Log.d("LibraryScreen", "File system scan missed songs, using pre-computed list")
                 songsInCurrentDir.forEach { (path, song) ->
@@ -1476,7 +1478,7 @@ fun getDirectoryContentsOptimized(
                     ))
                 }
             }
-            
+
             val existingFolderPaths = items.filter { it.isDirectory }.map { it.path.replace("\\", "/").replace("//", "/").trimEnd('/') }.toSet()
             directoriesWithSongs.forEach { subdirPath ->
                 val normalizedSubdirPath = subdirPath.replace("\\", "/").replace("//", "/").trimEnd('/')
@@ -1506,7 +1508,7 @@ fun getDirectoryContentsOptimized(
             }
         } else {
             android.util.Log.w("LibraryScreen", "Using MediaStore-only fallback for $directoryPath")
-            
+
             songsInCurrentDir.forEach { (path, song) ->
                 items.add(ExplorerItem(
                     name = song.title,
@@ -1517,11 +1519,11 @@ fun getDirectoryContentsOptimized(
                     song = song
                 ))
             }
-            
+
             directoriesWithSongs.sorted().forEach { subdirPath ->
                 val subdirName = File(subdirPath).name
                 val songCount = subdirectorySongCounts[subdirPath] ?: 0
-                
+
                 if (songCount > 0) {
                     items.add(ExplorerItem(
                         name = subdirName,
@@ -1533,16 +1535,16 @@ fun getDirectoryContentsOptimized(
                     ))
                 }
             }
-            
+
             android.util.Log.d("LibraryScreen", "MediaStore fallback found ${items.filter { !it.isDirectory }.size} songs and ${items.filter { it.isDirectory }.size} folders")
         }
     } catch (e: Exception) {
         android.util.Log.e("LibraryScreen", "Error reading directory: $directoryPath", e)
     }
-    
+
     val elapsed = System.currentTimeMillis() - startTime
     android.util.Log.d("LibraryScreen", "Loaded ${items.size} items in ${elapsed}ms")
-    
+
     return items
 }
 
@@ -1557,7 +1559,7 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
 
         val songsByPath = java.util.concurrent.ConcurrentHashMap<String, Song>()
         val dirPath = directoryPath.replace("//", "/").trimEnd('/')
-        
+
         val relevantSongs = songs.asSequence()
             .filter { song ->
                 try {
@@ -1568,7 +1570,7 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                 }
             }
             .toList()
-        
+
         relevantSongs.forEach { song ->
             try {
                 val filePath = song.getSongPath(context)
@@ -1592,13 +1594,13 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                     val songPath = song.getSongPath(context) ?: return@forEach
                     val normalizedSongPath = songPath.replace("//", "/")
                     val normalizedDirPath = dirPath.trimEnd('/')
-                    
+
                     val relativePath = if (normalizedSongPath.startsWith("$normalizedDirPath/")) {
                         normalizedSongPath.removePrefix("$normalizedDirPath/")
                     } else {
                         normalizedSongPath.removePrefix(normalizedDirPath).removePrefix("/")
                     }
-                    
+
                     val firstSlash = relativePath.indexOf('/')
                     if (firstSlash > 0) {
                         subdirs.add(relativePath.substring(0, firstSlash))
@@ -1619,7 +1621,7 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                     android.util.Log.e("LibraryScreen", "Error processing song ${song.title}", e)
                 }
             }
-            
+
             subdirs.forEach { subdir ->
                 val subdirPath = "$dirPath/$subdir"
                 val audioCount = songsInDir.count { song ->
@@ -1641,10 +1643,10 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                     ))
                 }
             }
-            
+
             return items
         }
-        
+
         val maxFiles = 200
         val filesToProcess = files?.let { fileArray ->
             if (fileArray.size > maxFiles) {
@@ -1656,7 +1658,7 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                 fileArray.toList()
             }
         } ?: emptyList()
-        
+
         filesToProcess.forEach { file ->
             try {
                 if (file.isDirectory) {
@@ -1676,11 +1678,11 @@ fun getDirectoryContentsOptimized_OLD(directoryPath: String, audioExtensions: Se
                     if (extension in audioExtensions) {
                         val normalizedPath = file.absolutePath.replace("//", "/")
                         var song = songsByPath[normalizedPath]
-                        
+
                         if (song == null) {
                             song = songsByPath[file.absolutePath]
                         }
-                        
+
                         if (song != null) {
                             items.add(ExplorerItem(
                                 name = song.title,
@@ -1809,7 +1811,7 @@ fun getFilePathFromUri(uri: android.net.Uri, context: android.content.Context): 
             null,
             null
         )
-        
+
         cursor?.use {
             if (it.moveToFirst()) {
                 val columnIndex = it.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.DATA)
@@ -1884,13 +1886,13 @@ fun countMediaStoreAudioFilesInDirectoryShallow(directory: File, songsByPath: Ma
 
 fun hasAudioContentRecursive(path: String, songs: List<Song>, context: android.content.Context, maxDepth: Int = 3): Boolean {
     if (maxDepth <= 0) return false
-    
+
     return try {
         val directory = File(path)
         if (!directory.exists() || !directory.isDirectory) {
             return false
         }
-        
+
         val normalizedDirPath = path.replace("//", "/").trimEnd('/')
         songs.any { song ->
             try {

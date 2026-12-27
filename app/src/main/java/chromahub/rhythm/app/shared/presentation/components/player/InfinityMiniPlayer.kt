@@ -7,7 +7,12 @@ package chromahub.rhythm.app.shared.presentation.components.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,14 +57,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -442,6 +451,17 @@ fun InfinityMiniPlayer(
     ) {
         val cardShape = RoundedCornerShape(28.dp)
         val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+        val glowDrift = if (isPlaying) {
+            rememberInfiniteTransition(label = "mini_player_glow").animateFloat(
+                initialValue = -0.055f,
+                targetValue = 0.055f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(2_800, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "mini_player_glow_drift",
+            )
+        } else null
         val ambientColors = rememberLivingAmbientPalette(song?.artworkUri)
         val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
         val rawGlowColor = if (song?.artworkUri != null) ambientColors.accent else palette.accent
@@ -450,37 +470,55 @@ fun InfinityMiniPlayer(
         } else {
             rawGlowColor
         }
-        val glowSeam = if (hdr.uiHdrActive) {
+        val glowSeam = (if (hdr.uiHdrActive) {
             ambientColors.seamRight.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain * 0.9f, config = hdr)
         } else {
             ambientColors.seamRight
-        }
-        val glowAlpha = if (isPlaying) (0.10f + bpmPulse * 0.62f) else 0.04f
+        }).convert(glowColor.colorSpace)
+        val trackTextAlpha by animateFloatAsState(
+            targetValue = if (!useTabletLayout &&
+                (abs(carouselOffsetX.value) > 16f || abs(carouselOffsetY.value) > 16f)) 0f else 1f,
+            animationSpec = tween(120),
+            label = "miniplayer_track_text_visibility",
+        )
         Box(modifier = cardModifier) {
-            // Soft feathered radial ambient aura behind the mini-player (ColorSpace-safe HDR fade)
             androidx.compose.foundation.Canvas(
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer {
-                        alpha = glowAlpha
-                        clip = false
+                    .layout { measurable, constraints ->
+                        val width = constraints.maxWidth
+                        val height = constraints.maxHeight
+                        val bottomOutset = 22.dp.roundToPx()
+                        val aura = measurable.measure(
+                            Constraints.fixed(width, height + bottomOutset),
+                        )
+                        layout(width, height) {
+                            aura.place(0, 0)
+                        }
                     },
             ) {
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.55f
-                val rx = size.width * (0.58f + bpmPulse * 0.14f)
-                val ry = size.height * (0.95f + bpmPulse * 0.28f)
-                drawOval(
-                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        0.0f to glowColor.copy(alpha = 0.85f),
-                        0.45f to glowSeam.copy(alpha = 0.36f),
-                        1.0f to glowColor.copy(alpha = 0f),
-                        center = androidx.compose.ui.geometry.Offset(cx, cy),
-                        radius = maxOf(rx, ry),
-                    ),
-                    topLeft = androidx.compose.ui.geometry.Offset(cx - rx, cy - ry),
-                    size = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f),
-                )
+                if (size.minDimension > 0f) {
+                    val energy = if (isPlaying) 0.25f + bpmPulse * 0.65f else 0.08f
+                    val radius = size.width * (0.40f + bpmPulse * 0.04f)
+                    val verticalRadius = (13f + bpmPulse * 7f).dp.toPx()
+                    val origin = Offset(
+                        x = size.width * (0.5f + (glowDrift?.value ?: 0f)),
+                        y = size.height - 22.dp.roundToPx(),
+                    )
+                    scale(scaleX = 1f, scaleY = verticalRadius / radius, pivot = origin) {
+                        drawCircle(
+                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to glowColor.copy(alpha = energy),
+                                0.56f to glowSeam.copy(alpha = energy * 0.56f),
+                                1f to glowColor.copy(alpha = 0f),
+                                center = origin,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                            center = origin,
+                        )
+                    }
+                }
             }
         InfinitySurface(
             modifier = Modifier.fillMaxSize(),
@@ -523,6 +561,7 @@ fun InfinityMiniPlayer(
                             .weight(1f)
                             .graphicsLayer {
                                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                alpha = trackTextAlpha
                             }
                             .drawWithContent {
                                 drawContent()

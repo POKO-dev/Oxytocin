@@ -365,6 +365,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
         )
     }
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_rhythm_guard),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -464,7 +465,6 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {

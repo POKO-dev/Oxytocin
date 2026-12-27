@@ -44,6 +44,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveScro
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
@@ -426,6 +428,9 @@ fun RhythmAdaptiveModalSheet(
         shape
     }
 
+    // Both presentations use separate Android windows, so their content cannot
+    // sample a Haze source owned by the activity window.
+    CompositionLocalProvider(LocalInfinityHazeState provides null) {
     if (isTablet && adaptiveType != SheetAdaptiveType.BOTTOM_SHEET_ONLY) {
         // Tablet / Large screen presentation: Infinity frosted sheet dialog
         Dialog(
@@ -545,5 +550,6 @@ fun RhythmAdaptiveModalSheet(
                 scope.content()
             }
         }
+    }
     }
 }

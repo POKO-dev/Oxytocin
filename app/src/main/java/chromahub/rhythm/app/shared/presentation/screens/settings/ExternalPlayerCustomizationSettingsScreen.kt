@@ -41,6 +41,7 @@ fun ExternalPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
     val hapticsEnabled by appSettings.externalPlayerHapticFeedback.collectAsState()
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_external_player_customization),
         showBackButton = true,
         onBackClick = onBackClick

@@ -69,6 +69,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -145,6 +148,7 @@ import coil.size.Size
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -217,8 +221,23 @@ fun InfinityPlayerScreen(
     val view = LocalView.current
     val density = LocalDensity.current
     val playerHazeState = rememberHazeState()
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
+    var holdPlayingGlyph by remember { mutableStateOf(false) }
+    var skipGeneration by remember { mutableIntStateOf(0) }
+    LaunchedEffect(skipGeneration) {
+        if (skipGeneration > 0) {
+            delay(400)
+            holdPlayingGlyph = false
+        }
+    }
+    fun skipWithPlayingLatch(skip: () -> Unit) {
+        holdPlayingGlyph = latestIsPlaying
+        skipGeneration++
+        skip()
+    }
 
     val playerShowAudioQualityBadges by appSettings.playerShowAudioQualityBadges.collectAsState()
+    val playerQualityPillBlur by appSettings.playerQualityPillBlur.collectAsState()
     val playerLyricsTextSize by appSettings.playerLyricsTextSize.collectAsState()
     val showLyricsTranslation by appSettings.showLyricsTranslation.collectAsState()
     val showLyricsRomanization by appSettings.showLyricsRomanization.collectAsState()
@@ -558,12 +577,12 @@ fun InfinityPlayerScreen(
                                                     horizontalSwipeOffset < -swipeTrackThresholdPx -> {
                                                         trackSwitchDirection = 1
                                                         performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
-                                                        onSkipNext()
+                                                        skipWithPlayingLatch(onSkipNext)
                                                     }
                                                     horizontalSwipeOffset > swipeTrackThresholdPx -> {
                                                         trackSwitchDirection = -1
                                                         performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
-                                                        onSkipPrevious()
+                                                        skipWithPlayingLatch(onSkipPrevious)
                                                     }
                                                 }
                                                 horizontalSwipeOffset = 0f
@@ -871,7 +890,8 @@ fun InfinityPlayerScreen(
                         InfinitySurface(
                             variant = InfinitySurfaceVariant.CARD,
                             shape = RoundedCornerShape(24.dp),
-                            customTint = animatedChromeTint.copy(alpha = 0.50f),
+                            hazeState = playerHazeState,
+                            customTint = InfinityTokens.palette().fillBar,
                             borderWidth = 0.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -976,7 +996,7 @@ fun InfinityPlayerScreen(
                                 OxytocinAudioQualityBadge(
                                     qualityInfo = currentPlaybackQuality,
                                     backdropTint = animatedBadgeTint,
-                                    borderColor = Color.Transparent,
+                                    hazeState = if (playerQualityPillBlur) playerHazeState else null,
                                     onClick = {
                                         performInfinityHaptic(view, InfinityHapticKind.TICK)
                                         showSpatialStageSheet = true
@@ -1117,18 +1137,12 @@ fun InfinityPlayerScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OxytocinGlassCircle(
-                            size = 44.dp,
-                            fillColor = if (isShuffleEnabled) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                        PlaybackModeButton(
+                            active = isShuffleEnabled,
+                            label = "Shuffle",
+                            icon = RhythmIcons.Player.Shuffle,
                             onClick = onToggleShuffle,
-                        ) {
-                            Icon(
-                                imageVector = RhythmIcons.Player.Shuffle,
-                                contentDescription = "Shuffle",
-                                tint = if (isShuffleEnabled) Color.White else Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        )
 
                         OxytocinGlassCircle(
                             size = 58.dp,
@@ -1137,7 +1151,7 @@ fun InfinityPlayerScreen(
                             useLiveBlur = true,
                             onClick = {
                                 trackSwitchDirection = -1
-                                onSkipPrevious()
+                                skipWithPlayingLatch(onSkipPrevious)
                             },
                         ) {
                             OxytocinIcons.SkipPrevious(
@@ -1147,7 +1161,7 @@ fun InfinityPlayerScreen(
                         }
 
                         val playCorner by animateDpAsState(
-                            targetValue = if (isPlaying) 26.dp else 38.dp,
+                            targetValue = if (isPlaying || holdPlayingGlyph) 26.dp else 38.dp,
                             animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
                             label = "np_play_corner",
                         )
@@ -1171,11 +1185,12 @@ fun InfinityPlayerScreen(
                                 .background(playFill, RoundedCornerShape(safePlayCorner))
                                 .clickable(interactionSource = playSrc, indication = null) {
                                     performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
+                                    holdPlayingGlyph = false
                                     onPlayPause()
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (isMediaLoading && !isSeeking) {
+                            if (isMediaLoading && !isSeeking && !holdPlayingGlyph) {
                                 InfinitySpinner(
                                     modifier = Modifier.size(26.dp),
                                     color = Color(0xFF101218),
@@ -1183,7 +1198,7 @@ fun InfinityPlayerScreen(
                                 )
                             } else {
                                 OxytocinIcons.PlayPauseMorph(
-                                    isPlaying = isPlaying,
+                                    isPlaying = isPlaying || holdPlayingGlyph,
                                     modifier = Modifier.size(32.dp),
                                     tint = Color(0xFF101218),
                                 )
@@ -1197,7 +1212,7 @@ fun InfinityPlayerScreen(
                             useLiveBlur = true,
                             onClick = {
                                 trackSwitchDirection = 1
-                                onSkipNext()
+                                skipWithPlayingLatch(onSkipNext)
                             },
                         ) {
                             OxytocinIcons.SkipNext(
@@ -1206,22 +1221,16 @@ fun InfinityPlayerScreen(
                             )
                         }
 
-                        OxytocinGlassCircle(
-                            size = 44.dp,
-                            fillColor = if (repeatMode != 0) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                        PlaybackModeButton(
+                            active = repeatMode != Player.REPEAT_MODE_OFF,
+                            label = if (repeatMode == Player.REPEAT_MODE_ONE) "Repeat one" else "Repeat",
+                            icon = if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                RhythmIcons.Player.RepeatOne
+                            } else {
+                                RhythmIcons.Player.Repeat
+                            },
                             onClick = onToggleRepeat,
-                        ) {
-                            Icon(
-                                imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) {
-                                    RhythmIcons.Player.RepeatOne
-                                } else {
-                                    RhythmIcons.Player.Repeat
-                                },
-                                contentDescription = "Repeat",
-                                tint = if (repeatMode != 0) Color.White else Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -1640,15 +1649,21 @@ fun InfinityPlayerScreen(
                     }
                 }
             }
+            AnimatedVisibility(
+                visible = showSpatialStageSheet,
+                enter = androidx.compose.animation.EnterTransition.None,
+                exit = fadeOut(tween(200)),
+            ) {
+                OxytocinSpatialStageSheet(
+                    qualityInfo = currentPlaybackQuality,
+                    visible = showSpatialStageSheet,
+                    hazeState = playerHazeState,
+                    onDismiss = { showSpatialStageSheet = false },
+                )
+            }
         }
     }
 
-    if (showSpatialStageSheet) {
-        OxytocinSpatialStageSheet(
-            qualityInfo = currentPlaybackQuality,
-            onDismiss = { showSpatialStageSheet = false },
-        )
-    }
 
     if (showPlaybackQualitySheet && song != null) {
         PlaybackQualityBottomSheet(
@@ -1750,6 +1765,49 @@ private fun InfinityCapsuleSeekBar(
                     .fillMaxWidth(clamped)
                     .clip(CircleShape)
                     .background(scrubberFill),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaybackModeButton(
+    active: Boolean,
+    label: String,
+    icon: MaterialSymbolIcon,
+    onClick: () -> Unit,
+) {
+    val tint by animateColorAsState(
+        targetValue = Color.White.copy(alpha = if (active) 1f else 0.65f),
+        animationSpec = InfinityMotion.fastTween(),
+        label = "playback_mode_tint",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (active) 1.10f else 1f,
+        animationSpec = InfinityMotion.pressSpring(),
+        label = "playback_mode_scale",
+    )
+    OxytocinGlassCircle(
+        size = 44.dp,
+        modifier = Modifier.semantics {
+            selected = active
+        },
+        fillColor = Color.White.copy(alpha = if (active) 0.24f else 0f),
+        onClick = onClick,
+    ) {
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+            label = "playback_mode_icon",
+        ) { currentIcon ->
+            Icon(
+                imageVector = currentIcon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp).graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
             )
         }
     }

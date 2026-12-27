@@ -80,6 +80,7 @@ fun ArtistSeparatorsSettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.artists_title),
         showBackButton = true,
         onBackClick = {
@@ -125,7 +126,6 @@ fun ArtistSeparatorsSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             items(

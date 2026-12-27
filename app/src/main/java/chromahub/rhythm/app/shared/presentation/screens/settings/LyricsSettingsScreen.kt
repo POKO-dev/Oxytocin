@@ -231,6 +231,7 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
     val wordDisplayStyles = WordByWordDisplayStyle.entries
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.lyrics_settings_title),
         showBackButton = true,
         onBackClick = {
@@ -242,7 +243,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -515,12 +515,9 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        val lyricsSizeSliderState = rememberSyncedSliderState(
+                                        chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                             value = playerLyricsTextSize,
-                                            valueRange = 0.5f..2.0f
-                                        )
-                                        Slider(
-                                            state = lyricsSizeSliderState,
+                                            valueRange = 0.5f..2.0f,
                                             onValueChange = { appSettings.setPlayerLyricsTextSize(it) },
                                             modifier = Modifier.fillMaxWidth(),
                                             onValueChangeFinished = {
@@ -785,7 +782,7 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                 title = context.getString(R.string.lyrics_export_preferences),
                                 description = context.getString(R.string.lyrics_export_preferences_desc),
                                 onClick = {
-                                    exportCsvLauncher.launch("rhythm_lyrics_preferences.csv")
+                                    exportCsvLauncher.launch("oxytocin_lyrics_preferences.csv")
                                 }
                             )
                         ),

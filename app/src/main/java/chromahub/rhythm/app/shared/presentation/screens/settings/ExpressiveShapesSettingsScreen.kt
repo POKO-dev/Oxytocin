@@ -340,6 +340,7 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
     }
     
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_expressive_shapes),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -394,7 +395,6 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

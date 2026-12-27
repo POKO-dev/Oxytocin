@@ -189,6 +189,9 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     val libraryHideHeaderPlaytime by appSettings.libraryHideHeaderPlaytime.collectAsState()
     val libraryHideHeaderAll by appSettings.libraryHideHeaderAll.collectAsState()
     val libraryImmersiveArtworkEnabled by appSettings.libraryImmersiveArtworkEnabled.collectAsState()
+    val librarySmoothCoverBlend by appSettings.librarySmoothCoverBlend.collectAsState()
+    val showAlphabetBar by appSettings.showAlphabetBar.collectAsState()
+    val showScrollToTop by appSettings.showScrollToTop.collectAsState()
 
     var showLibraryTabOrderBottomSheet by remember { mutableStateOf(false) }
     var showDefaultLibraryTabBottomSheet by remember { mutableStateOf(false) }
@@ -211,6 +214,7 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_library_settings),
         showBackButton = true,
         onBackClick = onBackClick
@@ -219,6 +223,20 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
             SettingGroup(
                 title = context.getString(R.string.settings_library_group_organization),
                 items = listOf(
+                    SettingItem(
+                        MaterialSymbolIcon("drag_handle"),
+                        "Fast scrollbar",
+                        "Drag through long lists quickly",
+                        toggleState = showAlphabetBar,
+                        onToggleChange = { appSettings.setShowAlphabetBar(it) },
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("vertical_align_top"),
+                        "Scroll to top",
+                        "Show a button to return to the top of the list",
+                        toggleState = showScrollToTop,
+                        onToggleChange = { appSettings.setShowScrollToTop(it) },
+                    ),
                     SettingItem(
                         MaterialSymbolIcon("reorder"),
                         context.getString(R.string.settings_library_tab_order),
@@ -264,6 +282,15 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
             SettingGroup(
                 title = "Library Header & Immersion",
                 items = buildList {
+                    add(
+                        SettingItem(
+                            MaterialSymbolIcon("blur_on"),
+                            "Smooth cover blend",
+                            "Soften the edge below the cover artwork",
+                            toggleState = librarySmoothCoverBlend,
+                            onToggleChange = { appSettings.setLibrarySmoothCoverBlend(it) },
+                        )
+                    )
                     add(
                         SettingItem(
                             MaterialSymbolIcon("wallpaper", filled = libraryImmersiveArtworkEnabled),
@@ -393,7 +420,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             items(settingGroups, key = { "libsettings_${it.title}" }) { group ->

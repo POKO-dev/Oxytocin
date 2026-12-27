@@ -5,6 +5,9 @@
 
 package chromahub.rhythm.app.features.streaming.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
@@ -111,7 +114,7 @@ fun GoSettingsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val selectedSession = sessions[selectedService]
     val selectedServiceConnected = selectedSession?.isConnected == true
-    
+
     // Reload sessions when appMode changes to show current streaming state
     LaunchedEffect(appMode) {
         // Trigger refresh if we switched to streaming mode and session might be stale
@@ -283,7 +286,7 @@ fun GoSettingsScreen(
     }
 
     pendingServiceSelection?.let { pendingId ->
-        androidx.compose.material3.AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { pendingServiceSelection = null },
             icon = {
                 Icon(
@@ -310,7 +313,7 @@ fun GoSettingsScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = {
                     appSettings.setStreamingService(pendingId)
                     if (appMode == "STREAMING") {
                         viewModel.refreshCurrentSession()
@@ -322,7 +325,7 @@ fun GoSettingsScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { pendingServiceSelection = null }) {
+                InfinityPillButton(onClick = { pendingServiceSelection = null }) {
                     Text(text = stringResource(id = chromahub.rhythm.app.R.string.action_cancel))
                 }
             }

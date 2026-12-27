@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,6 +73,15 @@ import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeWindow
+import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
+import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
+import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
+import androidx.compose.ui.platform.LocalView
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import androidx.compose.ui.res.stringResource
 
@@ -92,6 +102,8 @@ fun CollapsibleHeaderScreen(
     headerDisplayMode: Int = 1, // 0=Icon Only, 1=Name Only, 2=Both
     alwaysCollapsed: Boolean = false, // Whether to start with header collapsed (override for specific screens)
     containerColor: Color = Color.Transparent, // Custom container color for header
+    settingsBackdrop: Boolean = false,
+    backdropPulseBoost: Float = 0f,
     content: @Composable (Modifier) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -128,13 +140,32 @@ fun CollapsibleHeaderScreen(
     )
 
     val palette = InfinityTokens.palette()
-    val headerBlendHeight = 16.dp
-    val headerBlendBaseColor = if (containerColor == Color.Transparent) {
-        palette.fillBar
-    } else {
-        containerColor
-    }
+    val backdropHazeState = rememberHazeState()
+    val inheritedHazeState = LocalInfinityHazeState.current
+    val inheritedHazeWindow = LocalInfinityHazeWindow.current
+    val currentWindow = LocalView.current.rootView
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (settingsBackdrop) {
+            val musicViewModel = rememberMusicViewModel()
+            val currentSong by musicViewModel.currentSong.collectAsState()
+            val isPlaying by musicViewModel.isPlaying.collectAsState()
+            val pulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+            val ambient = rememberLivingAmbientPalette(currentSong?.artworkUri)
+            Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(palette.background)) {
+                InfinityAmbientHeaderGlow(
+                    modifier = Modifier.fillMaxWidth(),
+                    leftColor = if (currentSong?.artworkUri != null) ambient.seamLeft else null,
+                    rightColor = if (currentSong?.artworkUri != null) ambient.accent else null,
+                    depth = 320.dp,
+                    pulse = { (pulse * (1f - backdropPulseBoost) + backdropPulseBoost).coerceIn(0f, 1f) },
+                )
+            }
+        }
+        CompositionLocalProvider(
+            LocalInfinityHazeState provides if (settingsBackdrop) backdropHazeState else inheritedHazeState,
+            LocalInfinityHazeWindow provides if (settingsBackdrop) currentWindow else inheritedHazeWindow,
+        ) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = containerColor,
@@ -259,50 +290,21 @@ fun CollapsibleHeaderScreen(
                     Spacer(modifier = Modifier.height(headerContentSpacing))
                     headerContent()
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(headerBlendHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    headerBlendBaseColor,
-                                    headerBlendBaseColor.copy(alpha = 0.72f),
-                                    headerBlendBaseColor.copy(alpha = 0.32f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
             }
         }
     ) { paddingValues ->
-        val dynamicBodyPadding = remember(paddingValues, headerBlendHeight) {
-            object : PaddingValues {
-                override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
-                    paddingValues.calculateLeftPadding(layoutDirection)
-
-                override fun calculateTopPadding(): Dp =
-                    (paddingValues.calculateTopPadding() - headerBlendHeight).coerceAtLeast(0.dp)
-
-                override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
-                    paddingValues.calculateRightPadding(layoutDirection)
-
-                override fun calculateBottomPadding(): Dp =
-                    paddingValues.calculateBottomPadding()
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(dynamicBodyPadding)
+                .padding(paddingValues)
                 .graphicsLayer {
                     alpha = contentAlpha
                     translationY = contentOffset
                 }
         ) {
             content(Modifier.fillMaxSize())
+        }
+    }
         }
     }
 }

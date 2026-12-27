@@ -14,6 +14,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.features.local.presentation.navigation.LocalLibraryTabActive
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinPullToRefreshIndicator
@@ -325,6 +326,7 @@ fun HomeScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val tabActive = LocalLibraryTabActive.current
     val context = LocalContext.current
     val isTablet = windowScreenWidthDp() >= 600
     val isLandscapeTablet = isTablet && windowScreenWidthDp() > windowScreenHeightDp()
@@ -494,7 +496,7 @@ fun HomeScreen(
     val homeDownloadedSongIds = remember(homeDownloadedSongs) { homeDownloadedSongs.map { it.id }.toSet() }
 
     // Song info bottom sheet
-    if (showSongInfoSheet) {
+    if (tabActive && showSongInfoSheet) {
         selectedSongForPlaylist?.let { songForInfo ->
         val songIsStreaming = isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingSong(songForInfo, streamingSongIds))
         SongInfoBottomSheet(
@@ -567,7 +569,7 @@ fun HomeScreen(
         }
     }
 
-    if (showAddToPlaylistSheet) {
+    if (tabActive && showAddToPlaylistSheet) {
         selectedSongForPlaylist?.let { targetSong ->
         val playlists by musicViewModel.playlists.collectAsState()
 
@@ -600,7 +602,7 @@ fun HomeScreen(
         }
     }
 
-    if (showCreatePlaylistDialog) {
+    if (tabActive && showCreatePlaylistDialog) {
         CreatePlaylistDialog(
             onDismiss = { 
                 showCreatePlaylistDialog = false
@@ -626,7 +628,7 @@ fun HomeScreen(
         )
     }
 
-    if (showHomeSectionOrderSheet) {
+    if (tabActive && showHomeSectionOrderSheet) {
         if (isStreamingMode) {
             chromahub.rhythm.app.features.streaming.presentation.components.settings.StreamingHomeSectionOrderBottomSheet(
                 onDismiss = { showHomeSectionOrderSheet = false },
@@ -1522,6 +1524,8 @@ private fun ModernScrollableContent(
 
     // Home Screen Customization Settings
     val appSettings = AppSettings.getInstance(context)
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
+    val homeScrollHaze = rememberHazeState()
     val sectionOrder by appSettings.homeSectionOrder.collectAsState()
     val showRecentlyPlayed by appSettings.homeShowRecentlyPlayed.collectAsState()
     val showDiscoverCarousel by appSettings.homeShowDiscoverCarousel.collectAsState()
@@ -1632,7 +1636,9 @@ private fun ModernScrollableContent(
     val latestAlbums by rememberUpdatedState(albums)
     val latestDiscoverItemCount by rememberUpdatedState(discoverItemCount)
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    val homeTabActive = LocalLibraryTabActive.current
+    LaunchedEffect(lifecycleOwner, homeTabActive) {
+        if (!homeTabActive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 delay(45000)
@@ -1740,12 +1746,13 @@ private fun ModernScrollableContent(
                 .take(recentlyAddedCount)
         }
 
+        Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             state = pullToRefreshState,
             enabled = isListAtTop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (progressiveScrollBlur) Modifier.hazeSource(state = homeScrollHaze) else Modifier),
             indicator = {
                 OxytocinPullToRefreshIndicator(
                     state = pullToRefreshState,
@@ -2093,6 +2100,12 @@ private fun ModernScrollableContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+        }
+        chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
+            hazeState = homeScrollHaze,
+            visible = progressiveScrollBlur && !isListAtTop,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
         }
     }
 }
@@ -2457,6 +2470,7 @@ private fun ModernFeaturedSection(
     val isTablet = widthSizeClass != WindowWidthSizeClass.Compact
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val homeTabActive = LocalLibraryTabActive.current
 
     if (isTablet) {
         val carouselState = rememberCarouselState { albums.size }
@@ -2477,8 +2491,8 @@ private fun ModernFeaturedSection(
             }
         }
 
-        LaunchedEffect(albums.size, lifecycleOwner) {
-            if (albums.size > 1) {
+        LaunchedEffect(albums.size, lifecycleOwner, homeTabActive) {
+            if (homeTabActive && albums.size > 1) {
                 lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) {
                         delay(4500)
@@ -2666,8 +2680,8 @@ private fun ModernFeaturedSection(
             append(activeMetaSuffix)
         }.trimStart(' ', '·')
 
-        LaunchedEffect(albums.size, lifecycleOwner) {
-            if (albums.size > 1) {
+        LaunchedEffect(albums.size, lifecycleOwner, homeTabActive) {
+            if (homeTabActive && albums.size > 1) {
                 lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) {
                         delay(5200)

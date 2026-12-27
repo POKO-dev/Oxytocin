@@ -73,7 +73,6 @@ import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
-import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
@@ -84,12 +83,10 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySwitch
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
-import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatEmptyBadge
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatMood
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinPullToRefreshIndicator
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
-import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.viewmodel.AppUpdaterViewModel
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberAppUpdaterViewModel
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
@@ -159,10 +156,8 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
     val appSettings = remember(context) { AppSettings.getInstance(context) }
     val updaterViewModel: AppUpdaterViewModel = rememberAppUpdaterViewModel()
     val musicViewModel = rememberMusicViewModel()
-    val currentSong by musicViewModel.currentSong.collectAsState()
     val isPlaying by musicViewModel.isPlaying.collectAsState()
     val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
-    val trackAmbient = rememberLivingAmbientPalette(currentSong?.artworkUri)
 
     val currentVersion by updaterViewModel.currentVersion.collectAsState()
     val latestVersion by updaterViewModel.latestVersion.collectAsState()
@@ -245,15 +240,9 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
     val pullState = rememberPullToRefreshState()
 
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-        InfinityAmbientHeaderGlow(
-            modifier = Modifier.fillMaxWidth(),
-            leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
-            rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
-            depth = 340.dp,
-            pulse = { if (hasActionableUpdate || isChecking) (bpmPulse * 0.72f + 0.28f).coerceIn(0f, 1f) else bpmPulse },
-        )
-
         CollapsibleHeaderScreen(
+        settingsBackdrop = true,
+            backdropPulseBoost = if (hasActionableUpdate || isChecking) 0.28f else 0f,
             title = "Software Update",
             containerColor = Color.Transparent,
             showBackButton = true,
@@ -292,7 +281,7 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
                                 .padding(top = 12.dp, bottom = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(
+                            if (cuteCatsEnabled) Box(
                                 modifier = Modifier
                                     .size(164.dp)
                                     .infinityPress(emblemSrc, pressedScale = 0.92f)
@@ -317,36 +306,29 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
                                             .clip(CircleShape)
                                             .background(
                                                 Brush.radialGradient(
-                                                    listOf(palette.accent.copy(alpha = 0.8f), Color.Transparent),
+                                                    listOf(palette.accent.copy(alpha = 0.8f), palette.accent.copy(alpha = 0f)),
                                                 ),
                                             ),
                                     )
                                 }
 
-                                if (isUpToDate && cuteCatsEnabled) {
-                                    OxytocinCatEmptyBadge(
-                                        message = "",
-                                        mood = OxytocinCatMood.SPARKLE,
-                                        size = 112.dp,
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(96.dp)
-                                            .clip(RoundedCornerShape(28.dp))
-                                            .background(Color.White),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Image(
-                                            painter = painterResource(R.drawable.ic_launcher_foreground),
-                                            contentDescription = "Tap to check for updates",
-                                            modifier = Modifier.size(84.dp),
-                                        )
-                                    }
+                                val updateMood = when {
+                                    !errorMessage.isNullOrBlank() -> OxytocinCatMood.COZY
+                                    isDownloading -> OxytocinCatMood.BOX
+                                    isChecking -> OxytocinCatMood.DETECTIVE
+                                    updateAvailable -> OxytocinCatMood.VIBE
+                                    isUpToDate -> OxytocinCatMood.SPARKLE
+                                    else -> OxytocinCatMood.SLEEP
                                 }
+                                Image(
+                                    painter = painterResource(updateMood.drawableRes),
+                                    contentDescription = "Tap to check for updates",
+                                    modifier = Modifier.size(112.dp),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                )
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            if (cuteCatsEnabled) Spacer(modifier = Modifier.height(6.dp))
 
                             Text(
                                 text = "Oxytocin",

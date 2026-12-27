@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,7 +37,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -1300,6 +1300,7 @@ fun ViperSettingsScreen(
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_viper_title),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -1419,7 +1420,6 @@ fun ViperSettingsScreen(
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .graphicsLayer {
                     alpha = contentAlpha
                     translationY = contentOffset
@@ -1625,7 +1625,7 @@ fun ViperSettingsScreen(
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showResetDialog = false },
             icon = {
                 Icon(

@@ -109,6 +109,7 @@ private val BlurEffectCache: Array<RenderEffect?> =
 
 private const val MIN_INTERLUDE_GAP_MS = 4_000L
 private const val LONG_UNBOUNDED_GAP_MS = 9_000L
+private const val MAX_WORD_SWEEP_MS = 3_000L
 
 private enum class MochyLineState { ACTIVE, UPCOMING, PAST, DEFAULT }
 
@@ -165,13 +166,12 @@ private fun cachedDecalBlur(radiusPx: Float): RenderEffect? {
 }
 
 private fun needsSpaceAfter(word: EnhancedWord, nextWord: EnhancedWord?): Boolean {
-    if (nextWord == null || word.isPart) return false
-    if (word.text.endsWith(' ') || nextWord.text.startsWith(' ')) return false
-    val nextText = nextWord.text
-    val firstNext = nextText.firstOrNull() ?: return false
-    if (firstNext in ",.!?;:)]}…") return false
-    if ((firstNext == '"' || firstNext == '\'') && nextText.length == 1) return false
-    return true
+    if (nextWord == null) return false
+    return chromahub.rhythm.app.util.WordByWordLyricsPolicy.shouldInsertLeadingSpace(
+        previousWordText = word.text,
+        currentWordText = nextWord.text,
+        isPart = nextWord.isPart,
+    )
 }
 
 /**
@@ -186,17 +186,20 @@ private fun normalizeWordTimings(
     if (line.words.isEmpty()) return line
     val lineStart = line.lineTimestamp.coerceAtLeast(0L)
     val fallbackEnd = lineStart + (line.words.size * 380L).coerceAtLeast(1_600L)
-    val lineEnd = when {
-        line.lineEndtime > lineStart -> line.lineEndtime
-        nextLineStart != null && nextLineStart > lineStart -> nextLineStart
-        else -> fallbackEnd
-    }
+    val nextStart = nextLineStart?.takeIf { it > lineStart }
+    val explicitEnd = line.lineEndtime.takeIf { it > lineStart }
+    val boundary = minOf(nextStart ?: Long.MAX_VALUE, explicitEnd ?: Long.MAX_VALUE)
+    val lastTimedWord = line.words.maxOfOrNull { word ->
+        word.timestamp.takeIf { it in lineStart until boundary } ?: lineStart
+    } ?: lineStart
+    val estimatedEnd = maxOf(fallbackEnd, lastTimedWord + MAX_WORD_SWEEP_MS)
+    val lineEnd = minOf(boundary, estimatedEnd)
     val count = line.words.size
     val starts = LongArray(count) { -1L }
     var lastValid = -1L
     for (i in 0 until count) {
         val rawTs = line.words[i].timestamp
-        if (rawTs >= lineStart - 150L && rawTs <= lineEnd + 500L && (lastValid < 0L || rawTs >= lastValid)) {
+        if (rawTs >= lineStart - 150L && rawTs < lineEnd && (lastValid < 0L || rawTs >= lastValid)) {
             val clamped = rawTs.coerceAtLeast(lineStart)
             starts[i] = clamped
             lastValid = clamped
@@ -210,12 +213,10 @@ private fun normalizeWordTimings(
             val runEnd = i // exclusive
             val prevAnchor = if (runStart > 0) starts[runStart - 1] else lineStart
             val nextAnchor = if (runEnd < count) starts[runEnd] else lineEnd
-            val span = (nextAnchor - prevAnchor).coerceAtLeast((runEnd - runStart + 1) * 90L)
-            val steps = (runEnd - runStart + 1).toFloat()
+            val span = (nextAnchor - prevAnchor).coerceAtLeast(0L)
+            val steps = runEnd - runStart + 1L
             for (k in runStart until runEnd) {
-                val frac = (k - runStart + 1) / steps
-                val interp = prevAnchor + (span * frac).toLong()
-                starts[k] = if (k > 0) interp.coerceAtLeast(starts[k - 1]) else interp.coerceAtLeast(lineStart)
+                starts[k] = (prevAnchor + span * (k - runStart + 1) / steps).coerceAtMost(lineEnd - 1L)
             }
         } else {
             if (i > 0 && starts[i] < starts[i - 1]) {
@@ -227,12 +228,8 @@ private fun normalizeWordTimings(
     val normalizedWords = line.words.mapIndexed { idx, word ->
         val ts = starts[idx]
         val nextTs = if (idx + 1 < count) starts[idx + 1] else lineEnd
-        val rawEnd = word.endtime
-        val end = if (rawEnd > ts && rawEnd <= nextTs + 250L) {
-            rawEnd
-        } else {
-            nextTs.coerceAtLeast(ts + 110L)
-        }
+        val limit = minOf(nextTs.coerceAtLeast(ts + 1L), ts + MAX_WORD_SWEEP_MS)
+        val end = word.endtime.takeIf { it > ts }?.coerceAtMost(limit) ?: limit
         word.copy(timestamp = ts, endtime = end)
     }
     return line.copy(lineTimestamp = lineStart, lineEndtime = lineEnd, words = normalizedWords)
@@ -676,7 +673,7 @@ fun MochyInfinityLyricsView(
                                                 fontSize = baseFontSize,
                                                 lineHeight = baseLineHeight,
                                                 letterSpacing = (-0.4).sp,
-                                                fontWeight = if (state == MochyLineState.PAST) FontWeight.Medium else FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Bold,
                                             ),
                                             color = Color.White,
                                             textAlign = textAlignment,
@@ -754,7 +751,7 @@ fun MochyInfinityLyricsView(
                                             fontSize = baseFontSize,
                                             lineHeight = baseLineHeight,
                                             letterSpacing = (-0.4).sp,
-                                            fontWeight = if (state == MochyLineState.ACTIVE) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Bold,
                                             shadow = if (state == MochyLineState.ACTIVE) {
                                                 Shadow(
                                                     color = Color.White.copy(alpha = 0.34f),

@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.player
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +46,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -905,7 +905,7 @@ fun ExpressivePlayerScreen(
 
     if (showAutoFetchEmbedDialog) {
         val dialogSong = pendingAutoFetchSong ?: debouncedSong.value
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = {
                 showAutoFetchEmbedDialog = false
                 pendingAutoFetchSong = null

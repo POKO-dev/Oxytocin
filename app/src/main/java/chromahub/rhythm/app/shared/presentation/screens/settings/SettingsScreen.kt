@@ -7,6 +7,7 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
@@ -116,6 +117,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +137,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.mutableIntStateOf
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
@@ -260,6 +264,7 @@ fun SettingsScreen(
     val hapticFeedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val appSettings = AppSettings.getInstance(context)
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
     
     // Collect states for toggles
     val updatesEnabled by appSettings.updatesEnabled.collectAsState()
@@ -300,18 +305,24 @@ fun SettingsScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(settingsPalette.background)) {
-        InfinityAmbientHeaderGlow(
-            modifier = Modifier.fillMaxWidth(),
-            leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
-            rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
-            depth = 320.dp,
-            pulse = { bpmPulse },
-        )
+    val backdropHazeState = rememberHazeState()
+    val settingsScrollHaze = rememberHazeState()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(settingsPalette.background)) {
+            InfinityAmbientHeaderGlow(
+                modifier = Modifier.fillMaxWidth(),
+                leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
+                rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
+                depth = 320.dp,
+                pulse = { bpmPulse },
+            )
+        }
 
+        CompositionLocalProvider(LocalInfinityHazeState provides backdropHazeState) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (progressiveScrollBlur) Modifier.hazeSource(state = settingsScrollHaze) else Modifier)
                 .statusBarsPadding()
         ) {
             // === Compact Glass Top Bar (Back + Collapsed Title + Grid/List Segmented Toggle) ===
@@ -507,6 +518,7 @@ fun SettingsScreen(
                                         OxytocinSettingsRowEntry("Playback & Engine", "Crossfade, ReplayGain & output", RhythmIcons.Play, onClick = { openRoute(SettingsRoutes.PLAYBACK) }),
                                         OxytocinSettingsRowEntry("Queue & Auto-Mix", "Smart ordering & history", RhythmIcons.Queue, onClick = { openRoute(SettingsRoutes.QUEUE) }),
                                         OxytocinSettingsRowEntry("Lyrics", "Sources, sync & styling", MaterialSymbolIcon("subtitles"), onClick = { openRoute(SettingsRoutes.LYRICS) }),
+                                        OxytocinSettingsRowEntry("External Player", "Audio from other apps", MaterialSymbolIcon("open_in_new"), onClick = { openRoute(SettingsRoutes.EXTERNAL_PLAYER_CUSTOMIZATION) }),
                                         OxytocinSettingsRowEntry("Sleep Timer", "Auto-stop timer", RhythmIcons.AccessTime, onClick = { openRoute(SettingsRoutes.SLEEP_TIMER) }),
                                     )
                                 )
@@ -518,6 +530,7 @@ fun SettingsScreen(
                                         title = "Library & Offline",
                                         entries = listOf(
                                             OxytocinSettingsRowEntry("Folders & Scan", "Music folders & filters", RhythmIcons.Folder, onClick = { openRoute(SettingsRoutes.MEDIA_SCAN) }),
+                                            OxytocinSettingsRowEntry("Artist Parsing", "Collaborator separators", RhythmIcons.Artist, onClick = { openRoute(SettingsRoutes.ARTIST_SEPARATORS) }),
                                             OxytocinSettingsRowEntry("Playlists", "Import, export & defaults", MaterialSymbolIcon("playlist_add_check_circle"), onClick = { openRoute(SettingsRoutes.PLAYLISTS) }),
                                             OxytocinSettingsRowEntry("Offline Downloads", "Motion covers, art & lyrics", MaterialSymbolIcon("download_for_offline", filled = true), onClick = { openRoute(SettingsRoutes.OFFLINE_DOWNLOADS) }),
                                             OxytocinSettingsRowEntry("Cache & Storage", "Manage cached media", RhythmIcons.Storage, onClick = { openRoute(SettingsRoutes.CACHE_MANAGEMENT) }),
@@ -542,6 +555,10 @@ fun SettingsScreen(
                                         OxytocinSettingsRowEntry("Notifications", "Media card & alerts", RhythmIcons.Notifications, onClick = { openRoute(SettingsRoutes.NOTIFICATIONS) }),
                                         OxytocinSettingsRowEntry("System & HyperOS", "Super Island & 120Hz", MaterialSymbolIcon("smartphone", filled = true), onClick = { openRoute(SettingsRoutes.HYPEROS_SYSTEM) }),
                                         OxytocinSettingsRowEntry("Language", context.getString(R.string.settings_language_desc), RhythmIcons.Public, onClick = { showLanguageSwitcher = true }),
+                                        OxytocinSettingsRowEntry("API Integrations", "Metadata & lyrics APIs", MaterialSymbolIcon("hub"), onClick = { openRoute(SettingsRoutes.API_MANAGEMENT) }),
+                                        OxytocinSettingsRowEntry("Performance", "Smoothness & battery", MaterialSymbolIcon("speed"), onClick = { openRoute(SettingsRoutes.BATTERY_SAVER) }),
+                                        OxytocinSettingsRowEntry("Audio Guard", "Listening protection", RhythmIcons.Security, onClick = { openRoute(SettingsRoutes.RHYTHM_GUARD) }),
+                                        OxytocinSettingsRowEntry("Listening Stats", "Play counts & habits", MaterialSymbolIcon("auto_graph"), onClick = { openRoute(SettingsRoutes.RHYTHM_STATS) }),
                                         OxytocinSettingsRowEntry(
                                             title = context.getString(R.string.settings_updates_title),
                                             subtitle = "v${BuildConfig.VERSION_NAME}",
@@ -549,6 +566,7 @@ fun SettingsScreen(
                                             onClick = { openRoute(SettingsRoutes.UPDATES) },
                                         ),
                                         OxytocinSettingsRowEntry("Experimental Labs", "HDR & early features", MaterialSymbolIcon("science"), onClick = { openRoute(SettingsRoutes.LABS) }),
+                                        OxytocinSettingsRowEntry("Crash Logs", "Recent error reports", RhythmIcons.BugReport, onClick = { openRoute(SettingsRoutes.CRASH_LOG_HISTORY) }),
                                         OxytocinSettingsRowEntry("About Oxytocin", "Credits & GPL-3.0", RhythmIcons.Info, onClick = { openRoute(SettingsRoutes.ABOUT) }),
                                     )
                                 )
@@ -571,7 +589,15 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
+        chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
+            hazeState = settingsScrollHaze,
+            visible = progressiveScrollBlur && !isSearchActive &&
+                (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0),
+            modifier = Modifier.statusBarsPadding().padding(top = 58.dp),
+        )
+        CompositionLocalProvider(LocalInfinityHazeState provides null) {
         if (showDefaultScreenDialog) {
             DefaultScreenDialog(
                 onDismiss = { showDefaultScreenDialog = false },
@@ -593,6 +619,7 @@ fun SettingsScreen(
                     appSettings.setUpdatesEnabled(true)
                 }
             )
+        }
         }
     }
 }
@@ -643,7 +670,7 @@ private fun OxytocinGroupedSettingsCard(
 ) {
     val context = LocalContext.current
     val palette = InfinityTokens.palette()
-    val badgeBg = palette.accent.copy(alpha = if (palette.isDark) 0.13f else 0.11f)
+    val badgeBg = palette.fillControl.copy(alpha = if (palette.isDark) 0.42f else 0.52f)
 
     InfinitySurface(
         variant = InfinitySurfaceVariant.CARD,

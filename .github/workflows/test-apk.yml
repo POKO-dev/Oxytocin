@@ -26,14 +26,20 @@ jobs:
         run: |
           chmod +x gradlew
           touch private.properties
+      - name: Compile Kotlin
+        if: contains(github.event.head_commit.message, '[compile only]')
+        run: ./gradlew :app:compileGithubDebugKotlin --build-cache
+      - name: Run unit tests
+        if: "!contains(github.event.head_commit.message, '[compile only]')"
+        run: ./gradlew testGithubDebugUnitTest --build-cache
       - name: Build test APK
+        if: "!contains(github.event.head_commit.message, '[compile only]')"
         run: ./gradlew assembleGithubDebug --build-cache
       - name: Upload test APK
+        if: "!contains(github.event.head_commit.message, '[compile only]')"
         uses: actions/upload-artifact@v7
         with:
           name: oxytocin-side-by-side-test-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Run unit tests
-        run: ./gradlew testGithubDebugUnitTest --build-cache

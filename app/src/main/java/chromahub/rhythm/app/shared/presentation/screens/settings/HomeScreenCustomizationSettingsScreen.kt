@@ -203,6 +203,7 @@ fun HomeScreenCustomizationSettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_home_screen),
         showBackButton = true,
         onBackClick = {
@@ -221,7 +222,6 @@ fun HomeScreenCustomizationSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             // ==================== HEADER CUSTOMIZATION ====================

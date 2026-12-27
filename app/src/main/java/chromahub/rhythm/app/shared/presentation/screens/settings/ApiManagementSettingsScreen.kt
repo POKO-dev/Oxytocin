@@ -181,6 +181,7 @@ fun ApiManagementSettingsScreen(onBackClick: () -> Unit) {
     var showCanvasNetworkModeDialog by remember { mutableStateOf(false) }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_api_management),
         showBackButton = true,
         onBackClick = {
@@ -239,7 +240,6 @@ fun ApiManagementSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

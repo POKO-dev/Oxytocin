@@ -97,6 +97,7 @@ fun RhythmThemesSettingsScreen(
     val canPreviewEffect = activePack != null && rhythmThemesEffectsEnabled && !batterySaverEnabled
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.exp_section_rhythm_themes),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -156,7 +157,6 @@ fun RhythmThemesSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "rhythm_themes_controls") {

@@ -6,6 +6,9 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 import chromahub.rhythm.app.shared.presentation.components.common.dragToSelect
@@ -13,12 +16,15 @@ import chromahub.rhythm.app.shared.presentation.components.common.dragToSelect
 import androidx.compose.ui.draw.blur
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySubSegmentedRail
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.features.local.presentation.navigation.LocalLibraryTabActive
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -32,6 +38,7 @@ import chromahub.rhythm.app.util.NaturalSortComparator
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
 
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 import android.widget.Toast
 import android.os.Environment
@@ -46,7 +53,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import chromahub.rhythm.app.network.AppleMusicCanvasProvider
 import chromahub.rhythm.app.network.CanvasArtwork
-import chromahub.rhythm.app.infrastructure.provider.RhythmAlbumArtProvider
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatEmptyBadge
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatMood
@@ -80,6 +86,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -218,6 +225,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -353,6 +361,8 @@ enum class LibraryPlaylistSortOrder {
 /**
  * Main library surface with tabbed browsing, playback actions, and library management controls.
  */
+private val LocalLibraryFastScroll = compositionLocalOf { false }
+
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
@@ -405,6 +415,7 @@ fun LibraryScreen(
     locateTrigger: Int = 0,
     onSettingsClick: () -> Unit = {}
 ) {
+    val tabActive = LocalLibraryTabActive.current
     val context = LocalContext.current
     val appSettings = remember { AppSettings.getInstance(context) }
     val tabOrder by appSettings.libraryTabOrder.collectAsState()
@@ -416,6 +427,10 @@ fun LibraryScreen(
     val libraryHideHeaderPlaytime by appSettings.libraryHideHeaderPlaytime.collectAsState()
     val libraryHideHeaderAll by appSettings.libraryHideHeaderAll.collectAsState()
     val libraryImmersiveArtworkEnabled by appSettings.libraryImmersiveArtworkEnabled.collectAsState()
+    val librarySmoothCoverBlend by appSettings.librarySmoothCoverBlend.collectAsState()
+    val libraryFastScroll by appSettings.showAlphabetBar.collectAsState()
+    val libraryScrollToTop by appSettings.showScrollToTop.collectAsState()
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
     val manualLibraryScanOnly by appSettings.manualLibraryScanOnly.collectAsState()
     val explorerSortOrderString by appSettings.explorerSortOrder.collectAsState()
     val explorerSortOrder = remember(explorerSortOrderString) {
@@ -455,6 +470,14 @@ fun LibraryScreen(
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(initialTabIndex) }
     var expandedHeaderHeight by remember { mutableIntStateOf(0) }
     val pagerState = rememberPagerState(initialPage = selectedTabIndex) { tabs.size }
+    var lastRouteTab by rememberSaveable { mutableStateOf(initialTab) }
+    LaunchedEffect(initialTab) {
+        if (initialTab != lastRouteTab) {
+            lastRouteTab = initialTab
+            selectedTabIndex = initialTabIndex
+            pagerState.scrollToPage(initialTabIndex)
+        }
+    }
     val tabRowState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -477,13 +500,13 @@ fun LibraryScreen(
             pagerState.scrollToPage(0)
         }
     }
-    
 
-    
+
+
     LaunchedEffect(selectedTabIndex) {
         tabRowState.animateScrollToItem(selectedTabIndex)
     }
-    
+
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
 
@@ -494,9 +517,9 @@ fun LibraryScreen(
     var showOperationProgress by remember { mutableStateOf(false) }
     var operationInProgress by remember { mutableStateOf("") }
     var operationResult by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    
+
     val pendingWriteRequest by musicViewModel.pendingWriteRequest.collectAsState()
-    
+
     var pendingMetadataEditCompleteCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
     val writePermissionLauncher = rememberLauncherForActivityResult(
@@ -537,7 +560,7 @@ fun LibraryScreen(
             Toast.makeText(context, R.string.localnavigation_permission_denied_changes_saved, Toast.LENGTH_LONG).show()
         }
     }
-    
+
     var operationProgressText by remember { mutableStateOf("") }
     var operationError by remember { mutableStateOf<String?>(null) }
     var showExportResultDialog by remember { mutableStateOf(false) }
@@ -546,29 +569,29 @@ fun LibraryScreen(
     var importResult by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var showErrorDialog by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
-    
+
     var explorerReloadTrigger by remember { mutableIntStateOf(0) }
     var explorerPath by rememberSaveable { mutableStateOf<String?>(null) }
     var explorerFolderSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var selectedSong by remember { mutableStateOf<Song?>(null) }
     var songsToAddToPlaylist by remember { mutableStateOf<List<Song>>(emptyList()) }
     val addToPlaylistSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    
+
     val multiSelectionState = remember { chromahub.rhythm.app.features.local.presentation.viewmodel.MultiSelectionStateHolder() }
     val selectedSongs by multiSelectionState.selectedSongs.collectAsState()
     val isSelectionMode by multiSelectionState.isSelectionMode.collectAsState()
     val selectedSongIds by multiSelectionState.selectedSongIds.collectAsState()
     var showMultiSelectionSheet by remember { mutableStateOf(false) }
     var showBatchEditSheet by remember { mutableStateOf(false) }
-    
+
     val onSongLongPress: (Song) -> Unit = remember(multiSelectionState) {
         { song -> multiSelectionState.toggleSelection(song) }
     }
-    
+
     val onSongSelectionToggle: (Song) -> Unit = remember(multiSelectionState) {
         { song -> multiSelectionState.toggleSelection(song) }
     }
-    
+
     val localFavoriteSongs by musicViewModel.favoriteSongs.collectAsState()
     val favoriteSongs = remember(isStreamingMode, unifiedLibraryEnabled, streamingFavoriteSongIds, localFavoriteSongs) {
         when {
@@ -698,10 +721,10 @@ fun LibraryScreen(
             ArtistSortOption.ALBUM_COUNT_DESC -> baseList.sortedByDescending { it.numberOfAlbums }
         }
     }
-    
+
     var showPlaylistFabMenu by remember { mutableStateOf(false) }
 
-    BackHandler(showPlaylistFabMenu) {
+    BackHandler(tabActive && showPlaylistFabMenu) {
         showPlaylistFabMenu = false
     }
 
@@ -726,7 +749,7 @@ fun LibraryScreen(
             pagerState.animateScrollToPage(selectedTabIndex)
         }
     }
-    
+
 
 
     LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
@@ -736,9 +759,9 @@ fun LibraryScreen(
         }
     }
 
-    if (showCreatePlaylistDialog) {
+    if (tabActive && showCreatePlaylistDialog) {
         CreatePlaylistDialog(
-            onDismiss = { 
+            onDismiss = {
                 showCreatePlaylistDialog = false
                 songsToAddToPlaylist = emptyList()
             },
@@ -753,9 +776,9 @@ fun LibraryScreen(
             }
         )
     }
-    
+
     val currentSelectedSong = selectedSong
-    if (showSongInfoSheet && currentSelectedSong != null) {
+    if (tabActive && showSongInfoSheet && currentSelectedSong != null) {
         val displaySong = songs.find { it.id == currentSelectedSong.id } ?: currentSelectedSong
         val displaySongIsStreaming = isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingSong(displaySong, streamingSongIds))
 
@@ -821,12 +844,12 @@ fun LibraryScreen(
             }
         )
     }
-    
-    if (showAddToPlaylistSheet && songsToAddToPlaylist.isNotEmpty()) {
+
+    if (tabActive && showAddToPlaylistSheet && songsToAddToPlaylist.isNotEmpty()) {
         AddToPlaylistBottomSheet(
             song = songsToAddToPlaylist.first(),
             playlists = playlists,
-            onDismissRequest = { 
+            onDismissRequest = {
                 showAddToPlaylistSheet = false
                 songsToAddToPlaylist = emptyList()
             },
@@ -864,8 +887,8 @@ fun LibraryScreen(
         )
     }
 
-    
-    
+
+
     val isLibraryRefreshing by musicViewModel.isLibraryRefreshing.collectAsState()
     val pullToRefreshState = rememberPullToRefreshState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -944,16 +967,16 @@ fun LibraryScreen(
     val libraryBottomOverlayPadding = baseLibraryBottomPadding
     val adjustedSongsBottomPadding = baseLibraryBottomPadding
 
-    
+
     LaunchedEffect(isLibraryRefreshing) {
         isRefreshing = isLibraryRefreshing
     }
-    
-    BackHandler(enabled = isSelectionMode) {
+
+    BackHandler(enabled = tabActive && isSelectionMode) {
         multiSelectionState.clearSelection()
     }
-    
-    if (showMultiSelectionSheet && selectedSongs.isNotEmpty()) {
+
+    if (tabActive && showMultiSelectionSheet && selectedSongs.isNotEmpty()) {
         MultiSelectionBottomSheet(
             selectedSongs = selectedSongs,
             favoriteSongIds = favoriteSongs.toSet(),
@@ -1021,7 +1044,7 @@ fun LibraryScreen(
         )
     }
 
-    if (showBatchEditSheet && selectedSongs.isNotEmpty()) {
+    if (tabActive && showBatchEditSheet && selectedSongs.isNotEmpty()) {
         BatchEditTagsSheet(
             selectedSongs = selectedSongs,
             onDismiss = {
@@ -1068,113 +1091,86 @@ fun LibraryScreen(
         }
     }
 
+    val libraryPopupHaze = rememberHazeState()
+    val appleCanvasEnabled by appSettings.appleCanvasEnabled.collectAsState()
+    val albumTitle = currentSong?.album?.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+    val albumArtist = currentSong?.albumArtist?.takeIf { it.isNotBlank() } ?: currentSong?.artist
+    val songAlbumId = currentSong?.albumId?.takeIf { it.isNotBlank() && it != "0" && it != "-1" }
+    val coverAlbum = remember(albums, songAlbumId, albumTitle, albumArtist) {
+        albums.firstOrNull { songAlbumId != null && it.id == songAlbumId }
+            ?: albums.firstOrNull {
+                albumTitle != null && it.title.equals(albumTitle, ignoreCase = true) &&
+                    it.artist.equals(albumArtist, ignoreCase = true)
+            }
+    }
+    val headerAlbumKey = coverAlbum?.id?.let { "album:$it" }
+        ?: songAlbumId?.let { "album:$it" }
+        ?: albumTitle?.let { "record:${albumArtist.orEmpty().lowercase(java.util.Locale.ROOT)}/${it.lowercase(java.util.Locale.ROOT)}" }
+        ?: currentSong?.id?.let { "song:$it" }
+        ?: "empty"
+    val fallbackArt = if (currentSong == null) {
+        albums.firstNotNullOfOrNull { it.artworkUri } ?: filteredSongs.firstOrNull()?.artworkUri
+    } else null
+    val candidateArt = coverAlbum?.artworkUri ?: currentSong?.artworkUri ?: fallbackArt
+    var heroArtUri by remember(headerAlbumKey) { mutableStateOf(candidateArt) }
+    LaunchedEffect(headerAlbumKey, coverAlbum?.artworkUri, candidateArt) {
+        if (heroArtUri == null || coverAlbum?.artworkUri != null || headerAlbumKey == "empty") {
+            heroArtUri = candidateArt
+        }
+    }
+    val headerCanvas by key(headerAlbumKey, appleCanvasEnabled) {
+        produceState<CanvasArtwork?>(initialValue = null, tabActive) {
+            if (value != null || !tabActive || !appleCanvasEnabled || albumTitle == null || albumArtist.isNullOrBlank()) {
+                return@produceState
+            }
+            val offline = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                chromahub.rhythm.app.infrastructure.offline.OfflineMediaDownloadManager
+                    .getInstance(context).buildOfflineCanvasArtworkForAlbum(albumTitle, albumArtist)
+            }
+            value = offline ?: AppleMusicCanvasProvider.getByAlbumArtist(albumTitle, albumArtist)
+        }
+    }
+    val activeHeaderKey = headerCanvas?.preferredAnimationUrl?.let { "$headerAlbumKey/canvas:$it" } ?: headerAlbumKey
+    var libraryRootTop by remember { mutableFloatStateOf(0f) }
+    var libraryListTop by remember { mutableFloatStateOf(0f) }
+    val pastLibraryActionRow by remember(selectedTabIndex, playlistViewType, albumViewType, artistViewType) {
+        derivedStateOf {
+            when (visibleTabIds.getOrNull(selectedTabIndex)) {
+                "SONGS" -> songsListState.firstVisibleItemIndex > 0 || songsListState.firstVisibleItemScrollOffset > 72
+                "LIKED" -> likedSongsListState.firstVisibleItemIndex > 0 || likedSongsListState.firstVisibleItemScrollOffset > 72
+                "DATES" -> datesListState.firstVisibleItemIndex > 0 || datesListState.firstVisibleItemScrollOffset > 72
+                else -> !isListAtTop
+            }
+        }
+    }
+    var headerToolsExpanded by remember { mutableStateOf(false) }
+    var showHeaderSortMenu by remember { mutableStateOf(false) }
+    var showHeaderViewMenu by remember { mutableStateOf(false) }
+    val utilTabId = visibleTabIds.getOrNull(selectedTabIndex)
+    val headerPlSortStr by appSettings.playlistSortOrder.collectAsState()
+    val headerPlSort = runCatching { LibraryPlaylistSortOrder.valueOf(headerPlSortStr) }.getOrDefault(LibraryPlaylistSortOrder.NAME_ASC)
+    val headerGridScale = when (utilTabId) {
+        "ALBUMS" -> LibraryGridScale.fromViewTypeAndColumns(albumViewType == AlbumViewType.GRID, albumGridColumns)
+        "ARTISTS", "ALBUM_ARTISTS" -> LibraryGridScale.fromViewTypeAndColumns(artistViewType == ArtistViewType.GRID, artistGridColumns)
+        "PLAYLISTS" -> LibraryGridScale.fromViewTypeAndColumns(playlistViewType == PlaylistViewType.GRID, playlistGridColumns)
+        else -> null
+    }
+    LaunchedEffect(utilTabId) {
+        headerToolsExpanded = false
+        showHeaderSortMenu = false
+        showHeaderViewMenu = false
+    }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { libraryRootTop = it.positionInRoot().y }) {
+    CompositionLocalProvider(LocalLibraryFastScroll provides libraryFastScroll) {
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().hazeSource(state = libraryPopupHaze),
         containerColor = InfinityTokens.palette().background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
             val libPalette = InfinityTokens.palette()
-            val appleCanvasEnabled by appSettings.appleCanvasEnabled.collectAsState()
-            val headerCanvas by produceState<CanvasArtwork?>(
-                initialValue = null,
-                currentSong?.id,
-                currentSong?.album,
-                appleCanvasEnabled,
-            ) {
-                value = null
-                val s = currentSong ?: return@produceState
-                if (!appleCanvasEnabled) return@produceState
-                val offline = runCatching {
-                    chromahub.rhythm.app.infrastructure.offline.OfflineMediaDownloadManager
-                        .getInstance(context)
-                        .resolveLocalCanvasFile(
-                            artist = s.artist,
-                            title = s.title,
-                            album = s.album,
-                            songId = s.id,
-                        )?.toURI()?.toString()
-                }.getOrNull()
-                if (offline != null) {
-                    value = CanvasArtwork(animated = offline, videoUrl = null)
-                    return@produceState
-                }
-                val live = runCatching {
-                    AppleMusicCanvasProvider.getBySongArtist(
-                        song = s.title,
-                        artist = s.artist,
-                        album = s.album.takeIf { it.isNotBlank() },
-                    )
-                }.getOrNull()
-                if (live?.preferredAnimationUrl != null) {
-                    value = live
-                }
-            }
-            // Canonical cover key + high-res URI so same-album track changes produce ZERO animation/flicker
-            val heroArtState by produceState<Pair<String, Uri?>>(
-                initialValue = (currentSong?.albumId?.takeIf { it.isNotBlank() }?.let { "album:$it" }
-                    ?: currentSong?.id?.let { "song:$it" }
-                    ?: "empty") to currentSong?.artworkUri,
-                currentSong?.id,
-                currentSong?.path,
-                currentSong?.albumId,
-                currentSong?.album,
-                currentSong?.artworkUri,
-                albums.size,
-                filteredSongs.size,
-            ) {
-                val s = currentSong
-                if (s == null) {
-                    val fallbackUri = albums.firstOrNull { it.artworkUri != null }?.artworkUri
-                        ?: filteredSongs.firstOrNull()?.artworkUri
-                    value = "empty:${fallbackUri ?: ""}" to fallbackUri
-                    return@produceState
-                }
-                val isLocal = !s.id.startsWith("streaming_") && !s.id.startsWith("ytm_") &&
-                    !s.id.startsWith("saavn_") && !s.id.startsWith("piped_")
-                val songHighRes = if (isLocal) {
-                    RhythmAlbumArtProvider.buildSongUri(
-                        id = s.id,
-                        path = s.path,
-                        albumId = s.albumId.takeIf { it.isNotBlank() },
-                        lossless = true,
-                    )
-                } else {
-                    s.artworkUri
-                }
-                val matchingAlbum = albums.firstOrNull {
-                    it.title.equals(s.album, ignoreCase = true) && it.artworkUri != null
-                }
-                val albumHighRes = if (matchingAlbum != null) {
-                    if (!matchingAlbum.id.startsWith("streaming_") && !matchingAlbum.id.startsWith("ytm_")) {
-                        RhythmAlbumArtProvider.buildAlbumUri(matchingAlbum.id, lossless = true)
-                    } else {
-                        matchingAlbum.artworkUri
-                    }
-                } else {
-                    null
-                }
-                val canonicalAlbumKey = matchingAlbum?.id?.takeIf { it.isNotBlank() }
-                    ?: s.albumId.takeIf { it.isNotBlank() }
-                    ?: s.album.trim().lowercase(java.util.Locale.ROOT).takeIf { it.isNotBlank() }
-                val useAlbumArt = matchingAlbum != null &&
-                    albumHighRes != null &&
-                    areArtUrisVisuallyDifferent(context, songHighRes, albumHighRes)
-                val resolvedUri = if (useAlbumArt) albumHighRes else songHighRes
-                val resolvedKey = when {
-                    matchingAlbum != null && albumHighRes != null && !canonicalAlbumKey.isNullOrBlank() ->
-                        "album:$canonicalAlbumKey"
-                    !canonicalAlbumKey.isNullOrBlank() -> "album:$canonicalAlbumKey"
-                    else -> "song:${resolvedUri ?: s.id}"
-                }
-                value = resolvedKey to resolvedUri
-            }
-            val heroArtUri = heroArtState.second
-            val activeHeaderKey = headerCanvas?.preferredAnimationUrl?.let { "canvas:$it" } ?: heroArtState.first
-            val topBandLuminance by produceState(
-                initialValue = 0.25f,
-                heroArtUri,
-            ) {
-                value = if (heroArtUri != null) sampleTopBandLuminance(context, heroArtUri) else 0.25f
+            val currentArt = heroArtUri
+            val topBandLuminance by produceState(initialValue = 0.25f, currentArt) {
+                value = currentArt?.let { sampleTopBandLuminance(context, it) } ?: 0.25f
             }
             val adaptiveTopScrimAlpha by animateFloatAsState(
                 targetValue = (0.20f + (topBandLuminance - 0.22f).coerceAtLeast(0f) * 0.72f).coerceIn(0.20f, 0.68f),
@@ -1232,15 +1228,7 @@ fun LibraryScreen(
             val libHeroAmbient = chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette(
                 if (libraryImmersiveArtworkEnabled) heroArtUri else null
             )
-            val targetHeaderBodyDp = if (libraryImmersiveArtworkEnabled && hasHeaderArtwork) {
-                (224f - 140f * collapsedFraction).dp
-            } else {
-                (132f - 54f * collapsedFraction).dp
-            }
-            var headerToolsExpanded by remember { mutableStateOf(false) }
-            LaunchedEffect(headerTabId) {
-                headerToolsExpanded = false
-            }
+            val targetHeaderBodyDp = (132f - 54f * collapsedFraction).dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1255,7 +1243,7 @@ fun LibraryScreen(
                 ) {
                 // Only animates when canonical album/canvas key actually changes — ZERO flicker for same-album tracks!
                 AnimatedContent(
-                    targetState = Triple(activeHeaderKey, headerCanvas?.preferredAnimationUrl, heroArtUri),
+                    targetState = Triple(activeHeaderKey, headerCanvas, heroArtUri),
                     contentKey = { it.first },
                     transitionSpec = {
                         (fadeIn(tween(380, easing = InfinityMotion.EasePhysical)) +
@@ -1269,11 +1257,6 @@ fun LibraryScreen(
                     },
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer {
-                            if (libraryImmersiveArtworkEnabled) {
-                                translationY = -collapsedFraction * 26.dp.toPx()
-                            }
-                        }
                         .then(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && artTransitionBlur.value > 0.02f) {
                                 Modifier.graphicsLayer {
@@ -1289,8 +1272,8 @@ fun LibraryScreen(
                             }
                         ),
                     label = "oxytocin_lib_hero_art",
-                ) { (_, canvasUrl, artUri) ->
-                    if (canvasUrl != null) {
+                ) { (_, canvas, artUri) ->
+                    if (canvas?.preferredAnimationUrl != null) {
                         // Static top-aligned underlayer guarantees zero black flash or stretch while animated cover loads
                         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                             if (artUri != null) {
@@ -1312,8 +1295,8 @@ fun LibraryScreen(
                                 )
                             }
                             chromahub.rhythm.app.shared.presentation.components.player.CanvasArtworkPlayer(
-                                primaryUrl = headerCanvas?.animated,
-                                fallbackUrl = headerCanvas?.videoUrl,
+                                primaryUrl = canvas.animated,
+                                fallbackUrl = canvas.videoUrl,
                                 isPlaying = true,
                                 alwaysPlay = true,
                                 modifier = Modifier
@@ -1349,17 +1332,21 @@ fun LibraryScreen(
                 if (hasHeaderArtwork) {
                     if (libraryImmersiveArtworkEnabled) {
                         // Smart artwork-color gradient dissolve — pulls cover art deeper with zero black cutoff
-                        val seamClear = libHeroAmbient.seamLeft.copy(alpha = 0f)
+                        val gradientSpace = libPalette.background.colorSpace
+                        val seamColor = libHeroAmbient.seamLeft.convert(gradientSpace)
+                        val deepColor = libHeroAmbient.deep.convert(gradientSpace)
+                        val gradientBlack = Color.Black.convert(gradientSpace)
+                        val seamClear = seamColor.copy(alpha = 0f)
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0.00f to Color.Black.copy(alpha = (adaptiveTopScrimAlpha * 0.56f).coerceIn(0.18f, 0.34f)),
+                                        0.00f to gradientBlack.copy(alpha = (adaptiveTopScrimAlpha * 0.56f).coerceIn(0.18f, 0.34f)),
                                         0.45f to seamClear,
-                                        0.76f to libHeroAmbient.seamLeft.copy(alpha = 0.42f),
-                                        0.92f to libHeroAmbient.deep.copy(alpha = 0.85f),
-                                        1.00f to libPalette.background,
+                                        0.76f to seamColor.copy(alpha = 0.42f),
+                                        0.90f to deepColor.copy(alpha = 0.55f),
+                                        1.00f to libPalette.background.copy(alpha = 0.72f),
                                     )
                                 ),
                         )
@@ -1370,8 +1357,8 @@ fun LibraryScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0.0f to Color.Black.copy(alpha = (adaptiveTopScrimAlpha + 0.12f).coerceAtMost(0.76f)),
-                                        0.38f to Color.Black.copy(alpha = adaptiveTopScrimAlpha * 0.62f),
+                                        0.0f to Color.Black.convert(libPalette.background.colorSpace).copy(alpha = (adaptiveTopScrimAlpha + 0.12f).coerceAtMost(0.76f)),
+                                        0.38f to Color.Black.convert(libPalette.background.colorSpace).copy(alpha = adaptiveTopScrimAlpha * 0.62f),
                                         0.66f to libPalette.background.copy(alpha = 0.24f),
                                         0.86f to libPalette.background.copy(alpha = 0.78f),
                                         1.0f to libPalette.background,
@@ -1380,6 +1367,30 @@ fun LibraryScreen(
                         )
                     }
                 }
+                }
+                if (librarySmoothCoverBlend && hasHeaderArtwork && headerCanvas?.preferredAnimationUrl == null) {
+                    InfinitySurface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val mask = Color.White
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to mask.copy(alpha = 0f),
+                                        1f to mask,
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                )
+                            },
+                        variant = InfinitySurfaceVariant.CONTROL,
+                        shape = RoundedCornerShape(0.dp),
+                        hazeState = headerHazeState,
+                        customTint = Color.Transparent,
+                    ) {}
                 }
                 Column(
                     modifier = Modifier
@@ -1417,6 +1428,7 @@ fun LibraryScreen(
                                         shadow = headerTextShadow,
                                     ),
                                     color = headerTitleColor,
+                                    modifier = Modifier.oxytocinTabTitleMotion(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1468,30 +1480,10 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.width(10.dp))
 
                         // Single anchored top-right action trigger + spring-expanding frosted contextual tray
-                        val utilTabId = headerTabId
-                        var showHeaderSortMenu by remember { mutableStateOf(false) }
-                        var showHeaderViewMenu by remember { mutableStateOf(false) }
-                        val headerPlSortStr by appSettings.playlistSortOrder.collectAsState()
-                        val headerPlSort = try {
-                            LibraryPlaylistSortOrder.valueOf(headerPlSortStr)
-                        } catch (_: Exception) {
-                            LibraryPlaylistSortOrder.NAME_ASC
-                        }
-                        val headerGridScale = when (utilTabId) {
-                            "ALBUMS" -> LibraryGridScale.fromViewTypeAndColumns(albumViewType == AlbumViewType.GRID, albumGridColumns)
-                            "ARTISTS", "ALBUM_ARTISTS" -> LibraryGridScale.fromViewTypeAndColumns(artistViewType == ArtistViewType.GRID, artistGridColumns)
-                            "PLAYLISTS" -> LibraryGridScale.fromViewTypeAndColumns(playlistViewType == PlaylistViewType.GRID, playlistGridColumns)
-                            else -> null
-                        }
                         val showSortAction = utilTabId == "SONGS" || utilTabId == "ALBUMS" || utilTabId == "DATES" || utilTabId == "PLAYLISTS" || utilTabId == "EXPLORER"
                         val pillFill = libPalette.fillBar
-                        val toggleRotation by animateFloatAsState(
-                            targetValue = if (headerToolsExpanded) 45f else 0f,
-                            animationSpec = InfinityMotion.tactileSpring(),
-                            label = "lib_tools_rot",
-                        )
-
                         Row(
+                            modifier = Modifier.offset(y = (8f * (1f - collapsedFraction)).dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -1533,6 +1525,7 @@ fun LibraryScreen(
                                                         ) {
                                                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                                             showHeaderViewMenu = true
+                                                            headerToolsExpanded = false
                                                         },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
@@ -1543,56 +1536,7 @@ fun LibraryScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                 }
-                                                DropdownMenu(
-                                                    expanded = showHeaderViewMenu,
-                                                    onDismissRequest = { showHeaderViewMenu = false },
-                                                    shape = RoundedCornerShape(22.dp),
-                                                    containerColor = libPalette.fallbackSheet,
-                                                    shadowElevation = 0.dp,
-                                                    modifier = Modifier
-                                                        .widthIn(min = 210.dp)
-                                                        .padding(8.dp),
-                                                ) {
-                                                    val scaleOptions = listOf(
-                                                        LibraryGridScale.LIST to R.string.library_view_list,
-                                                        LibraryGridScale.ONE_BY_ONE to R.string.library_view_grid_1x1,
-                                                        LibraryGridScale.TWO_BY_TWO to R.string.library_view_grid_2x2,
-                                                        LibraryGridScale.THREE_BY_THREE to R.string.library_view_grid_3x3,
-                                                    ).map { (scale, labelRes) ->
-                                                        RhythmSortOption(scale.name, context.getString(labelRes), MaterialSymbolIcon(LibraryGridScale.symbolName(scale), filled = true))
-                                                    }
-                                                    RhythmSortOptionList(
-                                                        selectedKey = headerGridScale.name,
-                                                        options = scaleOptions,
-                                                        modifier = Modifier.padding(4.dp),
-                                                        onKeySelected = { key ->
-                                                            LibraryGridScale.fromKey(key)?.let { scale ->
-                                                                showHeaderViewMenu = false
-                                                                headerToolsExpanded = false
-                                                                when (utilTabId) {
-                                                                    "ALBUMS" -> {
-                                                                        if (scale.isGrid) {
-                                                                            appSettings.setAlbumViewType(AlbumViewType.GRID)
-                                                                            appSettings.setAlbumGridColumns(scale.columns)
-                                                                        } else appSettings.setAlbumViewType(AlbumViewType.LIST)
-                                                                    }
-                                                                    "ARTISTS", "ALBUM_ARTISTS" -> {
-                                                                        if (scale.isGrid) {
-                                                                            appSettings.setArtistViewType(ArtistViewType.GRID)
-                                                                            appSettings.setArtistGridColumns(scale.columns)
-                                                                        } else appSettings.setArtistViewType(ArtistViewType.LIST)
-                                                                    }
-                                                                    "PLAYLISTS" -> {
-                                                                        if (scale.isGrid) {
-                                                                            appSettings.setPlaylistViewType(PlaylistViewType.GRID)
-                                                                            appSettings.setPlaylistGridColumns(scale.columns)
-                                                                        } else appSettings.setPlaylistViewType(PlaylistViewType.LIST)
-                                                                    }
-                                                                }
-                                                            }
-                                                        },
-                                                    )
-                                                }
+
                                             }
                                         }
 
@@ -1610,6 +1554,7 @@ fun LibraryScreen(
                                                         ) {
                                                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                                             showHeaderSortMenu = true
+                                                            headerToolsExpanded = false
                                                         },
                                                     contentAlignment = Alignment.Center,
                                                 ) {
@@ -1620,122 +1565,7 @@ fun LibraryScreen(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                 }
-                                                DropdownMenu(
-                                                    expanded = showHeaderSortMenu,
-                                                    onDismissRequest = { showHeaderSortMenu = false },
-                                                    shape = RoundedCornerShape(22.dp),
-                                                    containerColor = libPalette.fallbackSheet,
-                                                    shadowElevation = 0.dp,
-                                                    modifier = Modifier
-                                                        .widthIn(min = 240.dp)
-                                                        .padding(8.dp),
-                                                ) {
-                                                    when (utilTabId) {
-                                                        "PLAYLISTS" -> {
-                                                            val cKey = when (headerPlSort) {
-                                                                LibraryPlaylistSortOrder.NAME_ASC, LibraryPlaylistSortOrder.NAME_DESC -> "NAME"
-                                                                LibraryPlaylistSortOrder.DATE_CREATED_ASC, LibraryPlaylistSortOrder.DATE_CREATED_DESC -> "DATE_CREATED"
-                                                                LibraryPlaylistSortOrder.SONG_COUNT_ASC, LibraryPlaylistSortOrder.SONG_COUNT_DESC -> "SONG_COUNT"
-                                                            }
-                                                            val isA = headerPlSort.name.endsWith("_ASC")
-                                                            fun resolvePl(key: String, a: Boolean) = when (key) {
-                                                                "NAME" -> if (a) LibraryPlaylistSortOrder.NAME_ASC else LibraryPlaylistSortOrder.NAME_DESC
-                                                                "DATE_CREATED" -> if (a) LibraryPlaylistSortOrder.DATE_CREATED_ASC else LibraryPlaylistSortOrder.DATE_CREATED_DESC
-                                                                else -> if (a) LibraryPlaylistSortOrder.SONG_COUNT_ASC else LibraryPlaylistSortOrder.SONG_COUNT_DESC
-                                                            }
-                                                            RhythmSortMenuContent(
-                                                                selectedKey = cKey,
-                                                                isAscending = isA,
-                                                                options = listOf(
-                                                                    RhythmSortOption("NAME", context.getString(R.string.sort_name), RhythmIcons.SortByAlpha),
-                                                                    RhythmSortOption("DATE_CREATED", context.getString(R.string.sort_date_created), RhythmIcons.DateRange),
-                                                                    RhythmSortOption("SONG_COUNT", context.getString(R.string.sort_song_count), RhythmIcons.MusicNote),
-                                                                ),
-                                                                onKeySelected = { key ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    appSettings.setPlaylistSortOrder(resolvePl(key, isA).name)
-                                                                },
-                                                                onDirectionToggled = { a ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    appSettings.setPlaylistSortOrder(resolvePl(cKey, a).name)
-                                                                },
-                                                            )
-                                                        }
-                                                        "EXPLORER" -> {
-                                                            RhythmSortMenuContent(
-                                                                selectedKey = explorerSortOrder.key,
-                                                                isAscending = explorerSortOrder.ascending,
-                                                                options = listOf(
-                                                                    RhythmSortOption("FILENAME", context.getString(R.string.library_sort_filename), RhythmIcons.Folder),
-                                                                    RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
-                                                                    RhythmSortOption("DATE_MODIFIED", context.getString(R.string.library_sort_date_modified), MaterialSymbolIcon("edit_calendar", filled = true)),
-                                                                    RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange),
-                                                                    RhythmSortOption("TRACK_NUMBER", context.getString(R.string.sort_track_number), MaterialSymbolIcon("format_list_numbered")),
-                                                                ),
-                                                                onKeySelected = { key ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(key, explorerSortOrder.ascending).name)
-                                                                },
-                                                                onDirectionToggled = { a ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(explorerSortOrder.key, a).name)
-                                                                },
-                                                            )
-                                                        }
-                                                        else -> {
-                                                            val currentKey = when (sortOrder) {
-                                                                MusicViewModel.SortOrder.TITLE_ASC, MusicViewModel.SortOrder.TITLE_DESC -> "TITLE"
-                                                                MusicViewModel.SortOrder.ARTIST_ASC, MusicViewModel.SortOrder.ARTIST_DESC -> "ARTIST"
-                                                                MusicViewModel.SortOrder.ARTIST_YEAR_ASC, MusicViewModel.SortOrder.ARTIST_YEAR_DESC -> "ARTIST_YEAR"
-                                                                MusicViewModel.SortOrder.ALBUM_ASC, MusicViewModel.SortOrder.ALBUM_DESC -> "ALBUM"
-                                                                MusicViewModel.SortOrder.YEAR_ASC, MusicViewModel.SortOrder.YEAR_DESC -> "YEAR"
-                                                                MusicViewModel.SortOrder.DATE_ADDED_ASC, MusicViewModel.SortOrder.DATE_ADDED_DESC -> "DATE_ADDED"
-                                                                MusicViewModel.SortOrder.DATE_MODIFIED_ASC, MusicViewModel.SortOrder.DATE_MODIFIED_DESC -> "DATE_MODIFIED"
-                                                            }
-                                                            val isAscending = sortOrder.name.endsWith("_ASC")
-                                                            fun resolveOrder(key: String, a: Boolean) = when (key) {
-                                                                "TITLE" -> if (a) MusicViewModel.SortOrder.TITLE_ASC else MusicViewModel.SortOrder.TITLE_DESC
-                                                                "ARTIST" -> if (a) MusicViewModel.SortOrder.ARTIST_ASC else MusicViewModel.SortOrder.ARTIST_DESC
-                                                                "ARTIST_YEAR" -> if (a) MusicViewModel.SortOrder.ARTIST_YEAR_ASC else MusicViewModel.SortOrder.ARTIST_YEAR_DESC
-                                                                "ALBUM" -> if (a) MusicViewModel.SortOrder.ALBUM_ASC else MusicViewModel.SortOrder.ALBUM_DESC
-                                                                "YEAR" -> if (a) MusicViewModel.SortOrder.YEAR_ASC else MusicViewModel.SortOrder.YEAR_DESC
-                                                                "DATE_ADDED" -> if (a) MusicViewModel.SortOrder.DATE_ADDED_ASC else MusicViewModel.SortOrder.DATE_ADDED_DESC
-                                                                "DATE_MODIFIED" -> if (a) MusicViewModel.SortOrder.DATE_MODIFIED_ASC else MusicViewModel.SortOrder.DATE_MODIFIED_DESC
-                                                                else -> MusicViewModel.SortOrder.TITLE_ASC
-                                                            }
-                                                            val sortOptions = listOf(
-                                                                RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
-                                                                RhythmSortOption("ARTIST", context.getString(R.string.library_sort_artist), RhythmIcons.ArtistFilled),
-                                                                RhythmSortOption("ALBUM", context.getString(R.string.library_sort_album), RhythmIcons.AlbumFilled),
-                                                                RhythmSortOption("YEAR", context.getString(R.string.metadata_year), RhythmIcons.CalendarMonth),
-                                                                RhythmSortOption("ARTIST_YEAR", context.getString(R.string.library_sort_artist_year), MaterialSymbolIcon("perm_contact_calendar", filled = true)),
-                                                                RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange),
-                                                                RhythmSortOption("DATE_MODIFIED", context.getString(R.string.library_sort_date_modified), MaterialSymbolIcon("edit_calendar", filled = true)),
-                                                            ).filter { !(utilTabId == "ALBUMS" && it.key == "ALBUM") }
-                                                            RhythmSortMenuContent(
-                                                                selectedKey = currentKey,
-                                                                isAscending = isAscending,
-                                                                options = sortOptions,
-                                                                onKeySelected = { key ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    val next = resolveOrder(key, isAscending)
-                                                                    if (sortOrder != next) musicViewModel.setSortOrder(next)
-                                                                },
-                                                                onDirectionToggled = { a ->
-                                                                    showHeaderSortMenu = false
-                                                                    headerToolsExpanded = false
-                                                                    val next = resolveOrder(currentKey, a)
-                                                                    if (sortOrder != next) musicViewModel.setSortOrder(next)
-                                                                },
-                                                            )
-                                                        }
-                                                    }
-                                                }
+
                                             }
                                         }
 
@@ -1766,17 +1596,14 @@ fun LibraryScreen(
                                 }
                             }
 
-                            // Permanently anchored top-right expandable actions circle
+                            // Keep the trigger visually light over the artwork; the
+                            // actions themselves live in the frosted expanding tray.
                             val togglePillSrc = remember { MutableInteractionSource() }
-                            InfinitySurface(
-                                variant = InfinitySurfaceVariant.PILL,
-                                shape = CircleShape,
-                                hazeState = headerHazeState,
-                                customTint = pillFill,
-                                borderWidth = 0.dp,
+                            Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(44.dp)
                                     .infinityPress(interactionSource = togglePillSrc, pressedScale = 0.90f)
+                                    .clip(CircleShape)
                                     .clickable(
                                         interactionSource = togglePillSrc,
                                         indication = null,
@@ -1784,17 +1611,14 @@ fun LibraryScreen(
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                         headerToolsExpanded = !headerToolsExpanded
                                     },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = MaterialSymbolIcon(if (headerToolsExpanded) "close" else "tune"),
-                                        contentDescription = if (headerToolsExpanded) "Close actions" else "Library actions",
-                                        tint = headerTitleColor,
-                                        modifier = Modifier
-                                            .size(19.dp)
-                                            .graphicsLayer { rotationZ = if (headerToolsExpanded) 0f else toggleRotation },
-                                    )
-                                }
+                                Icon(
+                                    imageVector = RhythmIcons.Tune,
+                                    contentDescription = if (headerToolsExpanded) "Close options" else "Library options",
+                                    tint = headerTitleColor,
+                                    modifier = Modifier.size(21.dp),
+                                )
                             }
                         }
                     }
@@ -1821,12 +1645,22 @@ fun LibraryScreen(
         }
     ) { paddingValues ->
         var showQualityFilters by remember { mutableStateOf(false) }
+        BackHandler(enabled = tabActive && showQualityFilters) {
+            showQualityFilters = false
+        }
+        Box(Modifier.fillMaxSize().padding(paddingValues)) {
+            val art = heroArtUri
+            if (libraryImmersiveArtworkEnabled && art != null) {
+                LibraryCoverBleed(
+                    artwork = art,
+                    headerHeight = paddingValues.calculateTopPadding(),
+                    background = InfinityTokens.palette().background,
+                )
+            }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(InfinityTokens.palette().background)
                 .clipToBounds()
-                .padding(paddingValues)
         ) {
             Row(
                 modifier = Modifier
@@ -1904,9 +1738,7 @@ fun LibraryScreen(
                     selected = selectedTabIndex,
                     onSelect = { index ->
                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                        if (index == selectedTabIndex) {
-                            scope.launch { scrollCurrentTabToPlayingOrTop() }
-                        } else {
+                        if (index != selectedTabIndex) {
                             selectedTabIndex = index
                             scope.launch {
                                 pagerState.animateScrollToPage(index)
@@ -1916,13 +1748,14 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            
+
             val isMediaScanning by musicViewModel.isMediaScanning.collectAsState()
-            
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .onGloballyPositioned { libraryListTop = it.positionInRoot().y }
                     .padding(start = 10.dp, top = 0.dp, end = 10.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = Color.Transparent,
@@ -1951,7 +1784,7 @@ fun LibraryScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         val currentTabId = visibleTabIds.getOrNull(selectedTabIndex)
-                        
+
                         AnimatedVisibility(
                             visible = (currentTabId == "EXPLORER" && explorerPath != null),
                             enter = expandVertically() + fadeIn(),
@@ -2078,7 +1911,7 @@ fun LibraryScreen(
                                             unifiedLibraryEnabled = unifiedLibraryEnabled,
                                             streamingSongIds = streamingSongIds,
                                             filterKey = effectiveCategory,
-                                            headerContent = if (!isSelectionMode && filteredSongs.isNotEmpty()) {
+                                            headerContent = if (!isSelectionMode && preparedSongs.isNotEmpty()) {
                                                 {
                                                     val inlinePalette = InfinityTokens.palette()
                                                     val filterActive = selectedCategory != "All"
@@ -2102,7 +1935,7 @@ fun LibraryScreen(
                                                                         if (inlinePalette.isDark) Color.White else inlinePalette.foreground,
                                                                         CircleShape,
                                                                     )
-                                                                    .clickable {
+                                                                    .clickable(enabled = filteredSongs.isNotEmpty()) {
                                                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                                                         onPlayQueue(filteredSongs)
                                                                     }
@@ -2131,7 +1964,7 @@ fun LibraryScreen(
                                                                     .height(38.dp)
                                                                     .clip(CircleShape)
                                                                     .background(inlinePalette.fillCard, CircleShape)
-                                                                    .clickable {
+                                                                    .clickable(enabled = filteredSongs.isNotEmpty()) {
                                                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                                                         onShuffleQueue(filteredSongs)
                                                                     }
@@ -2206,7 +2039,7 @@ fun LibraryScreen(
                                                             }
                                                         }
                                                         AnimatedVisibility(
-                                                            visible = showLibraryFilterChips && (showQualityFilters || filterActive),
+                                                            visible = showLibraryFilterChips && showQualityFilters,
                                                             enter = expandVertically() + fadeIn(),
                                                             exit = shrinkVertically() + fadeOut(),
                                                         ) {
@@ -2608,12 +2441,213 @@ fun LibraryScreen(
             }
         }
     }
+        }
     }
-    
-    if (showBulkExportDialog && onExportAllPlaylists != null) {
+    }
+    chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
+        hazeState = libraryPopupHaze,
+        visible = progressiveScrollBlur && pastLibraryActionRow && libraryListTop > libraryRootTop,
+        modifier = Modifier.offset { IntOffset(0, (libraryListTop - libraryRootTop).roundToInt()) },
+    )
+    AnimatedVisibility(
+        visible = libraryScrollToTop && !isListAtTop && !showHeaderViewMenu && !showHeaderSortMenu,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = baseLibraryBottomPadding + 70.dp),
+        enter = fadeIn(InfinityMotion.fastTween()) + scaleIn(initialScale = 0.90f, animationSpec = InfinityMotion.tactileSpring()),
+        exit = fadeOut(InfinityMotion.fastTween()) + scaleOut(targetScale = 0.90f, animationSpec = InfinityMotion.fastTween()),
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        InfinitySurface(
+            modifier = Modifier.size(44.dp).infinityPress(interactionSource = interaction, pressedScale = 0.92f)
+                .clickable(interactionSource = interaction, indication = null) {
+                    scope.launch {
+                        when (visibleTabIds.getOrNull(selectedTabIndex)) {
+                            "SONGS" -> songsListState.animateScrollToItem(0)
+                            "LIKED" -> likedSongsListState.animateScrollToItem(0)
+                            "DATES" -> datesListState.animateScrollToItem(0)
+                            "PLAYLISTS" -> if (playlistViewType == PlaylistViewType.GRID) playlistsGridState.animateScrollToItem(0) else playlistsListState.animateScrollToItem(0)
+                            "ALBUMS" -> if (albumViewType == AlbumViewType.GRID) albumsGridState.animateScrollToItem(0) else albumsListState.animateScrollToItem(0)
+                            "ARTISTS" -> if (artistViewType == ArtistViewType.GRID) artistsGridState.animateScrollToItem(0) else artistsListState.animateScrollToItem(0)
+                            "ALBUM_ARTISTS" -> if (artistViewType == ArtistViewType.GRID) albumArtistsGridState.animateScrollToItem(0) else albumArtistsListState.animateScrollToItem(0)
+                            "EXPLORER" -> explorerListState.animateScrollToItem(0)
+                        }
+                    }
+                },
+            variant = InfinitySurfaceVariant.PILL,
+            shape = CircleShape,
+            hazeState = libraryPopupHaze,
+            customTint = InfinityTokens.palette().fillBar,
+        ) {
+            Icon(imageVector = RhythmIcons.ArrowUpward, contentDescription = context.getString(R.string.navigationcomponents_scroll_to_top),
+                tint = InfinityTokens.palette().foreground, modifier = Modifier.align(Alignment.Center).size(20.dp))
+        }
+    }
+    val popoverPosition = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 64.dp, end = 16.dp)
+    OxytocinFrostedPopover(
+        visible = tabActive && showHeaderViewMenu,
+        hazeState = libraryPopupHaze,
+        onDismiss = { showHeaderViewMenu = false },
+        modifier = popoverPosition,
+    ) {
+        if (headerGridScale != null) {
+        val scaleOptions = listOf(
+            LibraryGridScale.LIST to R.string.library_view_list,
+            LibraryGridScale.ONE_BY_ONE to R.string.library_view_grid_1x1,
+            LibraryGridScale.TWO_BY_TWO to R.string.library_view_grid_2x2,
+            LibraryGridScale.THREE_BY_THREE to R.string.library_view_grid_3x3,
+        ).map { (scale, labelRes) ->
+            RhythmSortOption(scale.name, context.getString(labelRes), MaterialSymbolIcon(LibraryGridScale.symbolName(scale), filled = true))
+        }
+        RhythmSortOptionList(
+            selectedKey = headerGridScale.name,
+            options = scaleOptions,
+            modifier = Modifier.padding(4.dp),
+            onKeySelected = { key ->
+                LibraryGridScale.fromKey(key)?.let { scale ->
+                    showHeaderViewMenu = false
+                    headerToolsExpanded = false
+                    when (utilTabId) {
+                        "ALBUMS" -> {
+                            if (scale.isGrid) {
+                                appSettings.setAlbumViewType(AlbumViewType.GRID)
+                                appSettings.setAlbumGridColumns(scale.columns)
+                            } else appSettings.setAlbumViewType(AlbumViewType.LIST)
+                        }
+                        "ARTISTS", "ALBUM_ARTISTS" -> {
+                            if (scale.isGrid) {
+                                appSettings.setArtistViewType(ArtistViewType.GRID)
+                                appSettings.setArtistGridColumns(scale.columns)
+                            } else appSettings.setArtistViewType(ArtistViewType.LIST)
+                        }
+                        "PLAYLISTS" -> {
+                            if (scale.isGrid) {
+                                appSettings.setPlaylistViewType(PlaylistViewType.GRID)
+                                appSettings.setPlaylistGridColumns(scale.columns)
+                            } else appSettings.setPlaylistViewType(PlaylistViewType.LIST)
+                        }
+                    }
+                }
+            },
+        )
+        }
+    }
+    OxytocinFrostedPopover(
+        visible = tabActive && showHeaderSortMenu,
+        hazeState = libraryPopupHaze,
+        onDismiss = { showHeaderSortMenu = false },
+        modifier = popoverPosition,
+    ) {
+        when (utilTabId) {
+            "PLAYLISTS" -> {
+                val cKey = when (headerPlSort) {
+                    LibraryPlaylistSortOrder.NAME_ASC, LibraryPlaylistSortOrder.NAME_DESC -> "NAME"
+                    LibraryPlaylistSortOrder.DATE_CREATED_ASC, LibraryPlaylistSortOrder.DATE_CREATED_DESC -> "DATE_CREATED"
+                    LibraryPlaylistSortOrder.SONG_COUNT_ASC, LibraryPlaylistSortOrder.SONG_COUNT_DESC -> "SONG_COUNT"
+                }
+                val isA = headerPlSort.name.endsWith("_ASC")
+                fun resolvePl(key: String, a: Boolean) = when (key) {
+                    "NAME" -> if (a) LibraryPlaylistSortOrder.NAME_ASC else LibraryPlaylistSortOrder.NAME_DESC
+                    "DATE_CREATED" -> if (a) LibraryPlaylistSortOrder.DATE_CREATED_ASC else LibraryPlaylistSortOrder.DATE_CREATED_DESC
+                    else -> if (a) LibraryPlaylistSortOrder.SONG_COUNT_ASC else LibraryPlaylistSortOrder.SONG_COUNT_DESC
+                }
+                RhythmSortMenuContent(
+                    selectedKey = cKey,
+                    isAscending = isA,
+                    options = listOf(
+                        RhythmSortOption("NAME", context.getString(R.string.sort_name), RhythmIcons.SortByAlpha),
+                        RhythmSortOption("DATE_CREATED", context.getString(R.string.sort_date_created), RhythmIcons.DateRange),
+                        RhythmSortOption("SONG_COUNT", context.getString(R.string.sort_song_count), RhythmIcons.MusicNote),
+                    ),
+                    onKeySelected = { key ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        appSettings.setPlaylistSortOrder(resolvePl(key, isA).name)
+                    },
+                    onDirectionToggled = { a ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        appSettings.setPlaylistSortOrder(resolvePl(cKey, a).name)
+                    },
+                )
+            }
+            "EXPLORER" -> {
+                RhythmSortMenuContent(
+                    selectedKey = explorerSortOrder.key,
+                    isAscending = explorerSortOrder.ascending,
+                    options = listOf(
+                        RhythmSortOption("FILENAME", context.getString(R.string.library_sort_filename), RhythmIcons.Folder),
+                        RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
+                        RhythmSortOption("DATE_MODIFIED", context.getString(R.string.library_sort_date_modified), MaterialSymbolIcon("edit_calendar", filled = true)),
+                        RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange),
+                        RhythmSortOption("TRACK_NUMBER", context.getString(R.string.sort_track_number), MaterialSymbolIcon("format_list_numbered")),
+                    ),
+                    onKeySelected = { key ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(key, explorerSortOrder.ascending).name)
+                    },
+                    onDirectionToggled = { a ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(explorerSortOrder.key, a).name)
+                    },
+                )
+            }
+            else -> {
+                val currentKey = when (sortOrder) {
+                    MusicViewModel.SortOrder.TITLE_ASC, MusicViewModel.SortOrder.TITLE_DESC -> "TITLE"
+                    MusicViewModel.SortOrder.ARTIST_ASC, MusicViewModel.SortOrder.ARTIST_DESC -> "ARTIST"
+                    MusicViewModel.SortOrder.ARTIST_YEAR_ASC, MusicViewModel.SortOrder.ARTIST_YEAR_DESC -> "ARTIST_YEAR"
+                    MusicViewModel.SortOrder.ALBUM_ASC, MusicViewModel.SortOrder.ALBUM_DESC -> "ALBUM"
+                    MusicViewModel.SortOrder.YEAR_ASC, MusicViewModel.SortOrder.YEAR_DESC -> "YEAR"
+                    MusicViewModel.SortOrder.DATE_ADDED_ASC, MusicViewModel.SortOrder.DATE_ADDED_DESC -> "DATE_ADDED"
+                    MusicViewModel.SortOrder.DATE_MODIFIED_ASC, MusicViewModel.SortOrder.DATE_MODIFIED_DESC -> "DATE_MODIFIED"
+                }
+                val isAscending = sortOrder.name.endsWith("_ASC")
+                fun resolveOrder(key: String, a: Boolean) = when (key) {
+                    "TITLE" -> if (a) MusicViewModel.SortOrder.TITLE_ASC else MusicViewModel.SortOrder.TITLE_DESC
+                    "ARTIST" -> if (a) MusicViewModel.SortOrder.ARTIST_ASC else MusicViewModel.SortOrder.ARTIST_DESC
+                    "ARTIST_YEAR" -> if (a) MusicViewModel.SortOrder.ARTIST_YEAR_ASC else MusicViewModel.SortOrder.ARTIST_YEAR_DESC
+                    "ALBUM" -> if (a) MusicViewModel.SortOrder.ALBUM_ASC else MusicViewModel.SortOrder.ALBUM_DESC
+                    "YEAR" -> if (a) MusicViewModel.SortOrder.YEAR_ASC else MusicViewModel.SortOrder.YEAR_DESC
+                    "DATE_ADDED" -> if (a) MusicViewModel.SortOrder.DATE_ADDED_ASC else MusicViewModel.SortOrder.DATE_ADDED_DESC
+                    "DATE_MODIFIED" -> if (a) MusicViewModel.SortOrder.DATE_MODIFIED_ASC else MusicViewModel.SortOrder.DATE_MODIFIED_DESC
+                    else -> MusicViewModel.SortOrder.TITLE_ASC
+                }
+                val sortOptions = listOf(
+                    RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
+                    RhythmSortOption("ARTIST", context.getString(R.string.library_sort_artist), RhythmIcons.ArtistFilled),
+                    RhythmSortOption("ALBUM", context.getString(R.string.library_sort_album), RhythmIcons.AlbumFilled),
+                    RhythmSortOption("YEAR", context.getString(R.string.metadata_year), RhythmIcons.CalendarMonth),
+                    RhythmSortOption("ARTIST_YEAR", context.getString(R.string.library_sort_artist_year), MaterialSymbolIcon("perm_contact_calendar", filled = true)),
+                    RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange),
+                    RhythmSortOption("DATE_MODIFIED", context.getString(R.string.library_sort_date_modified), MaterialSymbolIcon("edit_calendar", filled = true)),
+                ).filter { !(utilTabId == "ALBUMS" && it.key == "ALBUM") }
+                RhythmSortMenuContent(
+                    selectedKey = currentKey,
+                    isAscending = isAscending,
+                    options = sortOptions,
+                    onKeySelected = { key ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        val next = resolveOrder(key, isAscending)
+                        if (sortOrder != next) musicViewModel.setSortOrder(next)
+                    },
+                    onDirectionToggled = { a ->
+                        showHeaderSortMenu = false
+                        headerToolsExpanded = false
+                        val next = resolveOrder(currentKey, a)
+                        if (sortOrder != next) musicViewModel.setSortOrder(next)
+                    },
+                )
+            }
+        }
+    }
+    }
+
+    if (tabActive && showBulkExportDialog && onExportAllPlaylists != null) {
         BulkPlaylistExportDialog(
             playlistCount = playlists.size,
-            onDismiss = { 
+            onDismiss = {
                 showBulkExportDialog = false
                 operationError = null
             },
@@ -2621,7 +2655,7 @@ fun LibraryScreen(
                 showBulkExportDialog = false
                 showOperationProgress = true
                 operationProgressText = context.getString(R.string.exporting_playlists)
-                
+
                 onExportAllPlaylists(format, includeDefault, null) { result ->
                     showOperationProgress = false
                     result.fold(
@@ -2637,7 +2671,7 @@ fun LibraryScreen(
                 showBulkExportDialog = false
                 showOperationProgress = true
                 operationProgressText = context.getString(R.string.exporting_to_location)
-                
+
                 onExportAllPlaylists(format, includeDefault, directoryUri) { result ->
                     showOperationProgress = false
                     result.fold(
@@ -2651,10 +2685,10 @@ fun LibraryScreen(
             }
         )
     }
-    
-    if (showImportDialog && onImportPlaylist != null) {
+
+    if (tabActive && showImportDialog && onImportPlaylist != null) {
         PlaylistImportDialog(
-            onDismiss = { 
+            onDismiss = {
                 showImportDialog = false
                 operationError = null
             },
@@ -2679,7 +2713,7 @@ fun LibraryScreen(
         )
     }
 
-    if (showRestartDialog && onRestartApp != null) {
+    if (tabActive && showRestartDialog && onRestartApp != null) {
         AppRestartDialog(
             onDismiss = { showRestartDialog = false },
             onRestart = {
@@ -2692,7 +2726,7 @@ fun LibraryScreen(
         )
     }
 
-    if (showOperationProgress) {
+    if (tabActive && showOperationProgress) {
         PlaylistOperationProgressDialog(
             operation = operationProgressText,
             onDismiss = {
@@ -2701,9 +2735,9 @@ fun LibraryScreen(
             }
         )
     }
-    
-    if (operationError != null) {
-        AlertDialog(
+
+    if (tabActive && operationError != null) {
+        OxytocinAlertDialog(
             onDismissRequest = { operationError = null },
             icon = {
                 Icon(
@@ -2716,7 +2750,7 @@ fun LibraryScreen(
             title = { Text(stringResource(R.string.updates_status_error)) },
             text = { Text(operationError ?: "") },
             confirmButton = {
-                Button(onClick = { operationError = null }) {
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = { operationError = null }) {
                     Icon(
                         imageVector = RhythmIcons.Close,
                         contentDescription = null,
@@ -2730,8 +2764,8 @@ fun LibraryScreen(
         )
     }
 
-    if (showImportResultDialog && importResult != null) {
-        AlertDialog(
+    if (tabActive && showImportResultDialog && importResult != null) {
+        OxytocinAlertDialog(
             onDismissRequest = { showImportResultDialog = false; importResult = null },
             icon = {
                 Icon(
@@ -2748,7 +2782,7 @@ fun LibraryScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                     showImportResultDialog = false
                     importResult = null
@@ -2764,7 +2798,7 @@ fun LibraryScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = {
+                InfinityPillButton(onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                     showImportResultDialog = false
                     importResult = null
@@ -2779,6 +2813,37 @@ fun LibraryScreen(
                 }
             },
             shape = RoundedCornerShape(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun LibraryCoverBleed(artwork: Uri, headerHeight: Dp, background: Color) {
+    val context = LocalContext.current
+    val coverRequest = remember(context, artwork) {
+        ImageRequest.Builder(context).data(artwork).size(Size.ORIGINAL).crossfade(false).build()
+    }
+    val depth = 172.dp
+    Box(Modifier.fillMaxWidth().height(depth).clipToBounds()) {
+        AsyncImage(
+            model = coverRequest,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth()
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+                .offset(y = -headerHeight)
+                .height(headerHeight + depth)
+                .blur(12.dp),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to background.copy(alpha = 0.70f),
+                    0.50f to background.copy(alpha = 0.87f),
+                    1f to background,
+                ),
+            ),
         )
     }
 }
@@ -2836,15 +2901,15 @@ fun SingleCardSongsContent(
     val songSwipeEnabled by appSettings.gestureSongSwipeActionEnabled.collectAsState()
     val songSwipeAction by appSettings.gestureSongSwipeAction.collectAsState()
     val songShareHandler = LocalSongShareHandler.current
-    
+
     val selectedSongs = multiSelectionState?.selectedSongs?.collectAsState()?.value ?: emptyList()
     var songForOverflow by remember { mutableStateOf<Song?>(null) }
-    
+
     val isLoading = false
     val preparedSongs by rememberOffMain(emptyList<Song>(), songs) {
         songs.distinctBy { "${it.id}_${it.uri}" }
     }
-    
+
     val splitArtistNames: (String) -> List<String> = remember {
         { artistName ->
             val libAppSettings = AppSettings.getInstance(context)
@@ -2855,12 +2920,12 @@ fun SingleCardSongsContent(
             )
         }
     }
-    
+
     val audioQualityCache = remember { mutableMapOf<String, AudioQualityDetector.AudioQuality>() }
-    
+
     suspend fun getAudioQuality(song: Song): AudioQualityDetector.AudioQuality {
         audioQualityCache[song.id]?.let { return it }
-        
+
         return withContext(Dispatchers.IO) {
             try {
                 val formatInfo = AudioFormatDetector.detectFormat(context, song.uri, song)
@@ -2868,7 +2933,7 @@ fun SingleCardSongsContent(
                 val songBitrate = song.bitrate ?: 0
                 val songSampleRate = song.sampleRate ?: 0
                 val songChannels = song.channels ?: 0
-                
+
                 val bitrateKbps = if (songBitrate > 0) {
                     songBitrate / 1000
                 } else if (formatInfo.bitrateKbps > 0) {
@@ -2876,7 +2941,7 @@ fun SingleCardSongsContent(
                 } else {
                     0
                 }
-                
+
                 val sampleRateHz = if (songSampleRate > 0) {
                     songSampleRate
                 } else if (formatInfo.sampleRateHz > 0) {
@@ -2884,7 +2949,7 @@ fun SingleCardSongsContent(
                 } else {
                     0
                 }
-                
+
                 val channelCount = if (songChannels > 0) {
                     songChannels
                 } else if (formatInfo.channelCount > 0) {
@@ -2892,10 +2957,10 @@ fun SingleCardSongsContent(
                 } else {
                     2
                 }
-                
+
                 val codec = formatInfo.codec.ifEmpty { song.codec ?: "Unknown" }
                 val bitDepth = formatInfo.bitDepth
-                
+
                 val quality = AudioQualityDetector.detectQuality(
                     codec = codec,
                     sampleRateHz = sampleRateHz,
@@ -2903,7 +2968,7 @@ fun SingleCardSongsContent(
                     bitDepth = bitDepth,
                     channelCount = channelCount
                 )
-                
+
                 audioQualityCache[song.id] = quality
                 quality
             } catch (e: Exception) {
@@ -2922,7 +2987,7 @@ fun SingleCardSongsContent(
             }
         }
     }
-    
+
     if (isLoading && preparedSongs.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -2946,12 +3011,17 @@ fun SingleCardSongsContent(
     }
 
     if (preparedSongs.isEmpty()) {
-        EmptyState(
-            message = emptyMessage ?: context.getString(R.string.library_no_songs),
-            subtitle = emptySubtitle ?: context.getString(R.string.library_start_collection),
-            icon = RhythmIcons.Music.Song,
-            onRefresh = if (showEmptyRefresh) onRefreshClick else null
-        )
+        Column(Modifier.fillMaxSize()) {
+            headerContent?.invoke()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                EmptyState(
+                    message = emptyMessage ?: context.getString(R.string.library_no_songs),
+                    subtitle = emptySubtitle ?: context.getString(R.string.library_start_collection),
+                    icon = RhythmIcons.Music.Song,
+                    onRefresh = if (showEmptyRefresh) onRefreshClick else null,
+                )
+            }
+        }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
             val canScroll by remember(listState) {
@@ -3014,7 +3084,7 @@ fun SingleCardSongsContent(
                         val isSelected = selectedSongIds.contains(song.id)
                         val selectionIndex = multiSelectionState?.getSelectionIndex(song.id)
                         val rowShape = groupedLibraryItemShape(index, preparedSongs.size)
-                        
+
                         chromahub.rhythm.app.shared.presentation.components.common.SwipeToQueueBox(
                             onSwipe = if (!isSelectionMode && songSwipeEnabled) {
                                 {
@@ -3064,7 +3134,7 @@ fun SingleCardSongsContent(
                             onPlayNext = { onPlayNext(song) },
                             onToggleFavorite = onToggleFavorite?.let { fn -> { fn(song) } },
                             isFavorite = favoriteSongs.contains(song.id),
-                            onGoToArtist = { 
+                            onGoToArtist = {
                                 val artist = if (groupByAlbumArtist) {
                                     val explicitAlbumArtist = song.albumArtist?.trim().orEmpty()
                                     val songArtistNames = if (explicitAlbumArtist.isNotBlank() && !explicitAlbumArtist.equals("<unknown>", ignoreCase = true)) {
@@ -3144,7 +3214,7 @@ fun SingleCardSongsContent(
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 listState = listState,
-                visible = canScroll,
+                visible = canScroll && LocalLibraryFastScroll.current,
                 dragLabelProvider = songFastScrollLabelProvider
             )
         }
@@ -3240,7 +3310,7 @@ fun SingleCardPlaylistsContent(
     } catch (e: Exception) {
         LibraryPlaylistSortOrder.NAME_ASC
     }
-    
+
     val defaultPlaylistsEnabled by appSettings.defaultPlaylistsEnabled.collectAsState()
     val showLikedInPlaylists by appSettings.showLikedInPlaylists.collectAsState()
     val smartPlaylistRecentlyAdded by appSettings.smartPlaylistRecentlyAdded.collectAsState()
@@ -3248,10 +3318,10 @@ fun SingleCardPlaylistsContent(
     val smartPlaylistOnRepeat by appSettings.smartPlaylistOnRepeat.collectAsState()
     val smartPlaylistForgottenFavorites by appSettings.smartPlaylistForgottenFavorites.collectAsState()
     val smartPlaylistRecentlyPlayed by appSettings.smartPlaylistRecentlyPlayed.collectAsState()
-    
+
     var isLoading by remember { mutableStateOf(playlists.isEmpty()) }
     var preparedPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-    
+
     LaunchedEffect(
         playlists,
         playlistSortOrder,
@@ -3287,7 +3357,7 @@ fun SingleCardPlaylistsContent(
         }
         isLoading = false
     }
-    
+
     if (isLoading && preparedPlaylists.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -3376,7 +3446,7 @@ fun SingleCardPlaylistsContent(
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     gridState = gridState,
-                    visible = canScroll,
+                    visible = canScroll && LocalLibraryFastScroll.current,
                     dragLabelProvider = playlistFastScrollLabelProvider
                 )
             } else {
@@ -3414,7 +3484,7 @@ fun SingleCardPlaylistsContent(
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     listState = listState,
-                    visible = canScroll,
+                    visible = canScroll && LocalLibraryFastScroll.current,
                     dragLabelProvider = playlistFastScrollLabelProvider
                 )
             }
@@ -3444,14 +3514,14 @@ fun SingleCardAlbumsContent(
 
     var isLoading by remember { mutableStateOf(albums.isEmpty()) }
     var preparedAlbums by remember { mutableStateOf(albums) }
-    
+
     LaunchedEffect(albums) {
         preparedAlbums = withContext(Dispatchers.Default) {
             albums.distinctBy { it.id }
         }
         isLoading = false
     }
-    
+
     if (isLoading && preparedAlbums.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -3539,7 +3609,7 @@ fun SingleCardAlbumsContent(
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     gridState = gridState,
-                    visible = canScroll,
+                    visible = canScroll && LocalLibraryFastScroll.current,
                     dragLabelProvider = albumFastScrollLabelProvider
                 )
             } else {
@@ -3577,7 +3647,7 @@ fun SingleCardAlbumsContent(
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     listState = listState,
-                    visible = canScroll,
+                    visible = canScroll && LocalLibraryFastScroll.current,
                     dragLabelProvider = albumFastScrollLabelProvider
                 )
             }
@@ -4213,7 +4283,7 @@ fun LibrarySongItemWrapper(
         animationSpec = InfinityMotion.fastTween(),
         label = "containerColor"
     )
-    
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -4332,13 +4402,13 @@ fun PlaylistItem(
     val offline = remember(playlist.songs, downloadedSongIds) {
         OfflineSummary.of(playlist.songs, downloadedSongIds, { it.id }, { it.codec })
     }
-    
+
     val albumArts = remember(playlist.id, playlist.songs.size) {
         playlist.songs
             .distinctBy { it.albumId }
             .take(4)
     }
-    
+
     val palette = InfinityTokens.palette()
     val chipBg = if (palette.isDark) Color.White.copy(alpha = 0.07f) else Color(0xFF101218).copy(alpha = 0.055f)
     Surface(
@@ -5092,25 +5162,25 @@ fun SingleCardArtistsContent(
     val context = LocalContext.current
     val viewModel = rememberMusicViewModel()
     val appSettings = remember { AppSettings.getInstance(context) }
-    
+
     val artistViewType by appSettings.artistViewType.collectAsState()
     val artistGridColumns by appSettings.artistGridColumns.collectAsState()
-    
+
     var selectedCategory by remember { mutableStateOf("All") }
     var currentSortOption by remember(initialSortOption) { mutableStateOf(initialSortOption) }
     var showSortOptions by remember { mutableStateOf(false) }
-    
+
     var isLoading by remember { mutableStateOf(artists.isEmpty()) }
     var sortedArtists by remember { mutableStateOf(artists) }
-    
+
     val categories = remember(artists) {
         listOf("All")
     }
-    
+
     LaunchedEffect(currentSortOption) {
         onSortOptionChange(currentSortOption)
     }
-    
+
     LaunchedEffect(artists, currentSortOption) {
         sortedArtists = withContext(Dispatchers.Default) {
             val baseList = artists.distinctBy { it.id }
@@ -5123,9 +5193,9 @@ fun SingleCardArtistsContent(
         }
         isLoading = false
     }
-    
+
     val isGridView = artistViewType == ArtistViewType.GRID
-    
+
     if (isLoading && sortedArtists.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -5147,7 +5217,7 @@ fun SingleCardArtistsContent(
         }
         return
     }
-    
+
     if (sortedArtists.isEmpty()) {
         EmptyState(
             message = context.getString(R.string.library_no_artists_yet),
@@ -5157,7 +5227,7 @@ fun SingleCardArtistsContent(
         )
         return
     }
-    
+
     Box(modifier = Modifier.fillMaxSize()) {
         val canScroll by remember(listState, gridState, isGridView) {
             derivedStateOf {
@@ -5231,7 +5301,7 @@ fun SingleCardArtistsContent(
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 gridState = gridState,
-                visible = canScroll,
+                visible = canScroll && LocalLibraryFastScroll.current,
                 dragLabelProvider = artistFastScrollLabelProvider
             )
         } else {
@@ -5246,7 +5316,7 @@ fun SingleCardArtistsContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                
+
                 if (sortedArtists.isNotEmpty()) {
                     itemsIndexed(
                         items = sortedArtists,
@@ -5276,7 +5346,7 @@ fun SingleCardArtistsContent(
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 listState = listState,
-                visible = canScroll,
+                visible = canScroll && LocalLibraryFastScroll.current,
                 dragLabelProvider = artistFastScrollLabelProvider
             )
         }
@@ -5288,7 +5358,7 @@ fun SingleCardArtistsContent(
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
             onDismissRequest = { showSortOptions = false },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-            dragHandle = { 
+            dragHandle = {
                 BottomSheetDefaults.DragHandle(
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -5826,10 +5896,10 @@ fun BottomFloatingButtonGroup(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    
+
     var isPlayAllLoading by remember { mutableStateOf(false) }
     var isShuffleLoading by remember { mutableStateOf(false) }
-    
+
     Card(
         modifier = modifier
             .padding(horizontal = 20.dp),
@@ -5888,7 +5958,7 @@ fun BottomFloatingButtonGroup(
                     fontWeight = FontWeight.Bold
                 )
             }
-            
+
             ExpressiveFilledIconButton(
                 onClick = {
                     if (!isPlayAllLoading && !isShuffleLoading) {
@@ -6316,7 +6386,6 @@ private fun LibraryBottomBar(
     }
 }
 
-private val libraryArtDiffCache = LruCache<String, Boolean>(64)
 private val libraryTopLumCache = LruCache<String, Float>(64)
 
 private suspend fun sampleTopBandLuminance(
@@ -6345,39 +6414,6 @@ private suspend fun sampleTopBandLuminance(
     }
     libraryTopLumCache.put(key, lum)
     return lum
-}
-
-private suspend fun areArtUrisVisuallyDifferent(
-    context: android.content.Context,
-    uriA: Uri?,
-    uriB: Uri?,
-): Boolean {
-    if (uriA == null || uriB == null) return false
-    if (uriA == uriB) return false
-    val key = "$uriA|$uriB"
-    libraryArtDiffCache.get(key)?.let { return it }
-    val diff = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-            val bmpA = decodeSmallArtSample(context, uriA) ?: return@runCatching false
-            val bmpB = decodeSmallArtSample(context, uriB) ?: return@runCatching false
-            val pxA = IntArray(16 * 16)
-            val pxB = IntArray(16 * 16)
-            bmpA.getPixels(pxA, 0, 16, 0, 0, 16, 16)
-            bmpB.getPixels(pxB, 0, 16, 0, 0, 16, 16)
-            bmpA.recycle()
-            bmpB.recycle()
-            var totalDiff = 0L
-            for (i in pxA.indices) {
-                totalDiff += kotlin.math.abs(((pxA[i] shr 16) and 0xFF) - ((pxB[i] shr 16) and 0xFF))
-                totalDiff += kotlin.math.abs(((pxA[i] shr 8) and 0xFF) - ((pxB[i] shr 8) and 0xFF))
-                totalDiff += kotlin.math.abs((pxA[i] and 0xFF) - (pxB[i] and 0xFF))
-            }
-            val meanDelta = totalDiff.toFloat() / (pxA.size * 3f)
-            meanDelta > 18f
-        }.getOrDefault(false)
-    }
-    libraryArtDiffCache.put(key, diff)
-    return diff
 }
 
 private fun decodeSmallArtSample(context: android.content.Context, uri: Uri): Bitmap? {
@@ -6491,12 +6527,12 @@ fun isHiResLossless(song: Song): Boolean {
 fun isRegularLossless(song: Song): Boolean {
     val lossless = isLosslessAudio(song)
     if (!lossless) return false
-    
+
     val hiRes = isHiResLossless(song)
     if (hiRes) {
         return false
     }
-    
+
     return true
 }
 
@@ -6920,7 +6956,7 @@ fun YearGroupedSongsContent(
                 .align(Alignment.CenterEnd)
                 .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
             listState = listState,
-            visible = canScroll,
+            visible = canScroll && LocalLibraryFastScroll.current,
             dragLabelProvider = dateFastScrollLabelProvider
         )
     }
@@ -6997,7 +7033,7 @@ fun LibraryScanProgressBanner(
                 ),
                 label = "rotation"
             )
-            
+
             Icon(
                 imageVector = RhythmIcons.Refresh,
                 contentDescription = stringResource(R.string.settings_scanning),
@@ -7005,7 +7041,7 @@ fun LibraryScanProgressBanner(
                     .size(24.dp)
                     .graphicsLayer { rotationZ = rotation }
             )
-            
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when (scanProgress.stage) {
@@ -7026,7 +7062,7 @@ fun LibraryScanProgressBanner(
                     )
                 }
             }
-            
+
             M3CircularLoader(
                 modifier = Modifier.size(20.dp),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,

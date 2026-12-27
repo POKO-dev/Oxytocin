@@ -5,6 +5,9 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
@@ -44,7 +47,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import chromahub.rhythm.app.shared.presentation.components.dialogs.CustomizePlaylistImageDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -270,7 +272,7 @@ fun PlaylistDetailScreen(
     val searchFocusRequester = remember { FocusRequester() }
     var isReorderMode by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    
+
     var showSongOptionsSheet by remember { mutableStateOf(false) }
     var selectedSongForOptions by remember { mutableStateOf<Song?>(null) }
     var selectedSongForInfo by remember { mutableStateOf<Song?>(null) }
@@ -308,7 +310,7 @@ fun PlaylistDetailScreen(
             }
         )
     }
-    
+
     // Multi-select mode state
     var isMultiSelectMode by remember { mutableStateOf(false) }
     var selectedSongs by remember { mutableStateOf(setOf<String>()) }
@@ -350,7 +352,7 @@ fun PlaylistDetailScreen(
     }
     val useHoursFormat by appSettings.useHoursInTimeFormat.collectAsState()
     val canEditPlaylist = !isStreamingPlaylist
-    
+
     // Track current sort order for playlist - persisted via AppSettings
     val persistedSortOrder by appSettings.playlistDetailSortOrder.collectAsState()
     var currentPlaylistSort by remember(persistedSortOrder) {
@@ -380,10 +382,10 @@ fun PlaylistDetailScreen(
 
     val currentOnUpdatePlaylistSongs by rememberUpdatedState(onUpdatePlaylistSongs)
     val currentOnReorderSongs by rememberUpdatedState(onReorderSongs)
-    
+
 
     if (showRenameDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showRenameDialog = false },
             icon = {
                 Icon(
@@ -404,7 +406,7 @@ fun PlaylistDetailScreen(
                 )
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = {
                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                         onRenamePlaylist(newPlaylistName)
@@ -421,7 +423,7 @@ fun PlaylistDetailScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = {
+                InfinityPillButton(onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     showRenameDialog = false
                 }) {
@@ -439,7 +441,7 @@ fun PlaylistDetailScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             icon = {
                 Icon(
@@ -472,7 +474,7 @@ fun PlaylistDetailScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = {
+                InfinityPillButton(onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     showDeleteDialog = false
                 }) {
@@ -491,7 +493,7 @@ fun PlaylistDetailScreen(
 
     // Bulk delete dialog
     if (showBulkDeleteDialog && selectedSongs.isNotEmpty()) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
             icon = {
                 Icon(
@@ -534,7 +536,7 @@ fun PlaylistDetailScreen(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = {
+                InfinityPillButton(onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     showBulkDeleteDialog = false
                 }) {
@@ -570,7 +572,7 @@ fun PlaylistDetailScreen(
             }
         )
     }
-    
+
     // Import dialog
     if (showImportDialog && onImportPlaylist != null) {
         PlaylistImportDialog(
@@ -583,7 +585,7 @@ fun PlaylistDetailScreen(
             }
         )
     }
-    
+
     // Operation progress dialog
     if (showOperationProgress) {
         PlaylistOperationProgressDialog(
@@ -591,7 +593,7 @@ fun PlaylistDetailScreen(
             onDismiss = { /* Cannot dismiss during operation */ }
         )
     }
-    
+
     // Operation result dialog
     operationResult?.let { (message, isError) ->
         PlaylistOperationResultDialog(
@@ -601,7 +603,7 @@ fun PlaylistDetailScreen(
             onDismiss = { operationResult = null }
         )
     }
-    
+
     if (showSongOptionsSheet && selectedSongForOptions != null) {
         val targetSong = selectedSongForOptions!!
         SongOverflowBottomSheet(
@@ -926,7 +928,7 @@ fun PlaylistDetailScreen(
                             )
                         )
                     }
-                    
+
                     // Select songs option (multi-select mode)
                     if (playlist.songs.isNotEmpty()) {
                         add(
@@ -948,7 +950,7 @@ fun PlaylistDetailScreen(
                             )
                         )
                     }
-                    
+
                     // Export playlist option
                     if (!isDefault && (onExportPlaylist != null || onExportPlaylistToCustomLocation != null)) {
                         add(
@@ -964,7 +966,7 @@ fun PlaylistDetailScreen(
                             )
                         )
                     }
-                    
+
                     // Import playlist option
                     if (!isDefault && onImportPlaylist != null) {
                         add(
@@ -980,7 +982,7 @@ fun PlaylistDetailScreen(
                             )
                         )
                     }
-                    
+
                     // Customize playlist image option (local playlists only)
                     if (canEditPlaylist) {
                         add(
@@ -1013,7 +1015,7 @@ fun PlaylistDetailScreen(
                             )
                         )
                     }
-                    
+
                     // Delete playlist option
                     if (!isDefault) {
                         add(
@@ -1033,7 +1035,7 @@ fun PlaylistDetailScreen(
                     }
                     RhythmGroupedMenuContent(items = playlistMenuItems)
                 }
-                
+
                 // Sort menu dropdown
                 DropdownMenu(
                     expanded = showSortMenu,
@@ -1056,7 +1058,7 @@ fun PlaylistDetailScreen(
                         PlaylistSortOrder.TITLE_ASC, PlaylistSortOrder.ARTIST_ASC, PlaylistSortOrder.ALBUM_ASC, PlaylistSortOrder.DURATION_ASC, PlaylistSortOrder.DATE_ADDED_ASC -> true
                         else -> false
                     }
-                    
+
                     fun getPlaylistDetailSortOrder(key: String, asc: Boolean): PlaylistSortOrder {
                         return when (key) {
                             "TITLE" -> if (asc) PlaylistSortOrder.TITLE_ASC else PlaylistSortOrder.TITLE_DESC
@@ -1067,7 +1069,7 @@ fun PlaylistDetailScreen(
                             else -> PlaylistSortOrder.TITLE_ASC
                         }
                     }
-                    
+
                     val sortOptions = listOf(
                         RhythmSortOption("TITLE", context.getString(R.string.library_sort_title), RhythmIcons.SortByAlpha),
                         RhythmSortOption("ARTIST", context.getString(R.string.library_sort_artist), RhythmIcons.ArtistFilled),
@@ -1075,7 +1077,7 @@ fun PlaylistDetailScreen(
                         RhythmSortOption("DURATION", context.getString(R.string.sort_duration), MaterialSymbolIcon("timer", filled = true)),
                         RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange)
                     )
-                    
+
                     RhythmSortMenuContent(
                         selectedKey = currentKey,
                         isAscending = isAscending,
@@ -1166,7 +1168,7 @@ fun PlaylistDetailScreen(
                         hint = "Find a track in this playlist"
                     )
                 }
-                
+
                 // Button Group for Play All and Shuffle - Sticky (hidden when empty). Only the
                 // landscape split view has its own buttons, so a portrait tablet or an unfolded
                 // foldable (width >= 600dp, portrait) keeps this row; it used to get no buttons at all.
@@ -1222,7 +1224,7 @@ fun PlaylistDetailScreen(
                             text = if (isPlaylistPlaying) stringResource(R.string.action_pause) else if (isPlaylistActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all),
                             fontWeight = FontWeight.Bold
                         )
-                        
+
                         RhythmDetailActionButton(
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
@@ -1844,7 +1846,7 @@ fun PlaylistDetailScreen(
                             }
                         }
                     }
-                    
+
                     if (!isReorderMode && filteredSongs.isNotEmpty()) {
                         val playlistDetailFastScrollLabelProvider = remember(filteredSongs, currentPlaylistSort) {
                             { index: Int ->
@@ -1893,7 +1895,7 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
-            
+
             // Floating action pill (tablet) - always visible above miniplayer
             if (playlist.songs.isNotEmpty() && !isTablet) {
                 // The NavHost already applies LocalMiniPlayerPadding to its content,
@@ -2656,7 +2658,7 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
-            
+
             if (!isReorderMode && filteredSongs.isNotEmpty()) {
                 val playlistDetailFastScrollLabelProvider = remember(filteredSongs, currentPlaylistSort) {
                     { index: Int ->
@@ -2775,7 +2777,7 @@ fun PlaylistSongItem(
     var showRemoveDialog by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current // Capture haptics here
     val isCurrentSong = currentSong?.id == song.id
-    
+
     // Animated colors for current song
     val titleColor by animateColorAsState(
         targetValue = if (isCurrentSong && !isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -2797,10 +2799,10 @@ fun PlaylistSongItem(
         animationSpec = tween(300),
         label = "durationColor"
     )
-    
+
     // Remove confirmation dialog (only show if onRemove is provided)
     if (showRemoveDialog && onRemove != null) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showRemoveDialog = false },
             icon = {
                 Icon(
@@ -2833,7 +2835,7 @@ fun PlaylistSongItem(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = {
+                InfinityPillButton(onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT) // Use captured haptics
                     showRemoveDialog = false
                 }) {
@@ -2849,7 +2851,7 @@ fun PlaylistSongItem(
             shape = RoundedCornerShape(24.dp)
         )
     }
-    
+
     // Update container color for selection
     val selectionContainerColor by animateColorAsState(
         targetValue = when {
@@ -2863,7 +2865,7 @@ fun PlaylistSongItem(
         ),
         label = "selectionContainerColor"
     )
-    
+
     // Add scale animation for reorder and select modes
     val itemScale by animateFloatAsState(
         targetValue = if (isDragging) 1.005f else if (isReorderMode || isMultiSelectMode) 0.98f else 1f,
@@ -2873,7 +2875,7 @@ fun PlaylistSongItem(
         ),
         label = "itemScale"
     )
-    
+
     // Keep drag state visually flat (no lift/shadow effect while dragging)
     val itemElevation by animateDpAsState(
         targetValue = if (isDragging) 0.dp else if (isReorderMode) 1.dp else 2.dp,
@@ -2883,7 +2885,7 @@ fun PlaylistSongItem(
         ),
         label = "itemElevation"
     )
-    
+
     Surface(
         onClick = onClick,
         color = selectionContainerColor,
@@ -2930,7 +2932,7 @@ fun PlaylistSongItem(
                     modifier = Modifier.padding(end = 8.dp)
                 )
             }
-            
+
             // Enhanced album art with expressive shape support
             Box {
                 Surface(
@@ -2973,7 +2975,7 @@ fun PlaylistSongItem(
                     }
                 }
             }
-            
+
             // Enhanced song info with better typography
             Column(
                 modifier = Modifier
@@ -2988,7 +2990,7 @@ fun PlaylistSongItem(
                     overflow = TextOverflow.Ellipsis,
                     color = titleColor
                 )
-                
+
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
@@ -3014,7 +3016,7 @@ fun PlaylistSongItem(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                
+
                 if (song.album.isNotEmpty() && song.album != song.artist) {
                     Text(
                         text = song.album,
@@ -3025,7 +3027,7 @@ fun PlaylistSongItem(
                     )
                 }
             }
-            
+
             // Duration display (hide in reorder mode to make room for buttons)
             if (song.duration > 0 && !isReorderMode) {
                 Text(
@@ -3035,7 +3037,7 @@ fun PlaylistSongItem(
                     modifier = Modifier.padding(end = 4.dp)
                 )
             }
-            
+
             // Show reorder buttons, remove button, or 3-dot menu depending on mode
             if (isReorderMode) {
                 Surface(

@@ -211,7 +211,8 @@ object OxytocinLiveUpdateController {
         )
 
         val builder = Notification.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notif_timer)
+            .setTimeoutAfter(120_000L)
             .setContentTitle(title)
             .setContentText(content)
             .setOngoing(true)
@@ -251,15 +252,22 @@ object OxytocinLiveUpdateController {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val safeTotal = total.coerceAtLeast(1)
         val safeCompleted = completed.coerceIn(0, safeTotal)
-        val pillText = if (total > 0) "$safeCompleted/$safeTotal" else "Syncing"
+        val pillText = if (total > 0) "${safeCompleted * 100L / safeTotal}%" else "Syncing"
         val body = if (total > 0) {
-            "$safeCompleted / $safeTotal · $statusMessage"
+            "$safeCompleted of $safeTotal · $statusMessage"
         } else {
             statusMessage.ifBlank { "Preparing offline media…" }
         }
+        val stopPending = PendingIntent.getBroadcast(
+            context,
+            2006,
+            Intent(context, OfflineDownloadStopReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         val builder = Notification.Builder(context, LIVE_UPDATES_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notif_download)
+            .setTimeoutAfter(300_000L)
             .setContentTitle("Downloading Offline Media")
             .setContentText(body)
             .setOngoing(true)
@@ -268,6 +276,7 @@ object OxytocinLiveUpdateController {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(buildOpenPlayerPendingIntent(context, 2004))
+            .addAction(Notification.Action.Builder(null, "Stop", stopPending).build())
 
         applyProgressStyle(
             builder = builder,

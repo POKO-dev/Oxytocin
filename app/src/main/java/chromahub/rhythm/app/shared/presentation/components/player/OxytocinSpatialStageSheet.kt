@@ -8,7 +8,19 @@
 
 package chromahub.rhythm.app.shared.presentation.components.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import dev.chrisbanes.haze.HazeState
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -24,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,9 +114,12 @@ private val STUDIO_BG_COLOR = Color(0xFF0B0C11)
 @Composable
 fun OxytocinSpatialStageSheet(
     qualityInfo: PlaybackQualityInfo?,
+    visible: Boolean,
+    hazeState: HazeState,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    BackHandler(enabled = visible, onBack = onDismiss)
+    var dragOffset by remember { mutableFloatStateOf(0f) }
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -115,6 +131,9 @@ fun OxytocinSpatialStageSheet(
 
     // 0 = Signal (default technical chain), 1 = 3D Stage, 2 = Drums, 3 = Piano
     var modeIndex by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(visible) {
+        if (visible) modeIndex = 0 else dragOffset = 0f
+    }
     var camYaw by rememberSaveable { mutableFloatStateOf(-0.34f) }
     var camPitch by rememberSaveable { mutableFloatStateOf(0.46f) }
     var draggingListener by remember { mutableStateOf(false) }
@@ -142,24 +161,45 @@ fun OxytocinSpatialStageSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.fallbackSheet,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(palette.foreground.copy(alpha = 0.22f)),
-            )
-        },
-    ) {
+    val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.90f
+    Box(Modifier.fillMaxSize()) {
+        if (visible) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)).clickable(onClick = onDismiss))
+        }
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dragOffset.roundToInt()) },
+            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = 480f)) { it } + fadeIn(InfinityMotion.fastTween()),
+            exit = slideOutVertically(InfinityMotion.fastTween()) { it } + fadeOut(InfinityMotion.fastTween()),
+        ) {
+            InfinitySurface(
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight),
+                variant = InfinitySurfaceVariant.SHEET,
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                hazeState = hazeState,
+                customTint = palette.fillSheet,
+            ) {
+                CompositionLocalProvider(LocalInfinityHazeState provides null) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .pointerInput(onDismiss) {
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { change, delta -> change.consume(); dragOffset = (dragOffset + delta).coerceAtLeast(0f) },
+                                        onDragEnd = { if (dragOffset > with(density) { 90.dp.toPx() }) onDismiss(); dragOffset = 0f },
+                                        onDragCancel = { dragOffset = 0f },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(width = 38.dp, height = 4.dp).clip(CircleShape).background(palette.foreground.copy(alpha = 0.22f)))
+                        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -201,7 +241,7 @@ fun OxytocinSpatialStageSheet(
             InfinitySegmentedRail(
                 items = listOf(
                     InfinitySegmentItem(0, "Signal"),
-                    InfinitySegmentItem(1, "3D Stage"),
+                    InfinitySegmentItem(1, "Stage"),
                     InfinitySegmentItem(2, "Drums"),
                     InfinitySegmentItem(3, "Piano"),
                 ),
@@ -631,6 +671,10 @@ fun OxytocinSpatialStageSheet(
             }
             }
         }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -641,19 +685,13 @@ private fun OxytocinSignalPathTab(
     modifier: Modifier = Modifier,
 ) {
     if (qualityInfo == null) {
-        InfinitySurface(
-            variant = InfinitySurfaceVariant.CARD,
-            shape = RoundedCornerShape(22.dp),
-            modifier = modifier.padding(vertical = 12.dp),
-        ) {
-            Text(
-                text = "Start playing a track to inspect its live signal path and output specs.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.mutedForeground,
-                modifier = Modifier.padding(20.dp),
-                textAlign = TextAlign.Center,
-            )
-        }
+        Text(
+            text = "Play a track to see its audio details.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.mutedForeground,
+            modifier = modifier.padding(vertical = 24.dp),
+            textAlign = TextAlign.Center,
+        )
         return
     }
 
@@ -692,8 +730,7 @@ private fun OxytocinSignalPathTab(
     }
 
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState()),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Source File Card
@@ -787,9 +824,7 @@ private fun OxytocinSignalPathTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.fillControl)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -820,58 +855,41 @@ private fun SignalStageCard(
     badgeTint: Color,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    InfinitySurface(
-        variant = InfinitySurfaceVariant.CARD,
-        shape = RoundedCornerShape(22.dp),
-        borderWidth = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbolIcon(icon, filled = true),
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stage,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.foreground,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(badgeTint.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = badgeTint,
-                        maxLines = 1,
-                    )
-                }
+                Icon(
+                    imageVector = MaterialSymbolIcon(icon, filled = true),
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stage,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.foreground,
+                )
             }
-            content()
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = badgeTint,
+                maxLines = 1,
+            )
         }
+        content()
     }
 }
 
@@ -890,9 +908,7 @@ private fun SignalMetricGrid(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.fillControl)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(vertical = 6.dp),
                     ) {
                         Text(
                             text = label,

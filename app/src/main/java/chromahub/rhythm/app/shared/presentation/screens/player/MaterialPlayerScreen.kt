@@ -5,6 +5,9 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.player
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import android.app.Activity
 import android.content.Context
 import android.database.ContentObserver
@@ -75,7 +78,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1856,7 +1858,7 @@ private fun MaterialPlayerMetadataAndDeviceModals(
 
     if (uiState.showAutoFetchEmbedDialog) {
         val dialogSong = uiState.pendingAutoFetchSong ?: song
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = {
                 uiState.showAutoFetchEmbedDialog = false
                 uiState.pendingAutoFetchSong = null
@@ -1891,7 +1893,7 @@ private fun MaterialPlayerMetadataAndDeviceModals(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                         onClick = {
                             uiState.showAutoFetchEmbedDialog = false
                             val uriStr = uiState.fetchedAutoArtworkUriStr
@@ -1947,7 +1949,7 @@ private fun MaterialPlayerMetadataAndDeviceModals(
                         Text(stringResource(R.string.expressiveplayerscreen_embed_in_file))
                     }
 
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             uiState.showAutoFetchEmbedDialog = false
                             val uriStr = uiState.fetchedAutoArtworkUriStr

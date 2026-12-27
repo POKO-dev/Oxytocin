@@ -114,6 +114,7 @@ fun WidgetSettingsScreen(
     }
     
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.widgetsettingsscreen_widget_settings),
         showBackButton = true,
         onBackClick = {
@@ -125,7 +126,6 @@ fun WidgetSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
 
@@ -727,23 +727,16 @@ fun WidgetCornerRadiusSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
         ) {
-            val tempRadiusSliderState = rememberSyncedSliderState(
+            chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                 value = tempRadius.toFloat(),
+                valueRange = 0f..60f,
                 steps = 59,
-                valueRange = 0f..60f
-            )
-            Slider(
-                state = tempRadiusSliderState,
                 onValueChange = { tempRadius = it.roundToInt() },
                 onValueChangeFinished = {
                     HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
                     appSettings.setWidgetCornerRadius(tempRadius)
                     updateAllWidgets(context)
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary
-                )
             )
 
             Spacer(modifier = Modifier.height(16.dp))

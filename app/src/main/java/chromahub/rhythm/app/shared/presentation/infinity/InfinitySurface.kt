@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -187,6 +188,8 @@ fun Modifier.infinitySurfaceModifier(
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
 ): Modifier {
     val palette = InfinityTokens.palette(clarity = clarity)
+    val hazeWindow = LocalInfinityHazeWindow.current
+    val sameWindow = hazeWindow == null || hazeWindow === LocalView.current.rootView
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
     val enhancedScope = LocalEnhancedTexturesScope.current
     val applyEnhancedTexture = enhancedEnabled && (
@@ -213,7 +216,7 @@ fun Modifier.infinitySurfaceModifier(
     val base = this
         .clip(shape)
         .then(
-            if (hazeState != null && blurEnabled) {
+            if (hazeState != null && blurEnabled && sameWindow) {
                 val style = remember(fillTint, fallbackFill, scaledBlurRadius, noiseAmt) {
                     HazeBlurStyle {
                         blurEnabled(true)

@@ -112,6 +112,7 @@ fun NotificationsSettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_notifications),
         showBackButton = true,
         onBackClick = onBackClick
@@ -247,7 +248,6 @@ fun NotificationsSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             // System Notification Permission Warning Banner (if permission missing)

@@ -200,6 +200,7 @@ fun PlayerCustomizationSettingsScreen(
     val playerTextAlignment by appSettings.playerTextAlignment.collectAsState()
     val playerArtworkCornerRadius by appSettings.playerArtworkCornerRadius.collectAsState()
     val playerShowAudioQualityBadges by appSettings.playerShowAudioQualityBadges.collectAsState()
+    val playerQualityPillBlur by appSettings.playerQualityPillBlur.collectAsState()
     val expressiveQualityBadgeAlwaysVisible by appSettings.expressiveQualityBadgeAlwaysVisible.collectAsState()
     val expressiveShapesEnabled by appSettings.expressiveShapesEnabled.collectAsState()
     val playerAmbientBackdropEnabled by appSettings.playerAmbientBackdropEnabled.collectAsState()
@@ -232,6 +233,7 @@ fun PlayerCustomizationSettingsScreen(
             .background(infPalette.background)
     ) {
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_player),
         showBackButton = true,
         onBackClick = onBackClick
@@ -415,6 +417,18 @@ fun PlayerCustomizationSettingsScreen(
                                 description = context.getString(R.string.settings_audio_quality_badges_desc),
                                 toggleState = playerShowAudioQualityBadges,
                                 onToggleChange = { appSettings.setPlayerShowAudioQualityBadges(it) }
+                            )
+                        ),
+                        toMaterial3SettingsItem(
+                            context = context,
+                            hapticFeedback = haptics,
+                            item = SettingItem(
+                                icon = MaterialSymbolIcon("blur_on"),
+                                title = context.getString(R.string.settings_quality_pill_blur),
+                                description = context.getString(R.string.settings_quality_pill_blur_desc),
+                                toggleState = playerQualityPillBlur,
+                                onToggleChange = { appSettings.setPlayerQualityPillBlur(it) },
+                                enabled = playerShowAudioQualityBadges,
                             )
                         ),
                         toMaterial3SettingsItem(

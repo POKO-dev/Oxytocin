@@ -90,6 +90,7 @@ fun RhythmHapticsSettingsScreen(
     )
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_rhythm_haptics),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -158,7 +159,6 @@ fun RhythmHapticsSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "rhythm_haptics_controls") {
@@ -210,13 +210,10 @@ fun RhythmHapticsSettingsScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Text(stringResource(R.string.settings_rhythm_haptics_strength_desc))
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        val strengthSliderState = rememberSyncedSliderState(
+                                        chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                             value = intensity.coerceIn(0.1f, 1.0f),
                                             steps = 8,
-                                            valueRange = 0.1f..1.0f
-                                        )
-                                        Slider(
-                                            state = strengthSliderState,
+                                            valueRange = 0.1f..1.0f,
                                             onValueChange = {
                                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                                 playbackPrefs.setMusicHapticsIntensity(it)

@@ -89,6 +89,7 @@ fun PlaybackSettingsScreen(
     val isBitPerfect = audioRoutingMode == "app"
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_playback_title),
         showBackButton = true,
         onBackClick = onBackClick
@@ -294,7 +295,6 @@ fun PlaybackSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             items(

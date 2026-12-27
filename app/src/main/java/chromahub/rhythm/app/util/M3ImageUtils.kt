@@ -5,10 +5,8 @@
 
 package chromahub.rhythm.app.util
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,7 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -37,6 +34,7 @@ import chromahub.rhythm.app.R
 import androidx.compose.runtime.collectAsState
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.ArtistArtworkSource
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 
 /**
  * Modern Material 3 style utilities for image handling using Compose and Coil
@@ -54,53 +52,51 @@ object M3ImageUtils {
         shape: Shape? = null,
         type: M3PlaceholderType = M3PlaceholderType.GENERAL,
         name: String? = null,
-        expressiveShape: Shape? = null
+        expressiveShape: Shape? = null,
+        thumbnailSizePx: Int? = null,
     ) {
         val context = LocalContext.current
+        val palette = InfinityTokens.palette()
+        var imageFailed by remember(data) { mutableStateOf(false) }
         
-        val imageRequest = remember(data, context) {
-            ImageRequest.Builder(context)
+        val imageRequest = remember(data, context, thumbnailSizePx) {
+            val builder = ImageRequest.Builder(context)
                 .data(data)
                 .precision(Precision.INEXACT)
-                .crossfade(150)
+                .crossfade(false)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
-                .build()
+            if (thumbnailSizePx != null) {
+                builder.size(thumbnailSizePx)
+                builder.allowRgb565(true)
+                if (data is String || data is android.net.Uri) {
+                    builder.memoryCacheKey("$data#thumbnail-$thumbnailSizePx")
+                }
+            }
+            builder.build()
         }
-        
-        var showPlaceholder by remember(data) { mutableStateOf(data == null || data.toString().isBlank()) }
-        
+
         Box(modifier = modifier) {
+            val resolvedShape = shape ?: androidx.compose.ui.graphics.RectangleShape
+            if (data == null || data.toString().isBlank() || imageFailed) {
+                when (type) {
+                    M3PlaceholderType.ALBUM -> AlbumPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
+                    M3PlaceholderType.ARTIST -> ArtistPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
+                    M3PlaceholderType.TRACK -> TrackPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
+                    M3PlaceholderType.PLAYLIST -> PlaylistPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
+                    M3PlaceholderType.GENERAL -> AlbumPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
+                }
+            } else {
+                Box(Modifier.fillMaxSize().clip(resolvedShape).background(palette.fallbackCard))
+            }
             if (data != null && data.toString().isNotBlank()) {
                 AsyncImage(
                     model = imageRequest,
                     contentDescription = contentDescription,
                     modifier = if (shape != null) Modifier.fillMaxSize().clip(shape) else Modifier.fillMaxSize(),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    onState = { state ->
-                        showPlaceholder = state is AsyncImagePainter.State.Loading || 
-                                         state is AsyncImagePainter.State.Error ||
-                                         state is AsyncImagePainter.State.Empty
-                    }
+                    onError = { imageFailed = true },
                 )
-            }
-            
-            // Show appropriate placeholder based on loading state
-            AnimatedVisibility(
-                visible = showPlaceholder,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val resolvedShape = shape ?: androidx.compose.ui.graphics.RectangleShape
-                    when (type) {
-                        M3PlaceholderType.ALBUM -> AlbumPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
-                        M3PlaceholderType.ARTIST -> ArtistPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
-                        M3PlaceholderType.TRACK -> TrackPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
-                        M3PlaceholderType.PLAYLIST -> PlaylistPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
-                        M3PlaceholderType.GENERAL -> AlbumPlaceholder(name = name, modifier = Modifier.fillMaxSize(), shape = resolvedShape)
-                    }
-                }
             }
         }
     }
@@ -133,7 +129,8 @@ object M3ImageUtils {
             shape = finalShape,
             type = M3PlaceholderType.ALBUM,
             name = albumName,
-            expressiveShape = if (applyExpressiveShape) expressiveShape else null
+            expressiveShape = if (applyExpressiveShape) expressiveShape else null,
+            thumbnailSizePx = 384,
         )
     }
     
@@ -169,7 +166,8 @@ object M3ImageUtils {
             shape = finalShape,
             type = M3PlaceholderType.ARTIST,
             name = artistName,
-            expressiveShape = if (applyExpressiveShape) expressiveShape else null
+            expressiveShape = if (applyExpressiveShape) expressiveShape else null,
+            thumbnailSizePx = 384,
         )
     }
     
@@ -201,7 +199,8 @@ object M3ImageUtils {
             shape = finalShape,
             type = M3PlaceholderType.TRACK,
             name = trackName,
-            expressiveShape = if (applyExpressiveShape) expressiveShape else null
+            expressiveShape = if (applyExpressiveShape) expressiveShape else null,
+            thumbnailSizePx = 192,
         )
     }
     

@@ -231,7 +231,7 @@ fun ExpressiveScrollBar(
     visible: Boolean = true,
     minHeight: Dp = 44.dp,
     thickness: Dp = 3.5.dp,
-    indicatorExpandedWidth: Dp = 14.dp,
+    indicatorExpandedWidth: Dp = 8.dp,
     indicatorExpandedWidthBoost: Dp = 2.dp,
     indicatorRightCornerRadius: Dp = 8.dp,
     paddingEnd: Dp = 4.dp,
@@ -278,7 +278,6 @@ fun ExpressiveScrollBar(
         val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
         val primaryColor = palette.foreground.copy(alpha = 0.68f)
         val surfaceVariantColor = palette.foreground.copy(alpha = 0.10f)
-        val innerIcon = MaterialSymbolIcon("unfold_more", filled = true)
         val indicatorRightCornerRadiusPx = with(LocalDensity.current) { indicatorRightCornerRadius.toPx() }
 
         val isInteracting = isPressed || isDragging
@@ -306,11 +305,6 @@ fun ExpressiveScrollBar(
             label = "WidthAnimation"
         )
         
-        val iconAlpha by animateFloatAsState(
-            targetValue = if (isInteracting) 1f else 0f,
-            animationSpec = tween(durationMillis = 200),
-            label = "IconAlpha"
-        )
         val density = LocalDensity.current
         val constraintsMaxWidth = maxWidth
         val constraintsMaxHeight = maxHeight
@@ -714,42 +708,6 @@ fun ExpressiveScrollBar(
                 )
             }
             
-            if (iconAlpha > 0f) {
-               Box(
-                   modifier = Modifier
-                       .offset {
-                           val stats = getScrollStats()
-                           val scrollableHeight = stats.scrollableHeight
-                           val visualProgress = displayedProgress.value
-                           val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else visualProgress
-                           val handleY = displayProgress * scrollableHeight
-                           val handleHeightPx = with(density) { minHeight.toPx() }
-                           
-                           val iconSizePx = with(density) { 24.dp.toPx() }
-                           val paddingEndPx = with(density) { paddingEnd.toPx() }
-                           val animatedWidthPx = with(density) { animatedWidth.toPx() }
-                           val trackWidthPx = with(density) { trackContainerWidth.toPx() }
-                           
-                           val x = trackWidthPx - paddingEndPx - (animatedWidthPx / 2) - (iconSizePx / 2)
-                           val y = handleY + (handleHeightPx / 2) - (iconSizePx / 2)
-                           
-                           androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt())
-                       }
-                       .size(24.dp)
-                       .graphicsLayer { 
-                           alpha = iconAlpha 
-                           scaleX = iconAlpha
-                           scaleY = iconAlpha
-                       }
-               ) {
-                   Icon(
-                       imageVector = innerIcon,
-                       contentDescription = stringResource(R.string.expressivescrollbar_scroll_indicator),
-                       modifier = Modifier.fillMaxSize(),
-                       tint = MaterialTheme.colorScheme.onPrimary
-                   )
-               }
-            }
 
             val displayedDragLabel = activeDragLabel ?: retainedDragLabel
             if (dragLabelAlpha > 0f && !displayedDragLabel.isNullOrBlank()) {
@@ -782,10 +740,10 @@ fun ExpressiveScrollBar(
                             scaleY = dragLabelScale
                         },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 2.dp
+                    color = palette.fallbackBar,
+                    contentColor = palette.foreground,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),

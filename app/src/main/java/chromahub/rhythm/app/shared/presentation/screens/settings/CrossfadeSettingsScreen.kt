@@ -81,6 +81,7 @@ fun CrossfadeSettingsScreen(
     val isBitPerfect = audioRoutingMode == "app"
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_crossfade),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -162,7 +163,6 @@ fun CrossfadeSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "crossfade_controls") {
@@ -191,13 +191,10 @@ fun CrossfadeSettingsScreen(
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.settings_crossfade_duration_help))
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    val crossfadeSliderState = rememberSyncedSliderState(
+                                    chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                         value = crossfadeDuration,
+                                        valueRange = 0.5f..12f,
                                         steps = 22,
-                                        valueRange = 0.5f..12f
-                                    )
-                                    Slider(
-                                        state = crossfadeSliderState,
                                         onValueChange = {
                                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                             appSettings.setCrossfadeDuration(it)

@@ -8,6 +8,11 @@
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +54,7 @@ import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.HapticType
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 
 @Composable
 fun DefaultScreenDialog(
@@ -57,6 +63,7 @@ fun DefaultScreenDialog(
     haptic: HapticFeedback
 ) {
     val context = LocalContext.current
+    val palette = InfinityTokens.palette()
     val defaultScreen by appSettings.defaultScreen.collectAsState()
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -67,11 +74,9 @@ fun DefaultScreenDialog(
         adaptiveType = SheetAdaptiveType.AUTO_DIALOG,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.primary)
-        },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = palette.fallbackSheet,
+        contentColor = palette.foreground,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
     ) {
         StandardBottomSheetHeader(
@@ -84,6 +89,7 @@ fun DefaultScreenDialog(
 
         AdaptiveSheetScrollContainer(
             scrollState = scrollState,
+            enableBlend = false,
             modifier = Modifier.fillMaxWidth()
         ) { endPadding ->
             Column(
@@ -109,21 +115,15 @@ fun DefaultScreenDialog(
                 options.forEachIndexed { index, (screen, info) ->
                     val (title, description, icon) = info
                     val isSelected = defaultScreen == screen
-                    Card(
-                        onClick = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setDefaultScreen(screen)
-                            onDismiss()
-                        },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            }
-                        ),
-                        shape = groupedBottomSheetItemShape(index, options.size),
+                    Box(
                         modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isSelected) palette.fillControl else Color.Transparent)
+                            .clickable {
+                                HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                appSettings.setDefaultScreen(screen)
+                                onDismiss()
+                            }
                     ) {
                         Row(
                             modifier = Modifier
@@ -134,12 +134,8 @@ fun DefaultScreenDialog(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(if (isSelected) 30.dp else 26.dp)
+                                tint = palette.foreground,
+                                modifier = Modifier.size(24.dp)
                             )
 
                             Spacer(modifier = Modifier.width(16.dp))
@@ -149,20 +145,12 @@ fun DefaultScreenDialog(
                                     text = title,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
+                                    color = palette.foreground
                                 )
                                 Text(
                                     text = description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                    color = palette.mutedForeground
                                 )
                             }
 
@@ -170,7 +158,7 @@ fun DefaultScreenDialog(
                                 Icon(
                                     imageVector = RhythmIcons.CheckCircle,
                                     contentDescription = stringResource(R.string.streaming_selected),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = palette.foreground,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }

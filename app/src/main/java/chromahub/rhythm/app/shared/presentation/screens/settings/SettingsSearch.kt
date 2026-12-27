@@ -105,6 +105,7 @@ data class SearchableSettingItem(
  * Builds the complete search index for all settings in the app
  */
 fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
+    val hiddenIds = setOf("auto_focus_search", "theme_color_source", "theme_expressive_colors", "theme_intensity", "theme_color_schemes")
     return buildList {
         // ======================== MAIN SETTINGS SCREEN ========================
         
@@ -1071,6 +1072,42 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             icon = RhythmIcons.Library,
             route = SettingsRoutes.LIBRARY_SETTINGS,
             parentScreen = context.getString(R.string.settings_section_library_content)
+        ))
+        add(SearchableSettingItem(
+            id = "progressive_scroll_blur",
+            title = "Scroll edge blur",
+            description = "Soften the edge of lists as you scroll",
+            keywords = listOf("scroll", "blur", "edge"),
+            icon = MaterialSymbolIcon("blur_linear"),
+            route = SettingsRoutes.THEME_CUSTOMIZATION,
+            parentScreen = context.getString(R.string.settings_theme),
+        ))
+        add(SearchableSettingItem(
+            id = "library_fast_scrollbar",
+            title = "Fast scrollbar",
+            description = "Drag through long lists quickly",
+            keywords = listOf("library", "fast scroll", "scrollbar"),
+            icon = MaterialSymbolIcon("drag_handle"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_scroll_to_top",
+            title = "Scroll to top",
+            description = "Show a button to return to the top of the list",
+            keywords = listOf("library", "scroll", "top"),
+            icon = MaterialSymbolIcon("vertical_align_top"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_smooth_cover_blend",
+            title = "Smooth cover blend",
+            description = "Soften the edge below the cover artwork",
+            keywords = listOf("library", "artwork", "cover", "blend", "blur"),
+            icon = MaterialSymbolIcon("blur_on"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
         ))
         add(SearchableSettingItem(
             id = "library_tab_order",
@@ -2082,6 +2119,15 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             parentScreen = context.getString(R.string.settings_player_customization)
         ))
         add(SearchableSettingItem(
+            id = "player_quality_pill_blur",
+            title = context.getString(R.string.settings_quality_pill_blur),
+            description = context.getString(R.string.settings_quality_pill_blur_desc),
+            keywords = listOf("quality", "badge", "blur", "player"),
+            icon = MaterialSymbolIcon("blur_on"),
+            route = SettingsRoutes.PLAYER_CUSTOMIZATION,
+            parentScreen = context.getString(R.string.settings_player_customization),
+        ))
+        add(SearchableSettingItem(
             id = "expressive_quality_badge_always_visible",
             title = context.getString(R.string.settings_expressive_quality_badge_always_visible),
             description = context.getString(R.string.settings_expressive_quality_badge_always_visible_desc),
@@ -2995,15 +3041,7 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         
         // ======================== EXPRESSIVE SHAPES SCREEN ========================
     }.filterNot { item ->
-        item.route in setOf(
-            SettingsRoutes.EXTERNAL_PLAYER_CUSTOMIZATION,
-            SettingsRoutes.ARTIST_SEPARATORS,
-            SettingsRoutes.API_MANAGEMENT,
-            SettingsRoutes.BATTERY_SAVER,
-            SettingsRoutes.RHYTHM_GUARD,
-            SettingsRoutes.RHYTHM_STATS,
-            SettingsRoutes.CRASH_LOG_HISTORY,
-        )
+        item.id in hiddenIds
     }
 }
 

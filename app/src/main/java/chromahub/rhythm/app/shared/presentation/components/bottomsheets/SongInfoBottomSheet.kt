@@ -4,6 +4,8 @@
  */
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 
 
@@ -222,38 +224,38 @@ fun SongInfoBottomSheet(
             showEditSheet = true
         }
     }
-    
+
     val isTablet = windowScreenWidthDp() >= 600
     val isLandscapeTablet = isTablet && windowScreenWidthDp() > windowScreenHeightDp()
-    
+
     val useHoursFormat by appSettings.useHoursInTimeFormat.collectAsState()
-    
+
     var currentSong by remember(song?.id) { mutableStateOf(song) }
-    
+
     LaunchedEffect(song) {
         if (song != null) {
             currentSong = song
         }
     }
-    
+
     val blacklistedSongs by appSettings.blacklistedSongs.collectAsState()
     val blacklistedFolders by appSettings.blacklistedFolders.collectAsState()
     var isLoadingBlacklist by remember { mutableStateOf(false) }
     var showBlacklistTrackConfirm by remember { mutableStateOf(false) }
     var showBlacklistFolderConfirm by remember { mutableStateOf(false) }
-    
+
     val whitelistedSongs by appSettings.whitelistedSongs.collectAsState()
     val whitelistedFolders by appSettings.whitelistedFolders.collectAsState()
     var isLoadingWhitelist by remember { mutableStateOf(false) }
-    
+
     var songPlaybackStats by remember { mutableStateOf<chromahub.rhythm.app.shared.data.repository.PlaybackStatsRepository.SongPlaybackSummary?>(null) }
-    
+
     val songArtShape = rememberExpressiveShapeFor(ExpressiveShapeTarget.SONG_ART)
-    
+
     val isBlacklisted = song?.let { blacklistedSongs.contains(it.id) } ?: false
-    
+
     val isWhitelisted = song?.let { whitelistedSongs.contains(it.id) } ?: false
-    
+
     val initialFolderPath = remember(song?.id, song?.path, song?.uri) {
         song?.path?.takeIf { it.isNotBlank() }?.let { File(it).parent }
             ?: if (song?.uri?.scheme == "file") song.uri.path?.let { File(it).parent } else null
@@ -288,11 +290,11 @@ fun SongInfoBottomSheet(
             folderPath = null
         }
     }
-    
+
     val isInBlacklistedFolder = folderPath?.let { currentPath ->
         StoragePathUtils.isPathInFolders(currentPath, blacklistedFolders)
     } ?: false
-    
+
     val isInWhitelistedFolder = folderPath?.let { currentPath ->
         StoragePathUtils.isPathInFolders(currentPath, whitelistedFolders)
     } ?: false
@@ -320,7 +322,7 @@ fun SongInfoBottomSheet(
         }
         isLoadingMetadata = false
     }
-    
+
     LaunchedEffect(song.id) {
         isLoadingStats = true
         song.let { currentSong ->
@@ -333,9 +335,9 @@ fun SongInfoBottomSheet(
         }
         isLoadingStats = false
     }
-    
+
     if (showBlacklistTrackConfirm) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showBlacklistTrackConfirm = false },
             title = {
                 Row(
@@ -395,7 +397,7 @@ fun SongInfoBottomSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { showBlacklistTrackConfirm = false }
                 ) {
                     Icon(
@@ -410,9 +412,9 @@ fun SongInfoBottomSheet(
             shape = RoundedCornerShape(24.dp)
         )
     }
-    
+
     if (showBlacklistFolderConfirm) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showBlacklistFolderConfirm = false },
             title = {
                 Row(
@@ -490,7 +492,7 @@ fun SongInfoBottomSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { showBlacklistFolderConfirm = false }
                 ) {
                     Icon(
@@ -848,7 +850,7 @@ fun SongInfoBottomSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        
+
                         MarqueeText(
                             text = displaySong.artist,
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -992,7 +994,7 @@ fun SongInfoBottomSheet(
                     }
                 }
             }
-            
+
             item {
                 SongInfoCard(
                     song = displaySong,
@@ -1021,7 +1023,7 @@ fun SongInfoBottomSheet(
             }
         }
     }
-        
+
     if (showEditSheet) {
             renderEditSheet()
         }
@@ -1470,10 +1472,10 @@ private fun EditSongSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    
+
     val isTablet = windowScreenWidthDp() >= 600
     val isLandscapeTablet = isTablet && windowScreenWidthDp() > windowScreenHeightDp()
-    
+
     val initYear = if (song.year > 0) song.year else (extendedInfo?.year ?: 0)
     val initTrackRaw = song.trackNumber
     val initTrack = if (initTrackRaw >= 1000) initTrackRaw % 1000 else initTrackRaw
@@ -1488,7 +1490,7 @@ private fun EditSongSheet(
     val originalAlbumArtist by remember(song.id) { mutableStateOf(song.albumArtist ?: extendedInfo?.albumArtist ?: "") }
     val originalComposer by remember(song.id) { mutableStateOf(extendedInfo?.composer ?: "") }
     val originalDiscNumber by remember(song.id) { mutableStateOf(if (initDisc > 0) initDisc.toString() else "1") }
-    
+
     var title by remember(song.id) { mutableStateOf(song.title) }
     var artist by remember(song.id) { mutableStateOf(song.artist) }
     var album by remember(song.id) { mutableStateOf(song.album) }
@@ -1514,7 +1516,7 @@ private fun EditSongSheet(
             resolveSongInfoArtworkUri(context, song)
         }
     }
-    
+
     val resetToOriginal = {
         title = originalTitle
         artist = originalArtist
@@ -1615,12 +1617,12 @@ private fun EditSongSheet(
             }
         }
     }
-    
+
     val proceedWithSave = { 
         val yearInt = year.toIntOrNull() ?: 0
         val trackInt = trackNumber.toIntOrNull() ?: 0
         val discInt = discNumber.toIntOrNull() ?: 1
-        
+
         isSaving = true
             onSave(
             title.trim(),
@@ -1656,7 +1658,7 @@ private fun EditSongSheet(
             ).show()
         }
     }
-    
+
     val multiplePermissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -1672,7 +1674,7 @@ private fun EditSongSheet(
             ).show()
         }
     }
-    
+
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -1707,13 +1709,13 @@ private fun EditSongSheet(
             }
         }
     }
-    
+
     fun handleSave() {
         if (isSaving) return
         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
         showWarningDialog = true
     }
-    
+
     fun proceedAfterWarning() {
         isSaving = true
         when {
@@ -1723,7 +1725,7 @@ private fun EditSongSheet(
                     context,
                     Manifest.permission.READ_MEDIA_AUDIO
                 ) == PackageManager.PERMISSION_GRANTED
-                
+
                 if (hasAudioPermission) {
                     proceedWithSave()
                 } else {
@@ -1749,7 +1751,7 @@ private fun EditSongSheet(
                     context,
                     Manifest.permission.WRITE_EXTERNAL_STORAGE
                 ) == PackageManager.PERMISSION_GRANTED
-                
+
                 if (hasWritePermission) {
                     proceedWithSave()
                 } else {
@@ -2076,7 +2078,7 @@ private fun EditSongSheet(
         }
 
         if (showWarningDialog) {
-            AlertDialog(
+            OxytocinAlertDialog(
                 onDismissRequest = { showWarningDialog = false },
                 title = {
                     Row(
@@ -2126,7 +2128,7 @@ private fun EditSongSheet(
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = { 
                             showWarningDialog = false
                             isSaving = false
@@ -2170,7 +2172,7 @@ private fun EditSongSheet(
                 subtitle = stringResource(R.string.songinfobottomsheet_update_artwork_and_tags),
                 visible = true
             )
-            
+
             val editScrollState = rememberScrollState()
 
             AdaptiveSheetScrollContainer(
@@ -2392,9 +2394,9 @@ private fun EditSongSheet(
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
-    
+
     if (showWarningDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showWarningDialog = false },
             title = {
                 Row(
@@ -2444,7 +2446,7 @@ private fun EditSongSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { 
                         showWarningDialog = false
                         isSaving = false  // Reset saving state when user cancels
@@ -2584,7 +2586,7 @@ private fun formatFileSize(bytes: Long): String {
     val kb = bytes / 1024.0
     val mb = kb / 1024.0
     val gb = mb / 1024.0
-    
+
     return when {
         gb >= 1 -> String.format(Locale.ROOT, "%.2f GB", gb)
         mb >= 1 -> String.format(Locale.ROOT, "%.2f MB", mb)

@@ -113,10 +113,10 @@ class SettingsSearchHelpersTest {
     }
 
     @Test
-    fun `UiPreferencesStore enables Rhythm Themes in AUTO mode by default`() {
+    fun `UiPreferencesStore keeps optional themes off by default`() {
         val uiPrefs = UiPreferencesStore(InMemorySharedPreferences())
-        assertEquals("AUTO", uiPrefs.rhythmThemesMode.value)
+        assertEquals("OFF", uiPrefs.rhythmThemesMode.value)
         assertEquals("FULL_PALETTE", uiPrefs.rhythmThemesBlendMode.value)
-        assertTrue(uiPrefs.rhythmThemesEffectsEnabled.value)
+        assertFalse(uiPrefs.rhythmThemesEffectsEnabled.value)
     }
 }

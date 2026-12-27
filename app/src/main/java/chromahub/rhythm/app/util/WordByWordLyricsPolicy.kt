@@ -84,6 +84,9 @@ object WordByWordLyricsPolicy {
         val prevLast = previousWordText.last()
         val currFirst = currentWordText.first()
         if (prevLast.isWhitespace() || currFirst.isWhitespace()) return false
+        // Some lyric sources split a contraction into three tokens, including
+        // a standalone apostrophe. Keep its following fragment attached too.
+        if ((previousWordText == "'" || previousWordText == "’") && currFirst.isLetterOrDigit()) return false
         if (currFirst in NON_SPACING_PREFIX_PUNCTUATION || prevLast in NON_SPACING_SUFFIX_PUNCTUATION) {
             return false
         }

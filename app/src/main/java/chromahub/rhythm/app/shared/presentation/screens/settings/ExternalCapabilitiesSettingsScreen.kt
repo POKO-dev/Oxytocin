@@ -107,6 +107,7 @@ fun ExternalCapabilitiesSettingsScreen(
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_category_external_capabilities_title),
         showBackButton = true,
         onBackClick = onBackClick,
@@ -167,7 +168,6 @@ fun ExternalCapabilitiesSettingsScreen(
                 ),
                 modifier = modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
                     .padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -357,7 +357,6 @@ fun ExternalCapabilitiesSettingsScreen(
             Box(
                 modifier = modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
                     .padding(horizontal = 24.dp)
                     .padding(bottom = LocalMiniPlayerPadding.current.calculateBottomPadding()),
                 contentAlignment = Alignment.Center
