@@ -544,6 +544,8 @@ fun RhythmTheme(
     val twelveBitColorEnabled by appSettings.twelveBitColorEnabled.collectAsState()
     val twelveBitColorGamut by appSettings.twelveBitColorGamut.collectAsState()
     val twelveBitDithering by appSettings.twelveBitDithering.collectAsState()
+    val liveDisplayHdr = chromahub.rhythm.app.shared.presentation.infinity.rememberLiveDisplayHdrInfo(context)
+    val detectedDisplayHeadroom = liveDisplayHdr.hdrSdrRatio?.coerceIn(1.2f, 8.0f) ?: 2.45f
     val hdrConfig = remember(
         experimentalHdrEnabled,
         hdrPresetMode,
@@ -555,7 +557,11 @@ fun RhythmTheme(
         twelveBitColorEnabled,
         twelveBitColorGamut,
         twelveBitDithering,
+        detectedDisplayHeadroom,
     ) {
+        val effectiveTwelveBit = experimentalHdrEnabled && (twelveBitColorEnabled || hdrPresetMode == "BEST")
+        val effectiveGamut = if (experimentalHdrEnabled && hdrPresetMode == "BEST") "DISPLAY_P3" else twelveBitColorGamut
+        val effectiveDithering = if (experimentalHdrEnabled && hdrPresetMode == "BEST") true else twelveBitDithering
         OxytocinHdrConfig(
             enabled = experimentalHdrEnabled,
             presetMode = hdrPresetMode,
@@ -564,9 +570,10 @@ fun RhythmTheme(
             toneMapping = hdrToneMapping,
             glowIntensity = hdrGlowIntensity,
             hdrLyricsAndBadges = hdrLyricsBadges,
-            twelveBitEnabled = twelveBitColorEnabled,
-            colorGamut = twelveBitColorGamut,
-            twelveBitDithering = twelveBitDithering,
+            twelveBitEnabled = effectiveTwelveBit,
+            colorGamut = effectiveGamut,
+            twelveBitDithering = effectiveDithering,
+            displayHeadroom = detectedDisplayHeadroom,
         )
     }
 

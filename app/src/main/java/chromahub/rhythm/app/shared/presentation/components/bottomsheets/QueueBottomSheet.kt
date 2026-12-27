@@ -1111,7 +1111,7 @@ private fun QueueItem(
             val buttonScale by animateFloatAsState(
                 targetValue = if (isPressed) 0.9f else 1f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    dampingRatio = 0.86f,
                     stiffness = Spring.StiffnessMedium
                 ),
                 label = "buttonScale"
@@ -1387,7 +1387,7 @@ private fun AnimateIn(
     val scale by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (visible) 1f else 0.92f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "scale"
@@ -1396,7 +1396,7 @@ private fun AnimateIn(
     val translationY by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (visible) 0f else 20f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "translationY"

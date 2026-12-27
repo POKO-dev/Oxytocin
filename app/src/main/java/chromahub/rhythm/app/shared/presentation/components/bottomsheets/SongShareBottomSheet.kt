@@ -369,7 +369,7 @@ fun SongShareBottomSheet(
                                 val scale by animateFloatAsState(
                                     targetValue = if (isPressed && option.enabled) 0.98f else 1f,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        dampingRatio = 0.86f,
                                         stiffness = Spring.StiffnessLow
                                     ),
                                     label = "share_option_scale"

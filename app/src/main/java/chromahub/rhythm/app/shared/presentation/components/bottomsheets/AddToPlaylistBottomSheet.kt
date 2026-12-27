@@ -358,7 +358,7 @@ private fun PlaylistCard(
     
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        animationSpec = spring(dampingRatio = 0.86f),
         label = "cardScale"
     )
     

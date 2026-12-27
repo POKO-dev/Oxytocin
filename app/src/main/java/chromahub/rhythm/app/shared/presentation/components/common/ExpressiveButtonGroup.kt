@@ -49,8 +49,12 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import kotlin.math.roundToInt
 
 /**
@@ -75,7 +79,19 @@ fun ExpressiveButtonGroup(
     if (items.isEmpty()) return
     val view = LocalView.current
     val density = LocalDensity.current
+    val hdr = LocalOxytocinHdrConfig.current
     val safeIndex = selectedIndex.coerceIn(0, items.lastIndex)
+    val resolvedSelectedPill = if (hdr.uiHdrActive) {
+        selectedButtonColor.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, hdr)
+    } else {
+        selectedButtonColor
+    }
+    val resolvedSelectedContent = if (hdr.uiHdrActive) {
+        selectedContentColor.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        selectedContentColor
+    }
+    val resolvedUnselectedContent = unselectedContentColor.convert(resolvedSelectedContent.colorSpace)
 
     InfinitySurface(
         variant = InfinitySurfaceVariant.BAR,
@@ -100,8 +116,8 @@ fun ExpressiveButtonGroup(
                 animationSpec = InfinityMotion.lensSpring(),
                 label = "inf_btn_group_pill_x",
             )
-            val pillFill by animateColorAsState(
-                targetValue = selectedButtonColor,
+            val pillFill by animateHdrColorAsState(
+                targetValue = resolvedSelectedPill,
                 animationSpec = InfinityMotion.fastTween(),
                 label = "inf_btn_group_pill_bg",
             )
@@ -124,8 +140,8 @@ fun ExpressiveButtonGroup(
                 items.forEachIndexed { index, title ->
                     val isSelected = safeIndex == index
                     val interactionSource = remember { MutableInteractionSource() }
-                    val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) selectedContentColor else unselectedContentColor,
+                    val contentColor by animateHdrColorAsState(
+                        targetValue = if (isSelected) resolvedSelectedContent else resolvedUnselectedContent,
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_btn_group_fg",
                     )

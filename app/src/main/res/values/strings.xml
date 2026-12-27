@@ -1506,7 +1506,7 @@
     <string name="settings_show_progress">Show Progress</string>
     <string name="settings_show_progress_desc">Display progress indicator</string>
     <string name="settings_mini_player_glow">Mini-player Glow</string>
-    <string name="settings_mini_player_glow_desc">Light the inside bottom edge of the mini-player in time with the music</string>
+    <string name="settings_mini_player_glow_desc">Soft smoked frosted glass with blurred album art colors glowing inside the mini-player</string>
     <string name="settings_show_artwork">Show Artwork</string>
     <string name="settings_show_artwork_desc">Display album artwork</string>
     <string name="settings_show_time">Show Time</string>

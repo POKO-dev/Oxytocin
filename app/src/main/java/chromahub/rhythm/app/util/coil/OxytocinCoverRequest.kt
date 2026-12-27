@@ -59,22 +59,40 @@ internal fun rememberOxytocinCoverRequest(
     }
 }
 
-private object GainmapCoverDecoderFactory : Decoder.Factory {
+internal object GainmapCoverDecoderFactory : Decoder.Factory {
     override fun create(result: SourceResult, options: Options, imageLoader: ImageLoader): Decoder? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         // Embedded cover art may not have a MIME type. Inspect the header without consuming it.
         val header = result.source.source().peek()
-        if (!header.request(2)) return null
-        val isJpeg = (header.readByte().toInt() and 0xff) == 0xff &&
-            (header.readByte().toInt() and 0xff) == 0xd8
-        val isHeif = result.mimeType == "image/heic" || result.mimeType == "image/heif"
-        if (!isJpeg && !isHeif) return null
+        val isJpeg = header.request(2) &&
+            (header.buffer[0L].toInt() and 0xff) == 0xff &&
+            (header.buffer[1L].toInt() and 0xff) == 0xd8
+        val isPng = header.request(4) &&
+            (header.buffer[0L].toInt() and 0xff) == 0x89 &&
+            (header.buffer[1L].toInt() and 0xff) == 0x50 &&
+            (header.buffer[2L].toInt() and 0xff) == 0x4e &&
+            (header.buffer[3L].toInt() and 0xff) == 0x47
+        val isIsoBmff = header.request(12) &&
+            header.buffer[4L] == 'f'.code.toByte() &&
+            header.buffer[5L] == 't'.code.toByte() &&
+            header.buffer[6L] == 'y'.code.toByte() &&
+            header.buffer[7L] == 'p'.code.toByte()
+        val brand = if (isIsoBmff) {
+            buildString(4) {
+                for (i in 8..11) append(header.buffer[i.toLong()].toInt().toChar())
+            }.lowercase()
+        } else ""
+        val isHeifOrAvif = result.mimeType == "image/heic" ||
+            result.mimeType == "image/heif" ||
+            result.mimeType == "image/avif" ||
+            brand in setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1", "avif", "avis")
+        if (!isJpeg && !isPng && !isHeifOrAvif) return null
         return Decoder { decodeOriginal(result, options) }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private suspend fun decodeOriginal(result: SourceResult, options: Options): DecodeResult? = runInterruptible {
-        // ImageDecoder applies orientation during decode. A separate Canvas copy can drop the gain map.
+        // ImageDecoder applies orientation and preserves UltraHDR/ISO gainmaps & HDR PNG metadata directly.
         try {
             var sampled = false
             val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(result.source.file().toFile())) { decoder, info, _ ->
@@ -95,6 +113,7 @@ private object GainmapCoverDecoderFactory : Decoder.Factory {
                     )
                     sampled = true
                 }
+                decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_DEFAULT
                 if (options.config != Bitmap.Config.HARDWARE) {
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }

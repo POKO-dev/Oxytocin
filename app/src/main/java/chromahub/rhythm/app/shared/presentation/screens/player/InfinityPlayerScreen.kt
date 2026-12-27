@@ -145,13 +145,14 @@ import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAudioQualityBadge
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.isDolbyAtmosOrSpatial
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.screens.settings.AudioRoutingDialog
 import chromahub.rhythm.app.util.LyricsParser
 import chromahub.rhythm.app.util.M3ImageUtils
@@ -777,6 +778,19 @@ fun InfinityPlayerScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding(),
             ) {
+                val hdr = LocalOxytocinHdrConfig.current
+                val iconEmphasisTint = if (hdr.uiHdrActive) {
+                    Color.White.toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+                } else Color.White
+                val lyricPeekActiveColor = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
+                    Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr)
+                } else Color.White
+                val stageBadgeTint = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
+                    Color.White.copy(alpha = 0.92f).toOxytocinHdrRole(OxytocinHdrRole.BADGE_ACCENT, hdr)
+                } else Color.White.copy(alpha = 0.92f)
+                val titleEmphasisColor = if (hdr.uiHdrActive) {
+                    Color.White.toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+                } else Color.White
                 if (lyricsVisible) {
                     // Full-screen synced lyrics top header
                     Row(
@@ -814,7 +828,7 @@ fun InfinityPlayerScreen(
                             OxytocinBlurAnimatedText(
                                 text = song?.title ?: stringResource(R.string.unknown_track),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = titleEmphasisColor,
                                 textAlign = TextAlign.Start,
                                 direction = trackSwitchDirection,
                             )
@@ -838,7 +852,7 @@ fun InfinityPlayerScreen(
                         ) {
                             OxytocinIcons.Menu3Bars(
                                 modifier = Modifier.size(19.dp),
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                             )
                         }
                         OxytocinGlassCircle(
@@ -851,7 +865,7 @@ fun InfinityPlayerScreen(
                             Icon(
                                 imageVector = RhythmIcons.Navigation.KeyboardArrowDown,
                                 contentDescription = "Back to cover",
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                                 modifier = Modifier.size(21.dp),
                             )
                         }
@@ -895,7 +909,7 @@ fun InfinityPlayerScreen(
                             Icon(
                                 imageVector = RhythmIcons.Navigation.KeyboardArrowDown,
                                 contentDescription = stringResource(R.string.cd_back),
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -912,7 +926,7 @@ fun InfinityPlayerScreen(
                         ) {
                             OxytocinIcons.Menu3Bars(
                                 modifier = Modifier.size(20.dp),
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                             )
                         }
                     }
@@ -979,7 +993,7 @@ fun InfinityPlayerScreen(
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = (-0.2).sp,
                                     ),
-                                    color = Color.White,
+                                    color = lyricPeekActiveColor,
                                     textAlign = TextAlign.Center,
                                     durationMs = 200,
                                 )
@@ -1059,7 +1073,7 @@ fun InfinityPlayerScreen(
                                         Icon(
                                             imageVector = MaterialSymbolIcon("surround_sound", filled = true),
                                             contentDescription = "3D Stage",
-                                            tint = Color.White.copy(alpha = 0.92f),
+                                            tint = stageBadgeTint,
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Text(
@@ -1068,7 +1082,7 @@ fun InfinityPlayerScreen(
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
-                                            color = Color.White.copy(alpha = 0.92f),
+                                            color = stageBadgeTint,
                                         )
                                     }
                                 }
@@ -1083,7 +1097,7 @@ fun InfinityPlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.5).sp,
                             ),
-                            color = Color.White,
+                            color = titleEmphasisColor,
                             maxLines = 2,
                             textAlign = TextAlign.Center,
                             direction = trackSwitchDirection,
@@ -1197,7 +1211,7 @@ fun InfinityPlayerScreen(
                         ) {
                             OxytocinIcons.SkipPrevious(
                                 modifier = Modifier.size(28.dp),
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                             )
                         }
 
@@ -1214,7 +1228,10 @@ fun InfinityPlayerScreen(
                             animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
                             label = "np_play_scale",
                         )
-                        val playFill = lerp(Color.White.copy(alpha = 0.94f), animatedAccent, 0.16f)
+                        val basePlayFill = lerp(Color.White.copy(alpha = 0.94f), animatedAccent, 0.16f)
+                        val playFill = if (hdr.uiHdrActive) {
+                            basePlayFill.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+                        } else basePlayFill
                         Box(
                             modifier = Modifier
                                 .size(76.dp)
@@ -1258,7 +1275,7 @@ fun InfinityPlayerScreen(
                         ) {
                             OxytocinIcons.SkipNext(
                                 modifier = Modifier.size(28.dp),
-                                tint = Color.White,
+                                tint = iconEmphasisTint,
                             )
                         }
 
@@ -1690,20 +1707,14 @@ fun InfinityPlayerScreen(
                     }
                 }
             }
-            AnimatedVisibility(
+            OxytocinSpatialStageSheet(
+                qualityInfo = currentPlaybackQuality,
                 visible = playerOpen && showSpatialStageSheet,
-                enter = androidx.compose.animation.EnterTransition.None,
-                exit = fadeOut(tween(200)),
-            ) {
-                OxytocinSpatialStageSheet(
-                    qualityInfo = currentPlaybackQuality,
-                    visible = playerOpen && showSpatialStageSheet,
-                    isPlaying = isPlaying,
-                    hazeState = playerHazeState,
-                    chromeTint = animatedChromeTint,
-                    onDismiss = { showSpatialStageSheet = false },
-                )
-            }
+                isPlaying = isPlaying,
+                hazeState = playerHazeState,
+                chromeTint = animatedChromeTint,
+                onDismiss = { showSpatialStageSheet = false },
+            )
         }
     }
 
@@ -1798,7 +1809,7 @@ private fun InfinityCapsuleSeekBar(
         ) {
             val hdr = LocalOxytocinHdrConfig.current
             val scrubberFill = if (hdr.uiHdrActive) {
-                Color.White.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
+                Color.White.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
             } else {
                 Color.White
             }
@@ -1820,8 +1831,13 @@ private fun PlaybackModeButton(
     icon: MaterialSymbolIcon,
     onClick: () -> Unit,
 ) {
-    val tint by animateColorAsState(
-        targetValue = Color.White.copy(alpha = if (active) 1f else 0.65f),
+    val hdr = LocalOxytocinHdrConfig.current
+    val activeTint = if (hdr.uiHdrActive) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else Color.White
+    val inactiveTint = Color.White.copy(alpha = 0.65f).convert(activeTint.colorSpace)
+    val tint by chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState(
+        targetValue = if (active) activeTint else inactiveTint,
         animationSpec = InfinityMotion.fastTween(),
         label = "playback_mode_tint",
     )
@@ -1918,9 +1934,15 @@ private fun OxytocinMenuTile(
     iconContent: @Composable (Color) -> Unit,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val src = remember { MutableInteractionSource() }
     val tileShape = RoundedCornerShape(22.dp)
-    val tint = if (active) palette.accent else Color.White
+    val tint = if (active) {
+        if (hdr.uiHdrActive) palette.accent.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr) else palette.accent
+    } else Color.White
+    val labelColor = if (active && hdr.uiHdrActive) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+    } else if (active) Color.White else Color.White.copy(alpha = 0.90f)
     Column(
         modifier = modifier
             .infinityPress(src)
@@ -1942,7 +1964,7 @@ private fun OxytocinMenuTile(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
             fontWeight = FontWeight.SemiBold,
-            color = if (active) Color.White else Color.White.copy(alpha = 0.90f),
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1958,8 +1980,15 @@ private fun QuickActionTile(
     active: Boolean = false,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val src = remember { MutableInteractionSource() }
     val tileShape = RoundedCornerShape(22.dp)
+    val iconTint = if (active) {
+        if (hdr.uiHdrActive) palette.accent.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr) else palette.accent
+    } else Color.White
+    val labelColor = if (active && hdr.uiHdrActive) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+    } else if (active) Color.White else Color.White.copy(alpha = 0.90f)
     Column(
         modifier = modifier
             .infinityPress(src)
@@ -1978,14 +2007,14 @@ private fun QuickActionTile(
             icon = icon,
             size = 32.dp,
             iconSize = 19.dp,
-            tint = if (active) palette.accent else Color.White,
+            tint = iconTint,
             containerColor = Color.Transparent,
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
             fontWeight = FontWeight.SemiBold,
-            color = if (active) Color.White else Color.White.copy(alpha = 0.90f),
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

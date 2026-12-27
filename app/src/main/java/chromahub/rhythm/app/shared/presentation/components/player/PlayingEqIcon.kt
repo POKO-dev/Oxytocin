@@ -22,6 +22,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -60,6 +63,12 @@ fun PlayingEqIcon(
     wanderDurationMillis: Int = 8000,
     gapFraction: Float = 0.30f
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedColor = if (hdr.uiHdrActive && isPlaying) {
+        color.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        color
+    }
     // Continuous driver (keeps running even when paused to preserve pattern)
     val infiniteTransition = rememberInfiniteTransition(label = "eqDriver")
 
@@ -130,7 +139,7 @@ fun PlayingEqIcon(
             val left = startX + i * (barW + gap)
 
             drawRoundRect(
-                color = color,
+                color = resolvedColor,
                 topLeft = Offset(left, top),
                 size = Size(barW, blendedH),
                 cornerRadius = corner

@@ -73,6 +73,9 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTextureTarget
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
@@ -198,11 +201,18 @@ fun InfinityMiniPlayer(
     var lastHapticOffset by remember { mutableFloatStateOf(0f) }
     var lastHapticOffsetX by remember { mutableFloatStateOf(0f) }
 
-    val carouselDragScale = (1f - (abs(carouselOffsetX.value) / (screenWidthPx * 4f))).coerceIn(0.93f, 1f)
+    val rubberX = (carouselOffsetX.value * 0.16f).coerceIn(
+        -18f * density.density,
+        18f * density.density,
+    )
+    val innerTrackShiftX = (carouselOffsetX.value * 0.28f).coerceIn(
+        -32f * density.density,
+        32f * density.density,
+    )
     val cardAlpha = when {
         isDismissingPlayer -> 0f
         carouselOffsetY.value > 0 -> (1f - (carouselOffsetY.value / 250f)).coerceIn(0f, 1f)
-        else -> (1f - (abs(carouselOffsetX.value) / (screenWidthPx * 1.5f))).coerceIn(0.55f, 1f)
+        else -> 1f
     }
 
     val cardModifier = (if (useTabletLayout) {
@@ -226,9 +236,9 @@ fun InfinityMiniPlayer(
             .height(InfinityTokens.MiniPlayerHeight)
             .padding(horizontal = InfinityTokens.BottomDockPaddingHorizontal)
     })
-        .scale(pressScale * autoBounceScale.value * carouselDragScale)
+        .scale(pressScale * autoBounceScale.value)
         .graphicsLayer {
-            translationX = carouselOffsetX.value
+            translationX = rubberX
             translationY = when {
                 isDismissingPlayer -> 500f
                 carouselOffsetY.value > 0 -> carouselOffsetY.value.coerceAtMost(250f)
@@ -252,42 +262,38 @@ fun InfinityMiniPlayer(
                             when {
                                 carouselOffsetX.value < -swipeHorizontalThreshold -> {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                    isCarouselFlinging = true
+                                    handleSkipNext()
                                     coroutineScope.launch {
-                                        isCarouselFlinging = true
-                                        carouselOffsetX.animateTo(-screenWidthPx, InfinityMotion.fastTween())
-                                        handleSkipNext()
-                                        carouselOffsetX.snapTo(screenWidthPx)
-                                        carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                         isCarouselFlinging = false
                                         isUserInteracting = false
                                     }
                                 }
                                 carouselOffsetX.value > swipeHorizontalThreshold -> {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                    isCarouselFlinging = true
+                                    handleSkipPrevious()
                                     coroutineScope.launch {
-                                        isCarouselFlinging = true
-                                        carouselOffsetX.animateTo(screenWidthPx, InfinityMotion.fastTween())
-                                        handleSkipPrevious()
-                                        carouselOffsetX.snapTo(-screenWidthPx)
-                                        carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                         isCarouselFlinging = false
                                         isUserInteracting = false
                                     }
                                 }
                                 else -> coroutineScope.launch {
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                     isUserInteracting = false
                                 }
                             }
-                            coroutineScope.launch { carouselOffsetY.animateTo(0f, InfinityMotion.springSpec()) }
+                            coroutineScope.launch { carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring()) }
                         } else {
                             when {
                                 carouselOffsetY.value < -swipeUpThreshold -> {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                     onPlayerClick()
                                     coroutineScope.launch {
-                                        carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
-                                        carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                        carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
+                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                         isUserInteracting = false
                                     }
                                 }
@@ -300,8 +306,8 @@ fun InfinityMiniPlayer(
                                     }
                                 }
                                 else -> coroutineScope.launch {
-                                    carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                    carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                     isUserInteracting = false
                                 }
                             }
@@ -309,8 +315,8 @@ fun InfinityMiniPlayer(
                     },
                     onDragCancel = {
                         coroutineScope.launch {
-                            carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
-                            carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
+                            carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                            carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
                             isUserInteracting = false
                         }
                     },
@@ -341,37 +347,33 @@ fun InfinityMiniPlayer(
                         when {
                             carouselOffsetX.value < -swipeHorizontalThreshold -> {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                isCarouselFlinging = true
+                                handleSkipNext()
                                 coroutineScope.launch {
-                                    isCarouselFlinging = true
-                                    carouselOffsetX.animateTo(-screenWidthPx, InfinityMotion.fastTween())
-                                    handleSkipNext()
-                                    carouselOffsetX.snapTo(screenWidthPx)
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                     isCarouselFlinging = false
                                     isUserInteracting = false
                                 }
                             }
                             carouselOffsetX.value > swipeHorizontalThreshold -> {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                isCarouselFlinging = true
+                                handleSkipPrevious()
                                 coroutineScope.launch {
-                                    isCarouselFlinging = true
-                                    carouselOffsetX.animateTo(screenWidthPx, InfinityMotion.fastTween())
-                                    handleSkipPrevious()
-                                    carouselOffsetX.snapTo(-screenWidthPx)
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                     isCarouselFlinging = false
                                     isUserInteracting = false
                                 }
                             }
                             else -> coroutineScope.launch {
-                                carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                                carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                                 isUserInteracting = false
                             }
                         }
                     },
                     onDragCancel = {
                         coroutineScope.launch {
-                            carouselOffsetX.animateTo(0f, InfinityMotion.springSpec())
+                            carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                             isUserInteracting = false
                         }
                     },
@@ -391,7 +393,7 @@ fun InfinityMiniPlayer(
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 onPlayerClick()
                                 coroutineScope.launch {
-                                    carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
+                                    carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
                                     isUserInteracting = false
                                 }
                             }
@@ -404,14 +406,14 @@ fun InfinityMiniPlayer(
                                 }
                             }
                             else -> coroutineScope.launch {
-                                carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
+                                carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
                                 isUserInteracting = false
                             }
                         }
                     },
                     onDragCancel = {
                         coroutineScope.launch {
-                            carouselOffsetY.animateTo(0f, InfinityMotion.springSpec())
+                            carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
                             isUserInteracting = false
                         }
                     },
@@ -441,12 +443,6 @@ fun InfinityMiniPlayer(
         },
     ) {
         val cardShape = RoundedCornerShape(28.dp)
-        val trackTextAlpha by animateFloatAsState(
-            targetValue = if (!useTabletLayout &&
-                (abs(carouselOffsetX.value) > 16f || abs(carouselOffsetY.value) > 16f)) 0f else 1f,
-            animationSpec = tween(120),
-            label = "miniplayer_track_text_visibility",
-        )
         Box(modifier = cardModifier) {
         InfinitySurface(
             modifier = Modifier.fillMaxSize(),
@@ -467,62 +463,81 @@ fun InfinityMiniPlayer(
                         .padding(start = 10.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (miniPlayerShowArtwork) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            MiniPlayerArtwork(
-                                song = song,
-                                direction = trackDirection,
-                                isExpressive = true,
-                                cornerRadius = 18,
-                                size = InfinityTokens.MiniPlayerArtSize,
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer {
-                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                                alpha = trackTextAlpha
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                val fadePx = 10.dp.toPx()
-                                val w = size.width.coerceAtLeast(1f)
-                                val rightFrac = (1f - fadePx / w).coerceIn(0.8f, 1f)
-                                drawRect(
-                                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to androidx.compose.ui.graphics.Color.Black,
-                                        rightFrac to androidx.compose.ui.graphics.Color.Black,
-                                        1f to androidx.compose.ui.graphics.Color.Transparent,
-                                    ),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                translationX = innerTrackShiftX
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (miniPlayerShowArtwork) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MiniPlayerArtwork(
+                                    song = song,
+                                    direction = trackDirection,
+                                    isExpressive = true,
+                                    cornerRadius = 18,
+                                    size = InfinityTokens.MiniPlayerArtSize,
                                 )
                             }
-                            .padding(end = 4.dp),
-                    ) {
-                        MiniPlayerContent(
-                            song = song,
-                            direction = trackDirection,
-                            isExpressive = true,
-                            titleFontSize = if (useTabletLayout) 13 else 14,
-                            artistFontSize = if (useTabletLayout) 11 else 12,
-                            textColor = palette.foreground,
-                            subtextColor = palette.mutedForeground,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        } else {
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer {
+                                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fadePx = 10.dp.toPx()
+                                    val w = size.width.coerceAtLeast(1f)
+                                    val rightFrac = (1f - fadePx / w).coerceIn(0.8f, 1f)
+                                    drawRect(
+                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            0f to androidx.compose.ui.graphics.Color.Black,
+                                            rightFrac to androidx.compose.ui.graphics.Color.Black,
+                                            1f to androidx.compose.ui.graphics.Color.Transparent,
+                                        ),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                    )
+                                }
+                                .padding(end = 4.dp),
+                        ) {
+                            MiniPlayerContent(
+                                song = song,
+                                direction = trackDirection,
+                                isExpressive = true,
+                                titleFontSize = if (useTabletLayout) 13 else 14,
+                                artistFontSize = if (useTabletLayout) 11 else 12,
+                                textColor = palette.foreground,
+                                subtextColor = palette.mutedForeground,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
 
                     // Softly-rounded Oxytocin transport glyphs
+                    val hdr = LocalOxytocinHdrConfig.current
+                    val skipTint = if (hdr.uiHdrActive) {
+                        palette.foreground.copy(alpha = 0.86f).toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+                    } else {
+                        palette.foreground.copy(alpha = 0.86f)
+                    }
+                    val playTint = if (hdr.uiHdrActive) {
+                        palette.foreground.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+                    } else {
+                        palette.foreground
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -545,7 +560,7 @@ fun InfinityMiniPlayer(
                             contentAlignment = Alignment.Center,
                         ) {
                             OxytocinIcons.SkipPrevious(
-                                tint = palette.foreground.copy(alpha = 0.86f),
+                                tint = skipTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -567,7 +582,7 @@ fun InfinityMiniPlayer(
                         ) {
                             OxytocinIcons.PlayPauseMorph(
                                 isPlaying = isPlaying,
-                                tint = palette.foreground,
+                                tint = playTint,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -590,7 +605,7 @@ fun InfinityMiniPlayer(
                             contentAlignment = Alignment.Center,
                         ) {
                             OxytocinIcons.SkipNext(
-                                tint = palette.foreground.copy(alpha = 0.86f),
+                                tint = skipTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -598,79 +613,6 @@ fun InfinityMiniPlayer(
                 }
             }
         }
-        }
-
-        if (!useTabletLayout) {
-            val curX = carouselOffsetX.value
-            val curY = carouselOffsetY.value
-            val absX = abs(curX)
-            val absY = abs(curY)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(top = 8.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                AnimatedVisibility(
-                    visible = curY < -20f && absY > absX,
-                    enter = fadeIn() + slideInVertically(),
-                    exit = fadeOut() + slideOutVertically(),
-                ) {
-                    InfinitySurface(variant = InfinitySurfaceVariant.PILL) {
-                        Text(
-                            text = context.getString(R.string.miniplayer_swipe_up_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = curY > 20f && absY > absX,
-                    enter = fadeIn() + slideInVertically(),
-                    exit = fadeOut() + slideOutVertically(),
-                ) {
-                    InfinitySurface(
-                        variant = InfinitySurfaceVariant.PILL,
-                        customTint = palette.danger.copy(alpha = 0.22f),
-                    ) {
-                        Text(
-                            text = context.getString(R.string.miniplayer_swipe_down_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.danger,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = curX < -20f && absX > absY,
-                    enter = fadeIn() + slideInVertically(),
-                    exit = fadeOut() + slideOutVertically(),
-                ) {
-                    InfinitySurface(variant = InfinitySurfaceVariant.PILL) {
-                        Text(
-                            text = context.getString(R.string.miniplayer_swipe_left_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.foreground,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = curX > 20f && absX > absY,
-                    enter = fadeIn() + slideInVertically(),
-                    exit = fadeOut() + slideOutVertically(),
-                ) {
-                    InfinitySurface(variant = InfinitySurfaceVariant.PILL) {
-                        Text(
-                            text = context.getString(R.string.miniplayer_swipe_right_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.foreground,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
         }
     }
 }

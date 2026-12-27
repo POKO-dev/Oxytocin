@@ -162,7 +162,7 @@ fun AdaptiveSheetCloseButton(
     val rotation by animateFloatAsState(
         targetValue = if (isActive) 90f else 0f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "closeButtonRotation"
@@ -249,7 +249,7 @@ fun AdaptiveSheetActionButton(
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.92f else if (isHovered && enabled) 1.08f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "actionButtonScale"
@@ -330,7 +330,7 @@ fun AdaptiveSheetActionButton(
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.92f else if (isHovered && enabled) 1.08f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "actionButtonScale"
@@ -442,6 +442,7 @@ fun RhythmAdaptiveModalSheet(
                 usePlatformDefaultWidth = false
             )
         ) {
+            chromahub.rhythm.app.shared.presentation.infinity.SyncDialogWindowHdrMode()
             // Fullscreen backdrop layer to reliably capture outer taps and dismiss
             Box(
                 modifier = Modifier
@@ -543,6 +544,7 @@ fun RhythmAdaptiveModalSheet(
             },
             properties = properties
         ) {
+            chromahub.rhythm.app.shared.presentation.infinity.SyncDialogWindowHdrMode()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

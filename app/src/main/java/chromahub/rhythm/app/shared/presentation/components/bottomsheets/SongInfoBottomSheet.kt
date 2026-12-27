@@ -508,6 +508,7 @@ fun SongInfoBottomSheet(
         )
     }
 
+    val oxPalette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val renderEditSheet: @Composable () -> Unit = {
         EditSongSheet(
             song = currentSong ?: song,
@@ -574,20 +575,13 @@ fun SongInfoBottomSheet(
                     .fillMaxSize()
                     .padding(24.dp),
                 shape = RoundedCornerShape(32.dp),
-                color = Color.Transparent
+                color = oxPalette.fallbackSheet,
+                border = BorderStroke(0.5.dp, oxPalette.borderSubtle),
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.surfaceContainerLow,
-                                    MaterialTheme.colorScheme.surface,
-                                    MaterialTheme.colorScheme.surface
-                                )
-                            )
-                        )
                         .navigationBarsPadding()
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -605,42 +599,40 @@ fun SongInfoBottomSheet(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Surface(
-                                    modifier = Modifier
-                                        .size(180.dp),
-                                    shape = songArtShape,
-                                    shadowElevation = 16.dp,
-                                    tonalElevation = 8.dp
+                                    modifier = Modifier.size(180.dp),
+                                    shape = RoundedCornerShape(22.dp),
+                                    border = BorderStroke(0.5.dp, oxPalette.borderSubtle),
+                                    color = oxPalette.fillCard,
+                                    tonalElevation = 0.dp
                                 ) {
-                                    Box {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .apply(
-                                                    ImageUtils.buildImageRequest(
-                                                        displayArtworkUri,
-                                                        displaySong.title,
-                                                        context.cacheDir,
-                                                        M3PlaceholderType.TRACK
-                                                    )
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .apply(
+                                                ImageUtils.buildImageRequest(
+                                                    displayArtworkUri,
+                                                    displaySong.title,
+                                                    context.cacheDir,
+                                                    M3PlaceholderType.TRACK
                                                 )
-                                                .build(),
-                                            contentDescription = stringResource(R.string.songinfobottomsheet_song_artwork),
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                            )
+                                            .build(),
+                                        contentDescription = stringResource(R.string.songinfobottomsheet_song_artwork),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(24.dp))
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = displaySong.title,
                                         style = MaterialTheme.typography.headlineMedium.copy(
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = oxPalette.foreground
                                         ),
                                         textAlign = TextAlign.Center,
                                         maxLines = 2,
@@ -649,8 +641,8 @@ fun SongInfoBottomSheet(
 
                                     Text(
                                         text = displaySong.artist,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = oxPalette.mutedForeground,
                                         fontWeight = FontWeight.Medium,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -667,112 +659,81 @@ fun SongInfoBottomSheet(
                             color = Color.Transparent
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Color.Transparent
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Text(
+                                        text = stringResource(R.string.songinfobottomsheet_details),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = oxPalette.foreground,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 24.dp, vertical = 24.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.songinfobottomsheet_details),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            // Edit button — local files only (hidden for streaming songs)
-                                            if (!isStreamingMode) {
-                                                onEditSong?.let {
-                                                    AdaptiveSheetActionButton(
-                                                        onClick = {
-                                                            HapticUtils.performHapticFeedback(
-                                                                context,
-                                                                haptics,
-                                                                HapticType.HEAVY
-                                                            )
-                                                            showEditSheet = true
-                                                        },
-                                                        icon = RhythmIcons.Edit,
-                                                        contentDescription = stringResource(R.string.bottomsheet_timer_edit)
-                                                    )
-                                                }
-                                            } else if (onToggleDownload != null) {
+                                        if (!isStreamingMode) {
+                                            onEditSong?.let {
                                                 AdaptiveSheetActionButton(
                                                     onClick = {
-                                                        HapticUtils.performHapticFeedback(
-                                                            context,
-                                                            haptics,
-                                                            HapticType.HEAVY
-                                                        )
-                                                        onToggleDownload()
+                                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                                        showEditSheet = true
                                                     },
-                                                    icon = if (isDownloaded) MaterialSymbolIcon("download_done", filled = true) else MaterialSymbolIcon("download"),
-                                                    contentDescription = if (isDownloaded) stringResource(R.string.streaming_remove_download) else stringResource(R.string.streaming_download)
+                                                    icon = RhythmIcons.Edit,
+                                                    contentDescription = stringResource(R.string.bottomsheet_timer_edit)
                                                 )
                                             }
-
-                                            AdaptiveSheetCloseButton(
-                                                onClick = onDismiss
+                                        } else if (onToggleDownload != null) {
+                                            AdaptiveSheetActionButton(
+                                                onClick = {
+                                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                                    onToggleDownload()
+                                                },
+                                                icon = if (isDownloaded) MaterialSymbolIcon("download_done", filled = true) else MaterialSymbolIcon("download"),
+                                                contentDescription = if (isDownloaded) stringResource(R.string.streaming_remove_download) else stringResource(R.string.streaming_download)
                                             )
                                         }
+
+                                        AdaptiveSheetCloseButton(onClick = onDismiss)
                                     }
                                 }
 
-                                Surface(
+                                LazyColumn(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .weight(1f)
-                                        .padding(horizontal = 12.dp),
-                                    shape = RoundedCornerShape(
-                                        topStart = 28.dp,
-                                        topEnd = 28.dp
-                                    ),
-                                    tonalElevation = 1.dp
+                                        .weight(1f),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp, start = 16.dp, end = 24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                                    userScrollEnabled = true
                                 ) {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(
-                                            top = 8.dp,
-                                            bottom = 24.dp,
-                                            start = 16.dp,
-                                            end = 16.dp
-                                        ),
-                                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                                        userScrollEnabled = true
-                                    ) {
-                                        item {
-                                            SongInfoCard(
-                                                song = currentSong ?: song,
-                                                extendedInfo = extendedInfo,
-                                                useHoursFormat = useHoursFormat,
-                                                isLoading = isLoadingMetadata
-                                            )
-                                        }
-                                        item {
-                                            RhythmStatsCard(
-                                                songPlaybackStats = songPlaybackStats,
-                                                useHoursFormat = useHoursFormat,
-                                                isLoading = isLoadingStats
-                                            )
-                                        }
-                                        item {
-                                            FileInfoCard(
-                                                song = currentSong ?: song,
-                                                extendedInfo = extendedInfo,
-                                                folderPath = folderPath,
-                                                isLoading = isLoadingMetadata
-                                            )
-                                        }
+                                    item {
+                                        SongInfoCard(
+                                            song = currentSong ?: song,
+                                            extendedInfo = extendedInfo,
+                                            useHoursFormat = useHoursFormat,
+                                            isLoading = isLoadingMetadata
+                                        )
+                                    }
+                                    item {
+                                        RhythmStatsCard(
+                                            songPlaybackStats = songPlaybackStats,
+                                            useHoursFormat = useHoursFormat,
+                                            isLoading = isLoadingStats
+                                        )
+                                    }
+                                    item {
+                                        FileInfoCard(
+                                            song = currentSong ?: song,
+                                            extendedInfo = extendedInfo,
+                                            folderPath = folderPath,
+                                            isLoading = isLoadingMetadata
+                                        )
                                     }
                                 }
                             }
@@ -787,7 +748,6 @@ fun SongInfoBottomSheet(
         }
     } else {
         val infoListState = rememberLazyListState()
-        val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
 
         RhythmAdaptiveModalSheet(
             adaptiveType = SheetAdaptiveType.TWO_PANE_DIALOG,
@@ -795,9 +755,12 @@ fun SongInfoBottomSheet(
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
             onDismissRequest = onDismiss,
             sheetState = sheetState,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = oxPalette.borderSubtle)
+            },
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = palette.fallbackSheet,
-            contentColor = palette.foreground,
+            containerColor = oxPalette.fallbackSheet,
+            contentColor = oxPalette.foreground,
             tonalElevation = 0.dp
         ) {
             Column(
@@ -805,7 +768,6 @@ fun SongInfoBottomSheet(
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
             ) {
-                // Header (Sticky at top)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -814,10 +776,11 @@ fun SongInfoBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        modifier = Modifier.size(80.dp),
-                        shape = songArtShape,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp
+                        modifier = Modifier.size(72.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(0.5.dp, oxPalette.borderSubtle),
+                        color = oxPalette.fillCard,
+                        tonalElevation = 0.dp
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -838,13 +801,13 @@ fun SongInfoBottomSheet(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text(
                             text = displaySong.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(
+                            style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = oxPalette.foreground
                             ),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -853,10 +816,10 @@ fun SongInfoBottomSheet(
 
                         MarqueeText(
                             text = displaySong.artist,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = palette.mutedForeground
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = oxPalette.mutedForeground
                             ),
-                            gradientEdgeColor = palette.fallbackSheet,
+                            gradientEdgeColor = oxPalette.fallbackSheet,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -871,163 +834,165 @@ fun SongInfoBottomSheet(
                     LazyColumn(
                         state = infoListState,
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp + endPadding, top = 8.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(28.dp)
+                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp + endPadding, top = 12.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-            if (isStreamingMode) {
-                if (onToggleDownload != null) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            RhythmDetailActionButton(
-                                onClick = {
-                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                    onToggleDownload()
-                                },
-                                height = 48.dp,
-                                isFirst = true,
-                                isLast = true,
-                                type = RhythmButtonType.Tonal,
-                                isLoading = isDownloading,
-                                icon = if (isDownloaded) {
-                                    MaterialSymbolIcon("download_done", filled = true)
-                                } else {
-                                    MaterialSymbolIcon("download")
-                                } as MaterialSymbolIcon?,
-                                iconSize = 18.dp,
-                                text = when {
-                                    isDownloading -> stringResource(R.string.streaming_downloading)
-                                    isDownloaded -> stringResource(R.string.streaming_remove_download)
-                                    else -> stringResource(R.string.streaming_download)
-                                },
-                                containerColor = if (isDownloaded)
-                                    palette.accent.copy(alpha = 0.20f)
-                                else
-                                    palette.fillCard,
-                                contentColor = if (isDownloaded)
-                                    palette.accent
-                                else
-                                    palette.foreground
+                        if (isStreamingMode) {
+                            if (onToggleDownload != null) {
+                                item {
+                                    InfinityPillButton(
+                                        onClick = {
+                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                            onToggleDownload()
+                                        },
+                                        tone = if (isDownloaded) {
+                                            chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.ACCENT
+                                        } else {
+                                            chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.SURFACE
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isDownloaded) MaterialSymbolIcon("download_done", filled = true) else MaterialSymbolIcon("download"),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = when {
+                                                isDownloading -> stringResource(R.string.streaming_downloading)
+                                                isDownloaded -> stringResource(R.string.streaming_remove_download)
+                                                else -> stringResource(R.string.streaming_download)
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (onEditSong != null) {
+                                        InfinityPillButton(
+                                            onClick = {
+                                                HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                                showEditSheet = true
+                                            },
+                                            tone = chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.ACCENT,
+                                            modifier = Modifier.weight(1f).height(44.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = RhythmIcons.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.bottomsheet_timer_edit),
+                                                maxLines = 1,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                    }
+
+                                    InfinityPillButton(
+                                        onClick = {
+                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                            showBlacklistTrackConfirm = true
+                                        },
+                                        enabled = !isLoadingBlacklist,
+                                        tone = if (isBlacklisted) {
+                                            chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.DANGER
+                                        } else {
+                                            chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.SURFACE
+                                        },
+                                        modifier = Modifier.weight(1f).height(44.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = RhythmIcons.Block,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = stringResource(R.string.bottomsheet_track),
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                        )
+                                    }
+
+                                    if (folderPath != null) {
+                                        InfinityPillButton(
+                                            onClick = {
+                                                HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                                showBlacklistFolderConfirm = true
+                                            },
+                                            enabled = !isLoadingBlacklist,
+                                            tone = if (isInBlacklistedFolder) {
+                                                chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.DANGER
+                                            } else {
+                                                chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.SURFACE
+                                            },
+                                            modifier = Modifier.weight(1f).height(44.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = MaterialSymbolIcon("folder_off", filled = true),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = stringResource(R.string.cd_folder),
+                                                maxLines = 1,
+                                                fontWeight = FontWeight.Medium,
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            SongInfoCard(
+                                song = displaySong,
+                                extendedInfo = extendedInfo,
+                                useHoursFormat = useHoursFormat,
+                                isLoading = isLoadingMetadata
+                            )
+                        }
+
+                        item {
+                            RhythmStatsCard(
+                                songPlaybackStats = songPlaybackStats,
+                                useHoursFormat = useHoursFormat,
+                                isLoading = isLoadingStats
+                            )
+                        }
+
+                        item {
+                            FileInfoCard(
+                                song = displaySong,
+                                extendedInfo = extendedInfo,
+                                folderPath = folderPath,
+                                isLoading = isLoadingMetadata
                             )
                         }
                     }
                 }
-            } else {
-                item {
-                    // Actions section - only shown in local mode
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                                                Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (onEditSong != null) {
-                                RhythmDetailActionButton(
-                                    onClick = {
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                        showEditSheet = true
-                                    },
-                                    height = 48.dp,
-                                    isFirst = true,
-                                    isLast = false,
-                                    type = RhythmButtonType.Tonal,
-                                    icon = RhythmIcons.Edit,
-                                    iconSize = 16.dp,
-                                    text = stringResource(R.string.bottomsheet_timer_edit),
-                                    containerColor = palette.accent.copy(alpha = 0.18f),
-                                    contentColor = palette.accent
-                                )
-                            }
-
-                            RhythmDetailActionButton(
-                                onClick = {
-                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                    showBlacklistTrackConfirm = true
-                                },
-                                height = 48.dp,
-                                enabled = !isLoadingBlacklist,
-                                isFirst = onEditSong == null,
-                                isLast = folderPath == null,
-                                type = RhythmButtonType.Tonal,
-                                isLoading = isLoadingBlacklist,
-                                icon = RhythmIcons.Block,
-                                iconSize = 16.dp,
-                                text = stringResource(R.string.bottomsheet_track),
-                                containerColor = if (isBlacklisted)
-                                    palette.danger.copy(alpha = 0.18f)
-                                else
-                                    palette.fillCard,
-                                contentColor = if (isBlacklisted)
-                                    palette.danger
-                                else
-                                    palette.foreground
-                            )
-
-                            if (folderPath != null) {
-                                RhythmDetailActionButton(
-                                    onClick = {
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                        showBlacklistFolderConfirm = true
-                                    },
-                                    height = 48.dp,
-                                    enabled = !isLoadingBlacklist,
-                                    isFirst = false,
-                                    isLast = true,
-                                    type = RhythmButtonType.Tonal,
-                                    isLoading = isLoadingBlacklist,
-                                    icon = MaterialSymbolIcon("folder_off", filled = true),
-                                    iconSize = 16.dp,
-                                    text = stringResource(R.string.cd_folder),
-                                    containerColor = if (isInBlacklistedFolder)
-                                        palette.danger.copy(alpha = 0.18f)
-                                    else
-                                        palette.fillCard,
-                                    contentColor = if (isInBlacklistedFolder)
-                                        palette.danger
-                                    else
-                                        palette.foreground
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                SongInfoCard(
-                    song = displaySong,
-                    extendedInfo = extendedInfo,
-                    useHoursFormat = useHoursFormat,
-                    isLoading = isLoadingMetadata
-                )
-            }
-
-            item {
-                RhythmStatsCard(
-                    songPlaybackStats = songPlaybackStats,
-                    useHoursFormat = useHoursFormat,
-                    isLoading = isLoadingStats
-                )
-            }
-
-            item {
-                FileInfoCard(
-                    song = displaySong,
-                    extendedInfo = extendedInfo,
-                    folderPath = folderPath,
-                    isLoading = isLoadingMetadata
-                )
-            }
             }
         }
-    }
 
-    if (showEditSheet) {
+        if (showEditSheet) {
             renderEditSheet()
         }
-    }
     }
 }
 
@@ -1077,12 +1042,13 @@ private fun MetadataSection(
     title: String,
     icon: MaterialSymbolIcon,
     isLoading: Boolean,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette().mutedForeground,
     content: @Composable () -> Unit
 ) {
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1095,20 +1061,20 @@ private fun MetadataSection(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = palette.foreground.copy(alpha = 0.90f)
             )
         }
         if (isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp),
+                    .height(80.dp),
                 contentAlignment = Alignment.Center
             ) {
                 ContentLoadingIndicator()
@@ -1125,9 +1091,11 @@ private fun MetadataGridCard(
     icon: MaterialSymbolIcon,
     items: List<MetadataItem>,
     isLoading: Boolean,
-    tint: Color = MaterialTheme.colorScheme.primary,
-    tintContainer: Color = MaterialTheme.colorScheme.primaryContainer
+    tint: Color = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette().mutedForeground,
+    tintContainer: Color = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette().fillCard,
+    footerNote: String? = null,
 ) {
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val visibleItems = items.filter { it.value.isNotBlank() && !it.value.equals("Unknown", ignoreCase = true) }
     if (isLoading || visibleItems.isNotEmpty()) {
         MetadataSection(
@@ -1146,43 +1114,35 @@ private fun MetadataGridCard(
                 val (cells, totalRows) = computeGridCellInfo(visibleItems.size, isFullWidth)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     userScrollEnabled = false,
                     modifier = Modifier.height(
-                        MusicDimensions.infoTileHeight * totalRows.coerceAtLeast(1) +
-                            4.dp * (totalRows.coerceAtLeast(1) - 1)
+                        74.dp * totalRows.coerceAtLeast(1) +
+                            6.dp * (totalRows.coerceAtLeast(1) - 1)
                     )
                 ) {
                     itemsIndexed(
                         items = visibleItems,
                         span = { index, _ -> if (isFullWidth(index)) GridItemSpan(2) else GridItemSpan(1) }
                     ) { index, item ->
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(
-                                animationSpec = tween(
-                                    durationMillis = 500,
-                                    delayMillis = 400 + (index * 100)
-                                )
-                            ) + slideInVertically(
-                                animationSpec = tween(
-                                    durationMillis = 500,
-                                    delayMillis = 400 + (index * 100)
-                                ),
-                                initialOffsetY = { it / 5 }
-                            )
-                        ) {
-                            val (row, col) = cells[index]
-                            InfoGridItem(
-                                item = item,
-                                shape = connectedGridItemShape(row, col, totalRows),
-                                tint = tint,
-                                tintContainer = tintContainer
-                            )
-                        }
+                        val (row, col) = cells[index]
+                        InfoGridItem(
+                            item = item,
+                            shape = connectedGridItemShape(row, col, totalRows),
+                            tint = tint,
+                            tintContainer = tintContainer
+                        )
                     }
                 }
+            }
+            if (!footerNote.isNullOrBlank()) {
+                Text(
+                    text = footerNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedForeground.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
             }
         }
     }
@@ -1196,6 +1156,7 @@ private fun SongInfoCard(
     isLoading: Boolean = false
 ) {
     val context = LocalContext.current
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val songInfoItems = buildList {
         add(MetadataItem(context.getString(R.string.metadata_duration), formatDuration(song.duration, useHoursFormat), RhythmIcons.AccessTime))
 
@@ -1238,8 +1199,8 @@ private fun SongInfoCard(
         icon = RhythmIcons.Info,
         items = songInfoItems,
         isLoading = isLoading,
-        tint = MaterialTheme.colorScheme.primary,
-        tintContainer = MaterialTheme.colorScheme.primaryContainer
+        tint = palette.mutedForeground,
+        tintContainer = palette.fillCard
     )
 }
 
@@ -1250,6 +1211,7 @@ private fun RhythmStatsCard(
     isLoading: Boolean = false
 ) {
     val context = LocalContext.current
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val rhythmStatsItems = buildList {
         songPlaybackStats?.let { stats ->
             if (stats.playCount > 0) {
@@ -1266,8 +1228,8 @@ private fun RhythmStatsCard(
         icon = RhythmIcons.BarChart,
         items = rhythmStatsItems,
         isLoading = isLoading,
-        tint = MaterialTheme.colorScheme.secondary,
-        tintContainer = MaterialTheme.colorScheme.secondaryContainer
+        tint = palette.mutedForeground,
+        tintContainer = palette.fillCard
     )
 }
 
@@ -1279,70 +1241,23 @@ private fun FileInfoCard(
     isLoading: Boolean = false
 ) {
     val context = LocalContext.current
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
+    // Audio pipeline details (quality, bit depth, bitrate, sample rate, channels, format)
+    // live exclusively in Signal Path to avoid duplication.
     val fileInfoItems = buildList {
         extendedInfo?.let { info ->
-            if (info.qualityLabel != "Unknown" && info.qualityLabel.isNotEmpty()) {
-                val qualityIcon: Any = when {
-                    info.isDolby -> R.drawable.ic_dolby
-                    info.isDTS -> R.drawable.ic_dts
-                    info.isLossless -> {
-                        if (info.qualityLabel.contains("Hi-Res", ignoreCase = true) || info.isHiRes) {
-                            R.drawable.ic_high_res
-                        } else {
-                            R.drawable.ic_cd
-                        }
-                    }
-                    info.isHiRes -> R.drawable.ic_high_res
-                    else -> MaterialSymbolIcon("graphic_eq", filled = true)
-                }
-                val localizedLabel = info.qualityLabel
-                add(MetadataItem(context.getString(R.string.metadata_quality), localizedLabel, qualityIcon))
-            }
-
-            if (info.qualityLabel == "Unknown") {
-                if (info.isLossless) {
-                    add(MetadataItem(context.getString(R.string.metadata_quality), "Lossless", R.drawable.ic_cd))
-                }
-                if (info.isDolby) {
-                    add(MetadataItem(context.getString(R.string.metadata_audio_tech), "Dolby", R.drawable.ic_dolby))
-                }
-                if (info.isDTS) {
-                    add(MetadataItem(context.getString(R.string.metadata_audio_tech), "DTS", R.drawable.ic_dts))
-                }
-                if (info.isHiRes && !info.isLossless) {
-                    add(MetadataItem(context.getString(R.string.metadata_quality), "Hi-Res", R.drawable.ic_high_res))
-                }
-            }
-
-            if (info.bitDepth > 0) {
-                add(MetadataItem(context.getString(R.string.metadata_bit_depth), "${info.bitDepth}-bit", MaterialSymbolIcon("high_quality", filled = true)))
-            }
-            if (info.bitrate != "Unknown") {
-                add(MetadataItem(context.getString(R.string.metadata_bitrate), info.bitrate, MaterialSymbolIcon("graphic_eq", filled = true)))
-            }
-            if (info.sampleRate != "Unknown") {
-                add(MetadataItem(context.getString(R.string.metadata_sample_rate), info.sampleRate, RhythmIcons.Tune))
-            }
-            if (info.channels != "Unknown") {
-                add(MetadataItem(context.getString(R.string.metadata_channels), info.channels, MaterialSymbolIcon("settings_input_component", filled = true)))
-            }
-            if (info.formatName != "Unknown") {
-                add(MetadataItem(context.getString(R.string.metadata_format), info.formatName, RhythmIcons.MusicNote))
-            } else if (info.format != "Unknown") {
-                add(MetadataItem(context.getString(R.string.metadata_format), info.format, RhythmIcons.MusicNote))
-            }
-
             folderPath?.let {
                 add(MetadataItem(context.getString(R.string.metadata_location), it, RhythmIcons.FolderOpen, isWide = true))
             }
-
+            if (info.fileSize > 0L) {
+                add(MetadataItem("File Size", formatFileSize(info.fileSize), MaterialSymbolIcon("storage", filled = true)))
+            }
             if (info.hasLyrics) {
                 add(MetadataItem(context.getString(R.string.metadata_lyrics), context.getString(R.string.metadata_lyrics_available), MaterialSymbolIcon("lyrics", filled = true)))
             }
             if (info.mimeType.isNotEmpty()) {
                 add(MetadataItem(context.getString(R.string.metadata_mime_type), info.mimeType.substringAfter("/").uppercase(), RhythmIcons.Code))
             }
-
             if (info.dateAdded > 0) {
                 add(MetadataItem(context.getString(R.string.metadata_date_added), formatDate(context, info.dateAdded), RhythmIcons.Add))
             }
@@ -1357,8 +1272,9 @@ private fun FileInfoCard(
         icon = RhythmIcons.Folder,
         items = fileInfoItems,
         isLoading = isLoading,
-        tint = MaterialTheme.colorScheme.tertiary,
-        tintContainer = MaterialTheme.colorScheme.tertiaryContainer
+        tint = palette.mutedForeground,
+        tintContainer = palette.fillCard,
+        footerNote = "Live audio quality, bitrate, sample rate, and output chain are in Signal Path."
     )
 }
 
@@ -1366,82 +1282,47 @@ private fun FileInfoCard(
 private fun InfoGridItem(
     item: MetadataItem,
     shape: RoundedCornerShape,
-    tint: Color = MaterialTheme.colorScheme.primary,
-    tintContainer: Color = MaterialTheme.colorScheme.primaryContainer
+    tint: Color = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette().mutedForeground,
+    tintContainer: Color = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette().fillCard
 ) {
     val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val tileColor = palette.fillCard
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(MusicDimensions.infoTileHeight)
+            .height(74.dp)
             .clip(shape),
         shape = shape,
         color = tileColor,
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, palette.borderSubtle)
+        border = BorderStroke(0.5.dp, palette.borderSubtle),
+        tonalElevation = 0.dp,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            when (val icon = item.icon) {
-                is MaterialSymbolIcon -> Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint.copy(alpha = MusicDimensions.infoTileWatermarkAlpha),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(
-                            x = MusicDimensions.infoTileBackdropCut,
-                            y = MusicDimensions.infoTileBackdropCut
-                        )
-                        .size(MusicDimensions.infoTileIconSize)
-                )
-                is Int -> Icon(
-                    painter = painterResource(id = icon),
-                    contentDescription = null,
-                    tint = tint.copy(alpha = MusicDimensions.infoTileWatermarkAlpha),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(
-                            x = MusicDimensions.infoTileBackdropCut,
-                            y = MusicDimensions.infoTileBackdropCut
-                        )
-                        .size(MusicDimensions.infoTileIconSize)
-                )
-            }
-
-            MarqueeText(
-                text = item.value,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                ),
-                gradientEdgeColor = tileColor,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(
-                        start = MusicDimensions.infoTileInset,
-                        end = MusicDimensions.infoTileInset,
-                        bottom = MusicDimensions.infoTileInset
-                    )
-            )
-
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
                 text = item.label,
-                style = MaterialTheme.typography.titleSmall.copy(
+                style = MaterialTheme.typography.labelSmall.copy(
                     color = tint,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .padding(
-                        top = MusicDimensions.infoTileInset,
-                        start = MusicDimensions.infoTileInset,
-                        end = MusicDimensions.infoTileInset
-                    )
+            )
+
+            MarqueeText(
+                text = item.value,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    color = palette.foreground,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                gradientEdgeColor = tileColor,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -2147,6 +2028,7 @@ private fun EditSongSheet(
             )
         }
     } else {
+        val editPalette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
         RhythmAdaptiveModalSheet(
         adaptiveType = SheetAdaptiveType.TWO_PANE_DIALOG,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
@@ -2154,10 +2036,11 @@ private fun EditSongSheet(
         sheetState = sheetState,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.primary
+                color = editPalette.borderSubtle
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = editPalette.fallbackSheet,
+        contentColor = editPalette.foreground,
         tonalElevation = 0.dp
     ) {
         Column(
@@ -2359,13 +2242,13 @@ private fun EditSongSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            RhythmGroupedButton(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
-                size = RhythmButtonSize.Large
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RhythmButtonWeighted(
+                InfinityPillButton(
                     onClick = {
                         HapticUtils.performHapticFeedback(
                             context,
@@ -2374,21 +2257,41 @@ private fun EditSongSheet(
                         )
                         resetToOriginal()
                     },
-                    weight = 1f,
-                    isFirst = true,
                     enabled = !isSaving,
-                    icon = MaterialSymbolIcon("restart_alt", filled = true),
-                    text = stringResource(R.string.ui_reset)
-                )
+                    tone = chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.SURFACE,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbolIcon("restart_alt", filled = true),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.ui_reset),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
 
-                RhythmButtonWeighted(
+                InfinityPillButton(
                     onClick = { handleSave() },
-                    weight = 1f,
-                    isLast = true,
                     enabled = title.isNotBlank() && artist.isNotBlank() && !isSaving,
-                    icon = MaterialSymbolIcon("save", filled = true),
-                    text = stringResource(R.string.ui_save)
-                )
+                    tone = chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.ACCENT,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbolIcon("save", filled = true),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.ui_save),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

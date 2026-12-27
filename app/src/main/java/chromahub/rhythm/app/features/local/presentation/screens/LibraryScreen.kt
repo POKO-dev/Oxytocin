@@ -5839,6 +5839,7 @@ fun PlaylistFabMenu(
     haptics: androidx.compose.ui.hapticfeedback.HapticFeedback
 ) {
     val context = LocalContext.current
+    val palette = InfinityTokens.palette()
     val menuItems = remember(onCreatePlaylist, onImportPlaylist, onExportPlaylists) {
         listOfNotNull(
             Triple("New playlist", RhythmIcons.Add, onCreatePlaylist),
@@ -5851,72 +5852,122 @@ fun PlaylistFabMenu(
         )
     }
 
-    FloatingActionButtonMenu(
+    val buttonScale by animateFloatAsState(
+        targetValue = if (visible || expanded) 1f else 0f,
+        animationSpec = InfinityMotion.settleSpring(),
+        label = "playlist_fab_visible_scale",
+    )
+    val iconRotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = InfinityMotion.settleSpring(),
+        label = "playlist_fab_rotation",
+    )
+
+    Column(
         modifier = modifier.padding(bottom = bottomPadding + 8.dp),
-        expanded = expanded,
-        button = {
-            ToggleFloatingActionButton(
-                modifier = Modifier
-                    .semantics {
-                        traversalIndex = -1f
-                        stateDescription = if (expanded) "Expanded" else "Collapsed"
-                    }
-                    .animateFloatingActionButton(
-                        visible = visible || expanded,
-                        alignment = Alignment.BottomEnd
-                    ),
-                checked = expanded,
-                onCheckedChange = onExpandedChange
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(InfinityMotion.baseTween()) +
+                slideInVertically(InfinityMotion.sheetSpring()) { it / 3 } +
+                scaleIn(initialScale = 0.92f, animationSpec = InfinityMotion.sheetSpring()),
+            exit = fadeOut(InfinityMotion.fastTween()) +
+                slideOutVertically(InfinityMotion.fastTween()) { it / 3 } +
+                scaleOut(targetScale = 0.92f, animationSpec = InfinityMotion.fastTween()),
+        ) {
+            InfinitySurface(
+                variant = InfinitySurfaceVariant.CARD,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.widthIn(min = 196.dp),
             ) {
-                val imageVector by remember {
-                    derivedStateOf {
-                        if (checkedProgress > 0.5f) {
-                            RhythmIcons.Close
-                        } else {
-                            RhythmIcons.Add
+                Column(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    menuItems.forEachIndexed { index, item ->
+                        val itemSrc = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .infinityPress(itemSrc, pressedScale = 0.97f)
+                                .semantics {
+                                    isTraversalGroup = true
+                                    if (index == menuItems.lastIndex) {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(
+                                                label = "Close menu",
+                                                action = {
+                                                    onExpandedChange(false)
+                                                    true
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
+                                .clickable(interactionSource = itemSrc, indication = null) {
+                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                    item.third.invoke()
+                                    onExpandedChange(false)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = item.second,
+                                contentDescription = null,
+                                tint = palette.foreground,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Text(
+                                text = item.first,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = palette.foreground,
+                            )
                         }
                     }
                 }
-                Icon(
-                    imageVector = imageVector,
-                    contentDescription = if (expanded) "Close playlist menu" else "Open playlist menu",
-                    modifier = Modifier
-                        .size(24.dp)
-                        .animateIcon({ checkedProgress })
-                )
             }
         }
-    ) {
-        menuItems.forEachIndexed { index, item ->
-            FloatingActionButtonMenuItem(
-                modifier = Modifier.semantics {
-                    isTraversalGroup = true
-                    if (index == menuItems.lastIndex) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(
-                                label = "Close menu",
-                                action = {
-                                    onExpandedChange(false)
-                                    true
-                                }
-                            )
-                        )
-                    }
-                },
-                onClick = {
+
+        val fabSrc = remember { MutableInteractionSource() }
+        InfinitySurface(
+            variant = InfinitySurfaceVariant.PILL,
+            shape = CircleShape,
+            customTint = if (expanded) palette.foreground else palette.fillBar,
+            modifier = Modifier
+                .size(56.dp)
+                .graphicsLayer {
+                    scaleX = buttonScale
+                    scaleY = buttonScale
+                    alpha = buttonScale.coerceIn(0f, 1f)
+                }
+                .semantics {
+                    traversalIndex = -1f
+                    stateDescription = if (expanded) "Expanded" else "Collapsed"
+                }
+                .infinityPress(fabSrc, pressedScale = 0.92f)
+                .clickable(interactionSource = fabSrc, indication = null) {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                    item.third.invoke()
-                    onExpandedChange(false)
+                    onExpandedChange(!expanded)
                 },
-                icon = {
-                    Icon(
-                        imageVector = item.second,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                text = { Text(text = item.first) }
-            )
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = RhythmIcons.Add,
+                    contentDescription = if (expanded) "Close playlist menu" else "Open playlist menu",
+                    tint = if (expanded) {
+                        if (palette.isDark) Color(0xFF101218) else Color.White
+                    } else {
+                        palette.foreground
+                    },
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer { rotationZ = iconRotation },
+                )
+            }
         }
     }
 }
@@ -5940,23 +5991,20 @@ fun FabMenuItem(
 
     val pressedScale by animateFloatAsState(
         targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessHigh),
+        animationSpec = InfinityMotion.pressSpring(),
         label = "pressedScale_$label"
     )
 
     val entranceScale by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = InfinityMotion.settleSpring(),
         label = "entranceScale_$label"
     )
 
     val entranceAlpha by animateFloatAsState(
         targetValue = 1f,
         animationSpec = tween(
-            durationMillis = 300,
+            durationMillis = 220,
             delayMillis = animationDelay
         ),
         label = "entranceAlpha_$label"

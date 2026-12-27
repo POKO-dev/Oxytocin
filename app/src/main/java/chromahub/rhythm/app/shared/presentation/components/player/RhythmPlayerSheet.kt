@@ -36,6 +36,8 @@ import chromahub.rhythm.app.features.local.presentation.navigation.Screen
 import chromahub.rhythm.app.features.local.presentation.screens.LibraryTab
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.data.model.*
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.screens.player.PlayerScreen
 import kotlin.math.roundToInt
 
@@ -112,7 +114,8 @@ fun RhythmPlayerSheet(
     onPlayArtistSongs: (List<Song>) -> Unit = {},
     onShuffleArtistSongs: (List<Song>) -> Unit = {},
     isStreamingMode: Boolean = false,
-    miniPlayerBottomOffset: Dp = 8.dp
+    miniPlayerBottomOffset: Dp = 8.dp,
+    expansionState: MutableFloatState? = null
 ) {
     if (song == null) return
 
@@ -132,6 +135,10 @@ fun RhythmPlayerSheet(
         val expandedOffset = 0f
 
         val motionConfig = MiniPlayerMotion.resolveConfig(miniPlayerThemeId)
+        val isInfinityTheme = miniPlayerThemeId == "INFINITY"
+        val sheetSpringSpec: FiniteAnimationSpec<Float> = remember(isInfinityTheme, motionConfig) {
+            if (isInfinityTheme) InfinityMotion.sheetSpring() else motionConfig.spatialSpring
+        }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
 
         val screenHeightState = remember { mutableFloatStateOf(screenHeightPx) }.apply { floatValue = screenHeightPx }
@@ -148,12 +155,12 @@ fun RhythmPlayerSheet(
                 if (isExpanded) {
                     offsetAnim.animateTo(
                         targetValue = expandedOffset,
-                        animationSpec = motionConfig.spatialSpring
+                        animationSpec = sheetSpringSpec
                     )
                 } else {
                     offsetAnim.animateTo(
                         targetValue = collapsedOffsetState.floatValue,
-                        animationSpec = motionConfig.spatialSpring
+                        animationSpec = sheetSpringSpec
                     )
                     val finalCollapsed = collapsedOffsetState.floatValue
                     if (kotlin.math.abs(offsetAnim.value - finalCollapsed) > 0.5f) {
@@ -180,6 +187,13 @@ fun RhythmPlayerSheet(
             {
                 val span = collapsedOffsetState.floatValue.coerceAtLeast(1f)
                 ((collapsedOffsetState.floatValue - offsetAnim.value) / span).coerceIn(0f, 1f)
+            }
+        }
+        LaunchedEffect(expansionState) {
+            if (expansionState != null) {
+                snapshotFlow { expansionFractionProvider() }.collect {
+                    expansionState.floatValue = it
+                }
             }
         }
 
@@ -243,7 +257,11 @@ fun RhythmPlayerSheet(
             }
         )
 
-        val surfaceContainerColor = MaterialTheme.colorScheme.surfaceContainer
+        val surfaceContainerColor = if (isInfinityTheme) {
+            InfinityTokens.palette().background
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        }
         val isTablet = windowScreenWidthDp() >= 600
 
         // Threshold-only derived states: recomposition occurs only when crossing 0.15f/0.25f/visibility.
@@ -319,7 +337,7 @@ fun RhythmPlayerSheet(
                     }
                     .drawBehind {
                         val exp = expansionFractionProvider()
-                        val bgAlpha = if (isExpanded) 1f else exp
+                        val bgAlpha = if (isExpanded) 1f else (exp / 0.14f).coerceIn(0f, 1f)
                         if (bgAlpha > 0f) {
                             val bottomEdgePx = screenHeightState.floatValue - miniBottomOffsetState.floatValue * (1f - exp)
                             val visualHeight = (bottomEdgePx - offsetAnim.value).coerceIn(0f, size.height)
@@ -393,7 +411,12 @@ fun RhythmPlayerSheet(
                             }
                         }
                         .graphicsLayer {
-                            alpha = FullPlayerCompositionPolicy.expandedPlayerAlpha(expansionFractionProvider())
+                            val exp = expansionFractionProvider()
+                            alpha = if (isInfinityTheme) {
+                                ((exp - 0.06f) / 0.24f).coerceIn(0f, 1f)
+                            } else {
+                                FullPlayerCompositionPolicy.expandedPlayerAlpha(exp)
+                            }
                         }
                 ) {
                     if (shouldRenderExpandedPlayer) {

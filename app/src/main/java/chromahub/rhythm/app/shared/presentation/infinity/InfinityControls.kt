@@ -162,12 +162,17 @@ fun InfinityPillButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val view = LocalView.current
     val shape = if (pill) RoundedCornerShape(InfinityTokens.RadiusPill) else RoundedCornerShape(InfinityTokens.RadiusControl)
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor = when (tone) {
-        InfinityButtonTone.ACCENT -> palette.primary
-        InfinityButtonTone.DANGER -> palette.danger
+        InfinityButtonTone.ACCENT -> if (hdr.uiHdrActive) {
+            palette.primary.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else palette.primary
+        InfinityButtonTone.DANGER -> if (hdr.uiHdrActive) {
+            palette.danger.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else palette.danger
         InfinityButtonTone.SURFACE -> null
     }
     val fgColor = when (tone) {
@@ -277,11 +282,16 @@ private fun InfinityIconPillAny(
     tint: Color? = null,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val accentBg = when (tone) {
-        InfinityButtonTone.ACCENT -> palette.primary
-        InfinityButtonTone.DANGER -> palette.danger
+        InfinityButtonTone.ACCENT -> if (hdr.uiHdrActive) {
+            palette.primary.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else palette.primary
+        InfinityButtonTone.DANGER -> if (hdr.uiHdrActive) {
+            palette.danger.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else palette.danger
         InfinityButtonTone.SURFACE -> null
     }
     val iconColor = tint ?: when (tone) {
@@ -514,6 +524,10 @@ fun <K> InfinityFloatingDock(
                 val stretchRatio = (abs(elasticPullX.value) / with(density) { 18.dp.toPx() }).coerceIn(0f, 1f)
 
                 // Borderless luminous frosted lens puck behind active item (hidden when Search pill is active)
+                val dockHdr = LocalOxytocinHdrConfig.current
+                val dockPuckColor = if (dockHdr.uiHdrActive) {
+                    palette.dockPuckFill.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, dockHdr)
+                } else palette.dockPuckFill
                 if (targetIdx in items.indices) {
                     Box(
                         modifier = Modifier
@@ -525,7 +539,7 @@ fun <K> InfinityFloatingDock(
                                 scaleY = 1f - stretchRatio * (if (enhancedEnabled) 0.06f else 0.04f)
                             }
                             .clip(CircleShape)
-                            .background(palette.dockPuckFill, CircleShape)
+                            .background(dockPuckColor, CircleShape)
                             .oxytocinGlassSheen(
                                 shape = CircleShape,
                                 textureTarget = InfinityTextureTarget.BOTTOM_BAR,
@@ -540,10 +554,14 @@ fun <K> InfinityFloatingDock(
                         .fillMaxHeight(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val activeDockTint = if (dockHdr.uiHdrActive && palette.isDark) {
+                        palette.foreground.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, dockHdr)
+                    } else palette.foreground
+                    val inactiveDockTint = palette.foreground.copy(alpha = 0.56f).convert(activeDockTint.colorSpace)
                     items.forEachIndexed { index, item ->
                         val isActive = index == targetIdx
-                        val tint by animateColorAsState(
-                            targetValue = if (isActive) palette.foreground else palette.foreground.copy(alpha = 0.56f),
+                        val tint by animateHdrColorAsState(
+                            targetValue = if (isActive) activeDockTint else inactiveDockTint,
                             animationSpec = InfinityMotion.fastTween(),
                             label = "inf_dock_item_tint",
                         )
@@ -644,15 +662,23 @@ private fun InfinityDockActionPill(
     customIcon: (@Composable (selected: Boolean, tint: Color, modifier: Modifier) -> Unit)? = null,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
-    val activeBg by animateColorAsState(
-        targetValue = if (selected) palette.dockPuckFill else Color.Transparent,
+    val selectedBg = if (hdr.uiHdrActive) {
+        palette.dockPuckFill.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, hdr)
+    } else palette.dockPuckFill
+    val activeBg by animateHdrColorAsState(
+        targetValue = if (selected) selectedBg else selectedBg.hdrTransparent(),
         animationSpec = InfinityMotion.fastTween(),
         label = "dock_action_bg",
     )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) palette.accent else palette.foreground.copy(alpha = 0.88f),
+    val selectedIconTint = if (hdr.uiHdrActive) {
+        palette.accent.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else palette.accent
+    val unselectedIconTint = palette.foreground.copy(alpha = 0.88f).convert(selectedIconTint.colorSpace)
+    val iconTint by animateHdrColorAsState(
+        targetValue = if (selected) selectedIconTint else unselectedIconTint,
         animationSpec = InfinityMotion.fastTween(),
         label = "dock_action_tint",
     )
@@ -902,6 +928,11 @@ fun <K> InfinitySegmentedRail(
                     animationSpec = segLensSpec,
                     label = "inf_seg_lens_w",
                 )
+                val segHdr = LocalOxytocinHdrConfig.current
+                val baseLensFill = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
+                val resolvedLensFill = if (segHdr.uiHdrActive) {
+                    baseLensFill.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, segHdr)
+                } else baseLensFill
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(targetX.roundToInt(), 0) }
@@ -918,7 +949,7 @@ fun <K> InfinitySegmentedRail(
                                 )
                             } else {
                                 Modifier.background(
-                                    if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White,
+                                    resolvedLensFill,
                                     CircleShape,
                                 ).oxytocinGlassSheen(shape = CircleShape, subtle = true)
                             }
@@ -931,14 +962,19 @@ fun <K> InfinitySegmentedRail(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val segHdr = LocalOxytocinHdrConfig.current
                 items.forEach { item ->
                     val isSelected = item.id == selected
                     val labelColor = foreground ?: palette.foreground
-                    val textColor by animateColorAsState(
+                    val activeLabelColor = if (segHdr.uiHdrActive && palette.isDark) {
+                        labelColor.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, segHdr)
+                    } else labelColor
+                    val alignedLabelBase = labelColor.convert(activeLabelColor.colorSpace)
+                    val textColor by animateHdrColorAsState(
                         targetValue = when {
-                            isSelected -> labelColor
-                            item.disabled -> labelColor.copy(alpha = 0.35f)
-                            else -> labelColor.copy(alpha = 0.72f)
+                            isSelected -> activeLabelColor
+                            item.disabled -> alignedLabelBase.copy(alpha = 0.35f)
+                            else -> alignedLabelBase.copy(alpha = 0.72f)
                         },
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_seg_label_tint",
@@ -1061,6 +1097,11 @@ fun <K> InfinitySubSegmentedRail(
                     animationSpec = subLensSpec,
                     label = "inf_subseg_w",
                 )
+                val subHdr = LocalOxytocinHdrConfig.current
+                val baseSubLens = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
+                val resolvedSubLens = if (subHdr.uiHdrActive) {
+                    baseSubLens.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, subHdr)
+                } else baseSubLens
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(lensX.roundToInt(), 0) }
@@ -1068,8 +1109,7 @@ fun <K> InfinitySubSegmentedRail(
                         .height(trackHeight - 6.dp)
                         .clip(CircleShape)
                         .background(
-                            if (palette.isDark) Color.White.copy(alpha = 0.16f)
-                            else Color.White,
+                            resolvedSubLens,
                             CircleShape,
                         )
                         .oxytocinGlassSheen(shape = CircleShape, subtle = true),
@@ -1080,13 +1120,19 @@ fun <K> InfinitySubSegmentedRail(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val subHdr = LocalOxytocinHdrConfig.current
+                val activeSubFg = if (subHdr.uiHdrActive && palette.isDark) {
+                    palette.foreground.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, subHdr)
+                } else palette.foreground
+                val disabledSubFg = palette.foreground.copy(alpha = 0.35f).convert(activeSubFg.colorSpace)
+                val mutedSubFg = palette.mutedForeground.convert(activeSubFg.colorSpace)
                 items.forEach { item ->
                     val isSelected = item.id == selected
-                    val fg by animateColorAsState(
+                    val fg by animateHdrColorAsState(
                         targetValue = when {
-                            isSelected -> palette.foreground
-                            item.disabled -> palette.foreground.copy(alpha = 0.35f)
-                            else -> palette.mutedForeground
+                            isSelected -> activeSubFg
+                            item.disabled -> disabledSubFg
+                            else -> mutedSubFg
                         },
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_subseg_fg",
@@ -1210,6 +1256,7 @@ fun InfinitySwitch(
     enabled: Boolean = true,
 ) {
     val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val trackW = 50.dp
@@ -1222,17 +1269,24 @@ fun InfinitySwitch(
         animationSpec = if (enhancedSwitch) InfinityMotion.rubberPressSpring() else InfinityMotion.switchSpring(),
         label = "inf_switch_x",
     )
-    val trackColor by animateColorAsState(
-        targetValue = when {
-            checked -> if (palette.isDark) palette.accent else palette.primary
-            palette.isDark -> Color.White.copy(alpha = 0.12f)
-            else -> Color(0xFF101218).copy(alpha = 0.14f)
-        },
+    val baseCheckedTrack = if (palette.isDark) palette.accent else palette.primary
+    val checkedTrack = if (hdr.uiHdrActive) {
+        baseCheckedTrack.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else baseCheckedTrack
+    val uncheckedTrack = (if (palette.isDark) Color.White.copy(alpha = 0.12f)
+    else Color(0xFF101218).copy(alpha = 0.14f)).convert(checkedTrack.colorSpace)
+    val trackColor by animateHdrColorAsState(
+        targetValue = if (checked) checkedTrack else uncheckedTrack,
         animationSpec = InfinityMotion.fastTween(),
         label = "inf_switch_track",
     )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color.White else palette.foreground.copy(alpha = if (palette.isDark) 0.88f else 1f),
+    val checkedThumb = if (hdr.uiHdrActive) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, hdr)
+    } else Color.White
+    val uncheckedThumb = palette.foreground.copy(alpha = if (palette.isDark) 0.88f else 1f)
+        .convert(checkedThumb.colorSpace)
+    val thumbColor by animateHdrColorAsState(
+        targetValue = if (checked) checkedThumb else uncheckedThumb,
         animationSpec = InfinityMotion.fastTween(),
         label = "inf_switch_thumb",
     )
@@ -1373,18 +1427,26 @@ fun InfinitySlider(
                 ),
         )
         // Active luminous track fill
+        val sliderHdr = LocalOxytocinHdrConfig.current
+        val activeTrackBase = if (sliderHdr.uiHdrActive && palette.isDark) {
+            palette.foreground.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, sliderHdr)
+        } else palette.foreground
+        val activeTrackColors = hdrGradientColors(
+            listOf(
+                activeTrackBase.copy(alpha = 0.72f),
+                activeTrackBase.copy(alpha = 0.92f),
+            ),
+        )
+        val thumbColor = if (sliderHdr.uiHdrActive) {
+            Color.White.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, sliderHdr)
+        } else Color.White
         Box(
             modifier = Modifier
                 .fillMaxWidth(fraction)
                 .height(trackHeight)
                 .clip(CircleShape)
                 .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            palette.foreground.copy(alpha = 0.72f),
-                            palette.foreground.copy(alpha = 0.92f),
-                        )
-                    ),
+                    Brush.horizontalGradient(activeTrackColors),
                     CircleShape,
                 ),
         )
@@ -1398,7 +1460,7 @@ fun InfinitySlider(
                     .size(thumbSize)
                     .shadow(elevation = if (isDragging) 8.dp else 3.dp, shape = CircleShape)
                     .clip(CircleShape)
-                    .background(Color.White, CircleShape),
+                    .background(thumbColor, CircleShape),
             )
         }
     }
@@ -1572,13 +1634,18 @@ fun InfinityScrollbar(
     ) {
         val density = LocalDensity.current
         val travel = with(density) { (maxHeight - thumbHeight).toPx().coerceAtLeast(0f) }
+        val scrollHdr = LocalOxytocinHdrConfig.current
+        val baseThumb = palette.foreground.copy(alpha = 0.65f)
+        val thumbColor = if (scrollHdr.uiHdrActive && palette.isDark) {
+            baseThumb.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, scrollHdr)
+        } else baseThumb
         Box(
             modifier = Modifier
                 .offset { IntOffset(0, (travel * progress.coerceIn(0f, 1f)).roundToInt()) }
                 .width(3.dp)
                 .height(thumbHeight)
                 .clip(CircleShape)
-                .background(palette.foreground.copy(alpha = 0.65f), CircleShape),
+                .background(thumbColor, CircleShape),
         )
     }
 }

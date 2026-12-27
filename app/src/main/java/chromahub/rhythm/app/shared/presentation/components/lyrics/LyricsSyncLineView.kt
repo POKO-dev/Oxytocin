@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
@@ -220,17 +223,23 @@ internal fun SyncLyricLineItem(
     )
 
     val voice = line.voice
-    val highlightInk = when {
+    val hdr = LocalOxytocinHdrConfig.current
+    val baseHighlightInk = when {
         multiVoiceLayout && voice.isOpposite ->
             oppositeVoiceColor ?: MaterialTheme.colorScheme.secondary
         multiVoiceLayout && voice == LyricsVoice.CHORUS ->
             chorusVoiceColor ?: MaterialTheme.colorScheme.tertiary
         else -> activeColor ?: MaterialTheme.colorScheme.primary
     }
+    val highlightInk = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
+        baseHighlightInk.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr)
+    } else {
+        baseHighlightInk
+    }
     val unlitInk = when {
-        isActive && voice == LyricsVoice.SOLO -> highlightInk.copy(alpha = 0.5f)
+        isActive && voice == LyricsVoice.SOLO -> baseHighlightInk.copy(alpha = 0.5f)
         voice == LyricsVoice.SOLO -> textColor ?: MaterialTheme.colorScheme.onSurface
-        else -> highlightInk.copy(alpha = if (isActive) 0.5f else 0.82f)
+        else -> baseHighlightInk.copy(alpha = if (isActive) 0.5f else 0.82f)
     }
 
     val chorusMarker = multiVoiceLayout && voice == LyricsVoice.CHORUS && line.text.isNotEmpty()

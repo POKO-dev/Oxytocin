@@ -43,7 +43,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -596,9 +598,9 @@ fun OxytocinSpringIconButton(
 internal val LocalTabTitleReveal = compositionLocalOf<State<Float>?> { null }
 
 private fun GraphicsLayerScope.applyTextMotionBlur(progress: Float) {
-    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.08f) {
-        val radius = progress * 5f * density
-        RenderEffect.createBlurEffect(radius, radius * 0.34f, Shader.TileMode.DECAL)
+    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.05f) {
+        val radius = (progress * 3.2f * density).coerceAtLeast(0.01f)
+        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL)
             .asComposeRenderEffect()
     } else null
 }
@@ -627,11 +629,22 @@ fun OxytocinBlurAnimatedText(
 ) {
     val blurProgress = remember { Animatable(0f) }
     val tabReveal = LocalTabTitleReveal.current
+    var hasRenderedOnce by remember { mutableStateOf(false) }
+    val enterDur = durationMs.coerceAtLeast(180)
     LaunchedEffect(text) {
+        if (!hasRenderedOnce) {
+            hasRenderedOnce = true
+            blurProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
         blurProgress.snapTo(1f)
         blurProgress.animateTo(
             targetValue = 0f,
-            animationSpec = tween(durationMillis = 220, easing = InfinityMotion.EasePhysical),
+            animationSpec = tween(
+                durationMillis = enterDur,
+                delayMillis = 65,
+                easing = InfinityMotion.EasePhysical,
+            ),
         )
     }
 
@@ -646,16 +659,15 @@ fun OxytocinBlurAnimatedText(
         contentAlignment = align,
         transitionSpec = {
             val slideSign = if (direction >= 0) 1 else -1
-            val enterDur = durationMs.coerceAtLeast(180)
-            val exitDur = 120
+            val exitDur = 85
             val transform: ContentTransform = (
-                fadeIn(tween(enterDur, delayMillis = 0, easing = InfinityMotion.EasePhysical)) +
-                    slideInVertically(tween(enterDur, delayMillis = 0, easing = InfinityMotion.EasePhysical)) { h ->
-                        (h * 0.18f * slideSign).toInt()
+                fadeIn(tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical)) +
+                    slideInVertically(tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical)) { h ->
+                        (h * 0.16f * slideSign).toInt()
                     } +
                     scaleIn(
-                        initialScale = 0.985f,
-                        animationSpec = tween(enterDur, delayMillis = 0, easing = InfinityMotion.EasePhysical),
+                        initialScale = 0.99f,
+                        animationSpec = tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical),
                     )
                 ) togetherWith (
                 fadeOut(tween(exitDur, easing = InfinityMotion.EaseExit)) +
@@ -862,7 +874,7 @@ fun OxytocinAudioQualityBadge(
     }
     val hdr = LocalOxytocinHdrConfig.current
     val resolvedAccent = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
-        resolved.accent.toOxytocinHdrColor(gain = 1.25f + 0.35f * hdr.glowIntensity, config = hdr)
+        resolved.accent.toOxytocinHdrRole(OxytocinHdrRole.BADGE_ACCENT, hdr)
     } else resolved.accent
 
     Row(

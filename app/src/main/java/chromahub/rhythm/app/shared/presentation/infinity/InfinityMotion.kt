@@ -150,6 +150,18 @@ object InfinityMotion {
     )
 
     fun <T> springSpec(): SpringSpec<T> = tactileSpring()
+
+    /** Critically-damped sheet lift/tuck spring — crisp and grounded with zero floppy bounce. */
+    fun <T> sheetSpring(): SpringSpec<T> = spring(
+        dampingRatio = 0.88f,
+        stiffness = 420f,
+    )
+
+    /** Tight settle spring for snapping dragged content cleanly back to rest. */
+    fun <T> settleSpring(): SpringSpec<T> = spring(
+        dampingRatio = 0.86f,
+        stiffness = 480f,
+    )
 }
 
 /**
@@ -192,40 +204,40 @@ fun Modifier.infinityPress(
 /** Navigation motion used by the app's destination transitions. */
 object OxytocinNavMotion {
     private val SmoothCurve = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-    private const val ENTER_MS = 260
-    private const val EXIT_MS = 190
-    private const val TAB_MS = 280
+    private const val ENTER_MS = 250
+    private const val EXIT_MS = 180
+    private const val TAB_MS = 260
 
     fun screenEnter(): EnterTransition =
         fadeIn(tween(ENTER_MS, easing = SmoothCurve)) +
             slideInVertically(tween(ENTER_MS, easing = SmoothCurve)) { h ->
-                (h * 0.028f).toInt()
+                (h * 0.022f).toInt()
             } +
             scaleIn(
-                initialScale = 0.986f,
+                initialScale = 0.988f,
                 animationSpec = tween(ENTER_MS, easing = SmoothCurve),
             )
 
     fun screenExit(): ExitTransition =
         fadeOut(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) +
-            scaleOut(targetScale = 0.986f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
+            scaleOut(targetScale = 0.988f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
 
     fun popEnter(): EnterTransition =
-        fadeIn(tween(220, easing = SmoothCurve)) +
-            scaleIn(initialScale = 0.985f, animationSpec = tween(220, easing = SmoothCurve))
+        fadeIn(tween(210, easing = SmoothCurve)) +
+            scaleIn(initialScale = 0.988f, animationSpec = tween(210, easing = SmoothCurve))
 
     fun popExit(): ExitTransition =
         fadeOut(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) +
             slideOutVertically(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) { h ->
-                (h * 0.028f).toInt()
+                (h * 0.022f).toInt()
             } +
-            scaleOut(targetScale = 0.986f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
+            scaleOut(targetScale = 0.988f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
 
     fun horizontalEnter(fromLeft: Boolean): EnterTransition {
         val sign = if (fromLeft) -1 else 1
         return fadeIn(tween(TAB_MS, easing = SmoothCurve)) +
             slideInHorizontally(tween(TAB_MS, easing = SmoothCurve)) { w ->
-                (w * 0.05f * sign).toInt()
+                (w * 0.045f * sign).toInt()
             }
     }
 
@@ -233,7 +245,7 @@ object OxytocinNavMotion {
         val sign = if (toRight) 1 else -1
         return fadeOut(tween(TAB_MS, easing = SmoothCurve)) +
             slideOutHorizontally(tween(TAB_MS, easing = SmoothCurve)) { w ->
-                (w * 0.05f * sign).toInt()
+                (w * 0.045f * sign).toInt()
             }
     }
 }

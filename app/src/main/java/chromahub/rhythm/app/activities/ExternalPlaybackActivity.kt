@@ -172,6 +172,10 @@ class ExternalPlaybackActivity : ComponentActivity() {
                 dynamicThemeSelectedId = "",
                 dynamicThemeBlendMode = rhythmThemesBlendMode
             ) {
+                val hdrConfig = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+                androidx.compose.runtime.LaunchedEffect(hdrConfig) {
+                    chromahub.rhythm.app.shared.presentation.infinity.applyWindowHdrMode(window, hdrConfig)
+                }
                 ExternalPlaybackBottomSheet(
                     musicViewModel = musicViewModel,
                     previewController = preview,

@@ -1067,7 +1067,7 @@ class AppSettings private constructor(context: Context) {
     private val _hdrScope = MutableStateFlow(prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING")
     val hdrScope: StateFlow<String> = _hdrScope.asStateFlow()
 
-    private val _hdrPeakHeadroom = MutableStateFlow(prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 3.5f))
+    private val _hdrPeakHeadroom = MutableStateFlow(prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 8.0f))
     val hdrPeakHeadroom: StateFlow<Float> = _hdrPeakHeadroom.asStateFlow()
 
     private val _hdrToneMapping = MutableStateFlow(prefs.getString(KEY_OXYTOCIN_HDR_TONE_MAPPING, "VIVID") ?: "VIVID")
@@ -3067,7 +3067,7 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     }
 
     fun setHdrPeakHeadroom(value: Float) {
-        val clamped = value.coerceIn(1.2f, 3.5f)
+        val clamped = value.coerceIn(1.2f, 8.0f)
         prefs.edit { putFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, clamped) }
         _hdrPeakHeadroom.value = clamped
     }
@@ -3099,19 +3099,25 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     }
 
     fun applyBestHdrPreset(detectedRatio: Float?) {
-        val optimalHeadroom = (detectedRatio?.coerceIn(2.0f, 3.2f) ?: 2.45f)
+        val optimalHeadroom = (detectedRatio?.coerceIn(2.0f, 8.0f) ?: 2.45f)
         prefs.edit {
             putString(KEY_OXYTOCIN_HDR_PRESET, "BEST")
             putFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, optimalHeadroom)
             putString(KEY_OXYTOCIN_HDR_TONE_MAPPING, "VIVID")
             putFloat(KEY_OXYTOCIN_HDR_GLOW_INTENSITY, 0.85f)
             putBoolean(KEY_OXYTOCIN_HDR_LYRICS_BADGES, true)
+            putBoolean(KEY_OXYTOCIN_12BIT_COLOR_ENABLED, true)
+            putString(KEY_OXYTOCIN_12BIT_COLOR_GAMUT, "DISPLAY_P3")
+            putBoolean(KEY_OXYTOCIN_12BIT_DITHERING, true)
         }
         _hdrPresetMode.value = "BEST"
         _hdrPeakHeadroom.value = optimalHeadroom
         _hdrToneMapping.value = "VIVID"
         _hdrGlowIntensity.value = 0.85f
         _hdrLyricsBadges.value = true
+        _twelveBitColorEnabled.value = true
+        _twelveBitColorGamut.value = "DISPLAY_P3"
+        _twelveBitDithering.value = true
     }
 
     fun setTwelveBitColorEnabled(enabled: Boolean) {
@@ -6501,7 +6507,7 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _cuteCatsEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CUTE_CATS_ENABLED, false)
         _experimentalHdrEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, false)
         _hdrScope.value = prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING"
-        _hdrPeakHeadroom.value = prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 3.5f)
+        _hdrPeakHeadroom.value = prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 8.0f)
         _hdrToneMapping.value = prefs.getString(KEY_OXYTOCIN_HDR_TONE_MAPPING, "VIVID") ?: "VIVID"
         _hdrGlowIntensity.value = prefs.getFloat(KEY_OXYTOCIN_HDR_GLOW_INTENSITY, 0.85f).coerceIn(0f, 1f)
         _hdrLyricsBadges.value = prefs.getBoolean(KEY_OXYTOCIN_HDR_LYRICS_BADGES, true)

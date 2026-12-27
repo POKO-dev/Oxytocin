@@ -150,7 +150,7 @@ fun SongOverflowBottomSheet(
 
     val primaryIconColor = palette.foreground.copy(alpha = 0.90f)
     val secondaryIconColor = palette.foreground.copy(alpha = 0.80f)
-    val tertiaryIconColor = palette.accent
+    val tertiaryIconColor = if (isFavorite == true) palette.accent else palette.foreground.copy(alpha = 0.88f)
     val errorIconColor = Color(0xFFFF6B6B)
 
     val actionVisibility = remember(isStreamingSong, hideDeleteAction, hideBlacklistAction) {
@@ -399,41 +399,61 @@ fun SongOverflowBottomSheet(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 if (canEditSong) {
-                    RhythmGroupedButton(
-                        size = RhythmButtonSize.Small,
-                        isFillMaxWidth = false
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RhythmButtonWeighted(
-                            onClick = {
-                                HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
-                                onPlay()
-                                onDismiss()
-                            },
-                            useWeight = false,
-                            size = RhythmButtonSize.Small,
-                            height = 44.dp,
-                            iconSize = 22.dp,
-                            isFirst = true,
-                            isLast = false,
-                            icon = RhythmIcons.Play,
-                            contentDescription = stringResource(R.string.action_play)
-                        )
-
-                        RhythmButtonWeighted(
+                        val editSrc = remember { MutableInteractionSource() }
+                        Surface(
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 onEditSong.invoke()
                                 onDismiss()
                             },
-                            useWeight = false,
-                            size = RhythmButtonSize.Small,
-                            height = 44.dp,
-                            iconSize = 22.dp,
-                            isFirst = false,
-                            isLast = true,
-                            icon = RhythmIcons.Edit,
-                            contentDescription = stringResource(R.string.bottomsheet_timer_edit)
-                        )
+                            modifier = Modifier
+                                .size(44.dp)
+                                .infinityPress(editSrc, pressedScale = 0.92f),
+                            shape = CircleShape,
+                            color = palette.fillCard,
+                            border = BorderStroke(0.5.dp, palette.borderSubtle),
+                            interactionSource = editSrc,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = RhythmIcons.Edit,
+                                    contentDescription = stringResource(R.string.bottomsheet_timer_edit),
+                                    tint = palette.foreground,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        val playSrc = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = {
+                                HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                onPlay()
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .infinityPress(playSrc, pressedScale = 0.92f),
+                            shape = playButtonShape,
+                            color = if (palette.isDark) Color.White else palette.foreground,
+                            contentColor = if (palette.isDark) Color(0xFF101218) else Color.White,
+                            interactionSource = playSrc,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = RhythmIcons.Play,
+                                    contentDescription = stringResource(R.string.action_play),
+                                    tint = if (palette.isDark) Color(0xFF101218) else Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
                     }
                 } else {
                     Surface(

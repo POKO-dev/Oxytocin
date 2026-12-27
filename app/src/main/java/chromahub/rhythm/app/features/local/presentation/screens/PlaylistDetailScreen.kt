@@ -27,6 +27,7 @@ import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -898,7 +899,7 @@ fun PlaylistDetailScreen(
                     visible = showSearchBar && !isTablet,
                     enter = expandVertically(
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMedium
                         )
                     ) + fadeIn(
@@ -906,7 +907,7 @@ fun PlaylistDetailScreen(
                     ),
                     exit = shrinkVertically(
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMedium
                         )
                     ) + fadeOut(
@@ -931,7 +932,7 @@ fun PlaylistDetailScreen(
                     visible = playlist.songs.isNotEmpty() && !isLandscapeTablet,
                     enter = expandVertically(
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMedium
                         )
                     ) + fadeIn(
@@ -939,7 +940,7 @@ fun PlaylistDetailScreen(
                     ),
                     exit = shrinkVertically(
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMedium
                         )
                     ) + fadeOut(
@@ -1325,7 +1326,7 @@ fun PlaylistDetailScreen(
                                     visible = showSearchBar,
                                     enter = expandVertically(
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            dampingRatio = 0.86f,
                                             stiffness = Spring.StiffnessMedium
                                         )
                                     ) + fadeIn(
@@ -1333,7 +1334,7 @@ fun PlaylistDetailScreen(
                                     ),
                                     exit = shrinkVertically(
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            dampingRatio = 0.86f,
                                             stiffness = Spring.StiffnessMedium
                                         )
                                     ) + fadeOut(
@@ -1677,7 +1678,7 @@ fun PlaylistDetailScreen(
                         var searchPressed by remember { mutableStateOf(false) }
                             val searchScale by animateFloatAsState(
                                 targetValue = if (searchPressed) 0.92f else 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                animationSpec = spring(dampingRatio = 0.86f),
                                 label = "searchScale"
                             )
                             LaunchedEffect(searchPressed) {
@@ -1723,7 +1724,7 @@ fun PlaylistDetailScreen(
                             var addPressed by remember { mutableStateOf(false) }
                             val addScale by animateFloatAsState(
                                 targetValue = if (addPressed) 0.94f else 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                animationSpec = spring(dampingRatio = 0.86f),
                                 label = "addScale"
                             )
                             LaunchedEffect(addPressed) {
@@ -1769,7 +1770,7 @@ fun PlaylistDetailScreen(
                             var selectPressed by remember { mutableStateOf(false) }
                             val selectScale by animateFloatAsState(
                                 targetValue = if (selectPressed) 0.92f else 1f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                animationSpec = spring(dampingRatio = 0.86f),
                                 label = "selectScale"
                             )
                             LaunchedEffect(selectPressed) {
@@ -1998,14 +1999,15 @@ fun PlaylistDetailScreen(
                                 .fillParentMaxHeight(),
                             contentAlignment = Alignment.Center
                         ) {
-                            val cookieShape = rememberExpressiveShape(ExpressiveMaterialShape.COOKIE_12)
+                            val emptyPalette = InfinityTokens.palette()
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp),
                                 shape = RoundedCornerShape(28.dp),
+                                border = BorderStroke(0.5.dp, emptyPalette.borderSubtle),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                    containerColor = emptyPalette.fillCard
                                 )
                             ) {
                                 Column(
@@ -2015,8 +2017,8 @@ fun PlaylistDetailScreen(
                                         .padding(horizontal = 28.dp, vertical = 32.dp)
                                 ) {
                                     Surface(
-                                        shape = cookieShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = CircleShape,
+                                        color = emptyPalette.foreground.copy(alpha = 0.08f),
                                         modifier = Modifier.size(72.dp)
                                     ) {
                                         Box(
@@ -2026,7 +2028,7 @@ fun PlaylistDetailScreen(
                                             Icon(
                                                 imageVector = RhythmIcons.MusicNote,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                tint = emptyPalette.foreground.copy(alpha = 0.85f),
                                                 modifier = Modifier.size(34.dp)
                                             )
                                         }
@@ -2038,7 +2040,7 @@ fun PlaylistDetailScreen(
                                         text = if (searchQuery.isNotEmpty()) context.getString(R.string.nav_no_matching_songs) else context.getString(R.string.playlist_no_songs_yet),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = emptyPalette.foreground,
                                         textAlign = TextAlign.Center
                                     )
 
@@ -2047,7 +2049,7 @@ fun PlaylistDetailScreen(
                                     Text(
                                         text = if (searchQuery.isNotEmpty()) context.getString(R.string.playlist_search_no_matches_desc) else context.getString(R.string.playlist_no_songs_yet_desc),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = emptyPalette.mutedForeground,
                                         textAlign = TextAlign.Center,
                                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.3
                                     )
@@ -2267,7 +2269,7 @@ fun PlaylistDetailScreen(
                             val removeScale by animateFloatAsState(
                                 targetValue = if (removePressed) 0.88f else 1f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    dampingRatio = 0.86f,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "removeScale"
@@ -2318,7 +2320,7 @@ fun PlaylistDetailScreen(
                             val addScale by animateFloatAsState(
                                 targetValue = if (addPressed) 0.94f else 1f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    dampingRatio = 0.86f,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "addScale"
@@ -2367,7 +2369,7 @@ fun PlaylistDetailScreen(
                             val searchScale by animateFloatAsState(
                                 targetValue = if (searchPressed) 0.88f else 1f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    dampingRatio = 0.86f,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "searchScale"
@@ -2730,7 +2732,7 @@ private fun AnimateIn(
     val scale by animateFloatAsState(
         targetValue = if (visible) 1f else 0.95f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessLow
         ),
         label = "scale"
@@ -2856,7 +2858,7 @@ fun PlaylistSongItem(
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "selectionContainerColor"
@@ -2866,7 +2868,7 @@ fun PlaylistSongItem(
     val itemScale by animateFloatAsState(
         targetValue = if (isDragging) 1.005f else if (isReorderMode || isMultiSelectMode) 0.98f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "itemScale"
@@ -2876,7 +2878,7 @@ fun PlaylistSongItem(
     val itemElevation by animateDpAsState(
         targetValue = if (isDragging) 0.dp else if (isReorderMode) 1.dp else 2.dp,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "itemElevation"
@@ -2911,13 +2913,13 @@ fun PlaylistSongItem(
                 visible = isMultiSelectMode,
                 enter = expandHorizontally(
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        dampingRatio = 0.86f,
                         stiffness = Spring.StiffnessMedium
                     )
                 ) + fadeIn(),
                 exit = shrinkHorizontally(
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        dampingRatio = 0.86f,
                         stiffness = Spring.StiffnessMedium
                     )
                 ) + fadeOut()

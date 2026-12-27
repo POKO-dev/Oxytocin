@@ -113,7 +113,7 @@ fun ShapePresetsBottomSheet(
                     val scale by animateFloatAsState(
                         targetValue = if (isPressed) 0.96f else 1f,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessLow
                         ),
                         label = "preset_scale"

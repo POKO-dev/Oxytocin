@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -86,8 +87,9 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.util.EnhancedLyricLine
 import chromahub.rhythm.app.util.EnhancedWord
 import chromahub.rhythm.app.util.LyricLine
@@ -302,8 +304,12 @@ fun MochyInfinityLyricsView(
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     val hdr = LocalOxytocinHdrConfig.current
-    val activeLyricColor = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
-        Color.White.toOxytocinHdrColor(gain = 1.15f + 0.45f * hdr.glowIntensity, config = hdr)
+    val lyricsHdrOn = hdr.uiHdrActive && hdr.hdrLyricsAndBadges
+    val activeLyricColor = if (lyricsHdrOn) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr)
+    } else Color.White
+    val activeLyricGlowColor = if (lyricsHdrOn) {
+        Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_GLOW, hdr)
     } else Color.White
 
     // Parse word-by-word, line-synced, or plain lyrics off the main thread
@@ -636,6 +642,7 @@ fun MochyInfinityLyricsView(
                                     visible = visible,
                                     positionProvider = { livePositionMs.longValue },
                                     horizontalAlign = horizontalAlign,
+                                    dotColor = activeLyricColor,
                                 )
                             }
 
@@ -688,6 +695,7 @@ fun MochyInfinityLyricsView(
                                             baseLineHeight = baseLineHeight,
                                             textAlignment = textAlignment,
                                             activeColor = activeLyricColor,
+                                            glowColor = activeLyricGlowColor,
                                         )
                                     } else {
                                         Text(
@@ -714,6 +722,7 @@ fun MochyInfinityLyricsView(
                                                 baseLineHeight = baseLineHeight * 0.78f,
                                                 textAlignment = textAlignment,
                                                 activeColor = activeLyricColor.copy(alpha = 0.68f),
+                                                glowColor = activeLyricGlowColor.copy(alpha = 0.68f),
                                             )
                                         } else {
                                             Text(
@@ -804,7 +813,11 @@ fun MochyInfinityLyricsView(
                                             fontWeight = FontWeight.Bold,
                                             shadow = if (state == MochyLineState.ACTIVE) {
                                                 Shadow(
-                                                    color = Color.White.copy(alpha = 0.34f),
+                                                    color = if (lyricsHdrOn) {
+                                                        activeLyricGlowColor.copy(alpha = 0.42f)
+                                                    } else {
+                                                        Color.White.copy(alpha = 0.34f)
+                                                    },
                                                     offset = Offset.Zero,
                                                     blurRadius = 16f,
                                                 )
@@ -908,9 +921,12 @@ private fun ActiveWordLineText(
     baseLineHeight: androidx.compose.ui.unit.TextUnit,
     textAlignment: TextAlign,
     activeColor: Color = Color.White,
+    glowColor: Color = activeColor,
 ) {
     val posMs = posMsProvider()
-    val annotated = remember(enhanced, posMs, activeColor) {
+    val annotated = remember(enhanced, posMs, activeColor, glowColor) {
+        val unlitBase = Color.White.copy(alpha = 0.36f)
+        val litSweepTarget = glowColor.copy(alpha = activeColor.alpha)
         buildAnnotatedString {
             enhanced.words.forEachIndexed { wIdx, w ->
                 val nextWordStart = enhanced.words.getOrNull(wIdx + 1)?.timestamp
@@ -922,19 +938,23 @@ private fun ActiveWordLineText(
                 }
                 val spanLen = (effectiveEnd - w.timestamp).coerceAtLeast(1L).toFloat()
                 val wordProgress = ((posMs - w.timestamp).toFloat() / spanLen).coerceIn(0f, 1f)
-                val wordAlpha = when {
-                    posMs >= effectiveEnd -> 1f
-                    posMs < w.timestamp -> 0.36f
-                    else -> 0.36f + 0.64f * smoothstep(wordProgress)
+                val wordColor = when {
+                    posMs >= effectiveEnd -> activeColor
+                    posMs < w.timestamp -> unlitBase
+                    else -> chromahub.rhythm.app.shared.presentation.infinity.hdrLerp(
+                        unlitBase,
+                        litSweepTarget,
+                        smoothstep(wordProgress),
+                    )
                 }
                 val glowing = posMs in w.timestamp..effectiveEnd
                 withStyle(
                     SpanStyle(
-                        color = activeColor.copy(alpha = activeColor.alpha * wordAlpha),
+                        color = wordColor,
                         fontWeight = FontWeight.Bold,
                         shadow = if (glowing) {
                             Shadow(
-                                color = activeColor.copy(alpha = 0.52f * wordProgress),
+                                color = glowColor.copy(alpha = 0.56f * wordProgress),
                                 offset = Offset.Zero,
                                 blurRadius = 18f,
                             )
@@ -972,6 +992,7 @@ private fun MochyInterludeDots(
     visible: Boolean,
     positionProvider: () -> Long,
     horizontalAlign: Alignment.Horizontal,
+    dotColor: Color = Color.White,
 ) {
     if (!visible) return
     val span = (endMs - startMs).coerceAtLeast(1L)
@@ -1030,7 +1051,7 @@ private fun MochyInterludeDots(
                             scaleY = dotScale
                         }
                         .clip(CircleShape)
-                        .background(Color.White, CircleShape),
+                        .background(dotColor, CircleShape),
                 )
             }
         }
@@ -1046,6 +1067,13 @@ fun MochyMiniLyricsTicker(
     isActiveLyric: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val tickerColor = when {
+        isActiveLyric && hdr.uiHdrActive && hdr.hdrLyricsAndBadges ->
+            Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr)
+        isActiveLyric -> Color.White
+        else -> Color.White.copy(alpha = 0.72f)
+    }
     AnimatedContent(
         targetState = text,
         transitionSpec = {
@@ -1067,7 +1095,7 @@ fun MochyMiniLyricsTicker(
                 fontWeight = if (isActiveLyric) FontWeight.Bold else FontWeight.Medium,
                 letterSpacing = (-0.1).sp,
             ),
-            color = if (isActiveLyric) Color.White else Color.White.copy(alpha = 0.72f),
+            color = tickerColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

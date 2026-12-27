@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientColors
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
@@ -410,6 +414,12 @@ fun StyledProgressBar(
     onSeekFinished: (() -> Unit)? = null
 ) {
     val density = LocalDensity.current
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedProgressColor = if (hdr.uiHdrActive) {
+        progressColor.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        progressColor
+    }
 
     val latestOnSeek by rememberUpdatedState(onSeek)
     val latestOnSeekFinished by rememberUpdatedState(onSeekFinished)
@@ -495,7 +505,7 @@ fun StyledProgressBar(
             ProgressStyle.NORMAL -> NormalProgressBar(
                 progress = displayProgress,
                 modifier = Modifier.fillMaxWidth(),
-                progressColor = progressColor,
+                progressColor = resolvedProgressColor,
                 trackColor = trackColor,
                 height = height,
                 isPlaying = isPlaying,
@@ -514,15 +524,15 @@ fun StyledProgressBar(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = enabled && onSeek != null,
                         isPlaying = isPlaying && animated,
-                        activeTrackColor = progressColor,
+                        activeTrackColor = resolvedProgressColor,
                         inactiveTrackColor = trackColor,
-                        thumbColor = progressColor
+                        thumbColor = resolvedProgressColor
                     )
                 } else {
                     WavyProgressBar(
                         progress = displayProgress,
                         modifier = Modifier.fillMaxWidth(),
-                        progressColor = progressColor,
+                        progressColor = resolvedProgressColor,
                         trackColor = trackColor,
                         height = height,
                         isPlaying = isPlaying && animated,
@@ -534,7 +544,7 @@ fun StyledProgressBar(
             ProgressStyle.ROUNDED -> RoundedProgressBar(
                 progress = displayProgress,
                 modifier = Modifier.fillMaxWidth(),
-                progressColor = progressColor,
+                progressColor = resolvedProgressColor,
                 trackColor = trackColor,
                 height = height,
                 isPlaying = isPlaying,
@@ -547,7 +557,7 @@ fun StyledProgressBar(
             ProgressStyle.THIN -> ThinProgressBar(
                 progress = displayProgress,
                 modifier = Modifier.fillMaxWidth(),
-                progressColor = progressColor,
+                progressColor = resolvedProgressColor,
                 trackColor = trackColor,
                 isPlaying = isPlaying,
                 showThumb = showThumb,
@@ -559,7 +569,7 @@ fun StyledProgressBar(
             ProgressStyle.THICK -> ThickProgressBar(
                 progress = displayProgress,
                 modifier = Modifier.fillMaxWidth(),
-                progressColor = progressColor,
+                progressColor = resolvedProgressColor,
                 trackColor = trackColor,
                 isPlaying = isPlaying,
                 showThumb = showThumb,
@@ -583,7 +593,7 @@ fun StyledProgressBar(
             ProgressStyle.SEGMENTED -> SegmentedProgressBar(
                 progress = displayProgress,
                 modifier = Modifier.fillMaxWidth(),
-                progressColor = progressColor,
+                progressColor = resolvedProgressColor,
                 trackColor = trackColor,
                 height = height,
                 isPlaying = isPlaying,
@@ -925,11 +935,21 @@ private fun GradientProgressBar(
     rotateThumbWhenPlaying: Boolean = false,
     isInteracting: Boolean = false
 ) {
-    val gradientColors = listOf(
+    val hdr = LocalOxytocinHdrConfig.current
+    val rawGradient = listOf(
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.secondary,
         MaterialTheme.colorScheme.tertiary
     )
+    val gradientColors = if (hdr.uiHdrActive) {
+        hdrGradientColors(
+            listOf(
+                rawGradient[0].toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr),
+                rawGradient[1].toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr),
+                rawGradient[2].toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr),
+            ),
+        )
+    } else rawGradient
     val actualHeight = height.coerceAtLeast(6.dp)
     val progressCoerced = progress.coerceIn(0f, 1f)
 
@@ -1538,11 +1558,13 @@ private fun GradientCircularProgress(
                 
                 drawArc(
                     brush = Brush.sweepGradient(
-                        colors = listOf(
-                            progressColor,
-                            progressColor.copy(alpha = 0.7f),
-                            progressColor.copy(alpha = 0.9f),
-                            progressColor
+                        colors = hdrGradientColors(
+                            listOf(
+                                progressColor,
+                                progressColor.copy(alpha = 0.7f),
+                                progressColor.copy(alpha = 0.9f),
+                                progressColor,
+                            ),
                         ),
                         center = center
                     ),

@@ -53,6 +53,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import chromahub.rhythm.app.network.AppleMusicCanvasProvider
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import java.io.File
 import java.util.Locale
 
@@ -92,6 +93,8 @@ fun CanvasArtworkPlayer(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val hdr = LocalOxytocinHdrConfig.current
+    val allowHdrVideo = hdr.contentHdrActive
     val primary = primaryUrl?.takeIf { it.isNotBlank() }
     val fallback = fallbackUrl?.takeIf { it.isNotBlank() }
     val initial = primary ?: fallback ?: return
@@ -134,7 +137,23 @@ fun CanvasArtworkPlayer(
         DefaultMediaSourceFactory(DefaultDataSource.Factory(context.applicationContext))
     }
 
-    val exoPlayer = remember(initial) {
+    val trackSelector = remember(initial) {
+        DefaultTrackSelector(context.applicationContext).apply {
+            parameters = buildUponParameters()
+                .setForceHighestSupportedBitrate(true)
+                .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                .apply {
+                    if (!allowHdrVideo) {
+                        setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
+                    } else {
+                        setPreferredVideoMimeType(null)
+                    }
+                }
+                .build()
+        }
+    }
+
+    val exoPlayer = remember(initial, trackSelector) {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(2_000, 6_000, 500, 1_000)
             .setPrioritizeTimeOverSizeThresholds(true)
@@ -143,14 +162,6 @@ fun CanvasArtworkPlayer(
         val renderersFactory = DefaultRenderersFactory(context.applicationContext).apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             setEnableDecoderFallback(true)
-        }
-
-        val trackSelector = DefaultTrackSelector(context.applicationContext).apply {
-            parameters = buildUponParameters()
-                .setForceHighestSupportedBitrate(true)
-                .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
-                .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
-                .build()
         }
 
         ExoPlayer.Builder(context.applicationContext, renderersFactory)
@@ -169,6 +180,14 @@ fun CanvasArtworkPlayer(
                 repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = effectivePlaying
             }
+    }
+
+    LaunchedEffect(trackSelector, allowHdrVideo) {
+        trackSelector.parameters = trackSelector.buildUponParameters()
+            .setForceHighestSupportedBitrate(true)
+            .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            .setPreferredVideoMimeType(if (allowHdrVideo) null else MimeTypes.VIDEO_H264)
+            .build()
     }
 
     DisposableEffect(lifecycleOwner) {

@@ -397,7 +397,7 @@ fun ArtistDetailScreen(
                                 .background(
                                     Brush.radialGradient(
                                         colors = listOf(
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                            artistPalette.accent.copy(alpha = 0.24f),
                                             Color.Transparent
                                         )
                                     )
@@ -417,7 +417,7 @@ fun ArtistDetailScreen(
                                 .background(
                                     Brush.radialGradient(
                                         colors = listOf(
-                                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f),
+                                            artistPalette.foreground.copy(alpha = 0.12f),
                                             Color.Transparent
                                         )
                                     )
@@ -623,7 +623,7 @@ fun ArtistDetailScreen(
                                             .padding(vertical = 24.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        M3CircularLoader(modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 4f)
+                                        M3CircularLoader(modifier = Modifier.size(48.dp), color = artistPalette.foreground, strokeWidth = 4f)
                                     }
                                 }
                             }
@@ -1492,7 +1492,7 @@ private fun AnimateIn(modifier: Modifier = Modifier, content: @Composable () -> 
     LaunchedEffect(Unit) { visible = true }
 
     val alpha by animateFloatAsState(targetValue = if (visible) 1f else 0f, animationSpec = tween(durationMillis = 300, delayMillis = 50), label = "alpha")
-    val scale by animateFloatAsState(targetValue = if (visible) 1f else 0.98f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "scale")
+    val scale by animateFloatAsState(targetValue = if (visible) 1f else 0.98f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f), label = "scale")
 
     Box(modifier = modifier.graphicsLayer(alpha = alpha, scaleX = scale, scaleY = scale)) {
         content()

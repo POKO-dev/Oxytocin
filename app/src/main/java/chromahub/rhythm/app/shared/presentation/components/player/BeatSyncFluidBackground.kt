@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import chromahub.rhythm.app.infrastructure.audio.haptics.MusicHapticsController
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -49,6 +51,9 @@ uniform float3 lobes;
 uniform float morph;
 uniform float dim;
 uniform float2 tone;
+uniform float hdrGain;
+uniform float toneMode;
+uniform float ditherScale;
 
 float2 rotateAt(float2 p, float2 c, float a) {
     float co = cos(a), s = sin(a);
@@ -67,6 +72,10 @@ half3 blendCovers(float2 uv, float q) {
     if (morph >= 0.999) return a;
     half3 b = prevArt.eval(clamp(cropped * prevSize, float2(0.5), prevSize - 0.5)).rgb;
     return mix(b, a, half(morph));
+}
+
+float ign(float2 p) {
+    return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715))));
 }
 
 half4 main(float2 fragCoord) {
@@ -89,10 +98,31 @@ half4 main(float2 fragCoord) {
     half3 col = mix(base, top, half(0.45));
     col = mix(col, bot, half(0.45));
 
-    half lum = dot(col, half3(0.299, 0.587, 0.114));
-    col = clamp(mix(half3(lum), col, half(tone.y)), half(0.0), half(1.0));
-    col = clamp(col * half(tone.x * dim), half(0.0), half(1.0));
-    return half4(col, half(1.0));
+    float3 rgb = max(float3(col), float3(0.0));
+    float lum = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    rgb = mix(float3(lum), rgb, tone.y);
+    rgb = max(rgb, float3(0.0)) * (tone.x * dim);
+
+    if (toneMode > 0.5 && toneMode < 1.5) {
+        rgb = pow(max(rgb, float3(0.0)), float3(1.12));
+    } else if (toneMode >= 1.5) {
+        float l = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+        rgb = mix(float3(l), rgb, 1.16);
+    }
+
+    if (hdrGain > 1.005) {
+        float peak = max(rgb.r, max(rgb.g, rgb.b));
+        float shoulder = smoothstep(0.18, 0.78, peak);
+        rgb *= mix(1.0, min(hdrGain, 2.8), shoulder);
+    } else {
+        rgb = clamp(rgb, float3(0.0), float3(1.0));
+    }
+
+    if (ditherScale > 0.0) {
+        float dither = (ign(fragCoord) + ign(fragCoord + float2(7.0, 13.0)) - 1.0) * ditherScale;
+        rgb = max(rgb + dither, float3(0.0));
+    }
+    return half4(half3(rgb), half(1.0));
 }
 """
 
@@ -114,6 +144,7 @@ fun BeatSyncFluidBackground(
         return
     }
 
+    val hdr = LocalOxytocinHdrConfig.current
     val shader = remember { runCatching { RuntimeShader(FLOW_AGSL) }.getOrNull() }
     if (shader == null) {
         Box(modifier = modifier.fillMaxSize())
@@ -223,6 +254,9 @@ fun BeatSyncFluidBackground(
         shader.setFloatUniform("morph", morph)
         shader.setFloatUniform("dim", dimAlpha)
         shader.setFloatUniform("tone", 1.0f + smoothedEnergy * 0.18f, 1.45f + smoothedEnergy * 0.25f)
+        shader.setFloatUniform("hdrGain", hdr.linearExposureFor(OxytocinHdrRole.BACKDROP))
+        shader.setFloatUniform("toneMode", if (hdr.contentHdrActive) hdr.toneModeFloat else 0f)
+        shader.setFloatUniform("ditherScale", hdr.agslDitherScale)
 
         drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)

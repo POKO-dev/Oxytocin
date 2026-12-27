@@ -90,13 +90,14 @@ fun M3Placeholder(
         M3PlaceholderType.GENERAL -> MaterialSymbolIcon("audio_file", filled = true)
     }
     
-    val containerColor = getColorForName(name, MaterialTheme.colorScheme.surfaceVariant)
+    val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
+    val containerColor = getColorForName(name, palette.fillCard, palette.isDark)
 
     Surface(
         modifier = modifier.aspectRatio(1f),
         shape = finalShape,
         color = containerColor,
-        tonalElevation = 1.dp
+        tonalElevation = 0.dp
     ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
@@ -109,33 +110,38 @@ fun M3Placeholder(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(iconSize),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = palette.mutedForeground.copy(alpha = 0.72f)
             )
         }
     }
 }
 
 /**
- * Generate a consistent color based on the name
+ * Generate a consistent refined low-saturation smoked-glass tone based on the name
  */
-@Composable
-private fun getColorForName(name: String?, fallbackColor: Color): Color {
+private fun getColorForName(name: String?, fallbackColor: Color, isDark: Boolean): Color {
     if (name.isNullOrBlank()) {
         return fallbackColor
     }
-    
-    val seed = name.hashCode()
-    val random = Random(seed)
-    
-    // Generate a color in the same palette as the theme
-    val baseColors = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.tertiaryContainer,
-        MaterialTheme.colorScheme.surfaceVariant
-    )
-    
-    return baseColors[random.nextInt(baseColors.size)]
+    val paletteColors = if (isDark) {
+        listOf(
+            Color(0xFF1D202A),
+            Color(0xFF211E28),
+            Color(0xFF1B2326),
+            Color(0xFF242126),
+            Color(0xFF1E222B),
+        )
+    } else {
+        listOf(
+            Color(0xFFE7E9EF),
+            Color(0xFFECEAF0),
+            Color(0xFFE6ECEC),
+            Color(0xFFEEEAE8),
+            Color(0xFFE8EBF0),
+        )
+    }
+    val index = ((name.hashCode() % paletteColors.size) + paletteColors.size) % paletteColors.size
+    return paletteColors[index]
 }
 
 /**

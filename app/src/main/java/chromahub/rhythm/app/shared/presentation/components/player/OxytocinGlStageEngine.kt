@@ -15,8 +15,10 @@ import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.Build
 import android.os.SystemClock
 import android.graphics.Outline
+import android.view.SurfaceControl
 import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.compose.runtime.Immutable
@@ -30,6 +32,7 @@ import java.nio.ShortBuffer
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
+import javax.microedition.khronos.egl.EGLSurface
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.cos
@@ -344,6 +347,7 @@ uniform float uAlpha;
 uniform float uSpecPower;
 uniform float uSpecStrength;
 uniform float uRimStrength;
+uniform float uHdrGain;
 out vec4 fragColor;
 void main() {
     vec3 N = normalize(vNormal);
@@ -367,8 +371,15 @@ void main() {
     lit += mix(vec3(0.66, 0.74, 0.94), uColor, 0.35) * fresnel;
     lit += uEmissive;
 
-    // Gentle tone-mapping so highlights stay architectural and creamy, never clipped neon
-    lit = lit / (vec3(1.0) + lit * 0.22);
+    // Gentle tone-mapping in SDR; relax ceiling proportionally on real FP16 scRGB surfaces
+    if (uHdrGain > 1.01) {
+        float peak = max(lit.r, max(lit.g, lit.b));
+        float shoulder = smoothstep(0.35, 1.15, peak);
+        lit *= mix(1.0, uHdrGain, shoulder * 0.65);
+        lit = lit / (vec3(1.0) + lit * (0.22 / uHdrGain));
+    } else {
+        lit = lit / (vec3(1.0) + lit * 0.22);
+    }
     fragColor = vec4(lit, uAlpha);
 }
 """
@@ -383,6 +394,7 @@ uniform float uRadius;
 uniform vec2 uHeadXZ;
 uniform float uHeadYaw;
 uniform float uShowBeam;
+uniform float uHdrGain;
 out vec4 fragColor;
 void main() {
     float dist = length(vWorldPos.xz);
@@ -419,6 +431,9 @@ void main() {
     }
 
     vec3 col = base + vec3(0.78, 0.82, 0.92) * (rings + axX + axZ) + uAccent * (wave + beam);
+    if (uHdrGain > 1.01) {
+        col += uAccent * (wave + beam) * ((uHdrGain - 1.0) * 0.6);
+    }
     fragColor = vec4(col, edgeFade * 0.96);
 }
 """
@@ -480,6 +495,8 @@ class OxytocinGlStageRenderer(
     @Volatile var telemetry: OxytocinAudioTelemetrySnapshot = OxytocinAudioTelemetrySnapshot()
     @Volatile var accentRgb: FloatArray = floatArrayOf(0.58f, 0.74f, 0.96f)
     @Volatile var draggingListener: Boolean = false
+    @Volatile var hdrHeadroom: Float = 1f
+    @Volatile var isHdrSurface: Boolean = false
 
     private var meshProg = 0
     private var floorProg = 0
@@ -488,11 +505,13 @@ class OxytocinGlStageRenderer(
     private var uMvp = 0; private var uModel = 0; private var uNormalMat = 0
     private var uCamPos = 0; private var uColor = 0; private var uEmissive = 0
     private var uAlpha = 0; private var uSpecPower = 0; private var uSpecStrength = 0; private var uRimStrength = 0
+    private var uHdrGain = 0
 
     // Floor shader uniform locations
     private var fMvp = 0; private var fModel = 0; private var fNormalMat = 0
     private var fAccent = 0; private var fBeat = 0; private var fRadius = 0
     private var fHeadXZ = 0; private var fHeadYaw = 0; private var fShowBeam = 0
+    private var fHdrGain = 0
 
     private lateinit var sphere: GlMesh
     private lateinit var cylinder: GlMesh
@@ -544,6 +563,7 @@ class OxytocinGlStageRenderer(
         uSpecPower = GLES30.glGetUniformLocation(meshProg, "uSpecPower")
         uSpecStrength = GLES30.glGetUniformLocation(meshProg, "uSpecStrength")
         uRimStrength = GLES30.glGetUniformLocation(meshProg, "uRimStrength")
+        uHdrGain = GLES30.glGetUniformLocation(meshProg, "uHdrGain")
 
         fMvp = GLES30.glGetUniformLocation(floorProg, "uMvp")
         fModel = GLES30.glGetUniformLocation(floorProg, "uModel")
@@ -554,6 +574,7 @@ class OxytocinGlStageRenderer(
         fHeadXZ = GLES30.glGetUniformLocation(floorProg, "uHeadXZ")
         fHeadYaw = GLES30.glGetUniformLocation(floorProg, "uHeadYaw")
         fShowBeam = GLES30.glGetUniformLocation(floorProg, "uShowBeam")
+        fHdrGain = GLES30.glGetUniformLocation(floorProg, "uHdrGain")
 
         sphere = StageGeometryBuilder.createSphere(20, 28)
         cylinder = StageGeometryBuilder.createCylinder(36)
@@ -632,6 +653,9 @@ class OxytocinGlStageRenderer(
         }
     }
 
+    private fun effectiveHdrGain(): Float =
+        if (isHdrSurface && hdrHeadroom > 1.01f) hdrHeadroom.coerceIn(1f, 4f) else 1f
+
     private fun drawFloor(radius: Float, beat: Float, headX: Float, headZ: Float, headYawRad: Float, showBeam: Boolean, acc: FloatArray) {
         GLES30.glUseProgram(floorProg)
         GLES30.glDepthMask(false)
@@ -648,6 +672,7 @@ class OxytocinGlStageRenderer(
         GLES30.glUniform2f(fHeadXZ, headX, headZ)
         GLES30.glUniform1f(fHeadYaw, headYawRad)
         GLES30.glUniform1f(fShowBeam, if (showBeam) 1f else 0f)
+        GLES30.glUniform1f(fHdrGain, effectiveHdrGain())
         floorQuad.draw()
         GLES30.glDepthMask(true)
     }
@@ -655,6 +680,7 @@ class OxytocinGlStageRenderer(
     private fun beginMeshPass() {
         GLES30.glUseProgram(meshProg)
         GLES30.glUniform3f(uCamPos, camPos[0], camPos[1], camPos[2])
+        GLES30.glUniform1f(uHdrGain, effectiveHdrGain())
     }
 
     private fun drawMesh(
@@ -1034,17 +1060,114 @@ class OxytocinGlStageRenderer(
 }
 
 /**
- * Hardware-rounded OpenGL ES 3.0 GLSurfaceView with MSAA fallback across Adreno/Mali/HyperOS GPUs.
+ * Hardware-rounded OpenGL ES 3.0 GLSurfaceView with FP16 scRGB / 10-bit Display P3 EGL negotiation,
+ * MSAA fallback across Adreno/Mali/HyperOS GPUs, and API 34+ extended-range brightness signaling.
  */
 class OxytocinGlStageView(
     context: Context,
     val stageRenderer: OxytocinGlStageRenderer,
     cornerRadiusPx: Float,
+    private val enableHdrSurface: Boolean = false,
 ) : GLSurfaceView(context) {
+
+    @Volatile
+    private var selectedColorspace: Int = 0
+
+    @Volatile
+    private var desiredHdrRatio: Float = 1f
+
+    @Volatile
+    private var lastAppliedRatio: Float = -1f
+
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(object : EGLConfigChooser {
             override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val count = IntArray(1)
+                fun tryConfig(attrs: IntArray): EGLConfig? {
+                    count[0] = 0
+                    configs[0] = null
+                    return if (egl.eglChooseConfig(display, attrs, configs, 1, count) && count[0] > 0) {
+                        configs[0]
+                    } else null
+                }
+
+                if (enableHdrSurface) {
+                    val extensions = runCatching {
+                        egl.eglQueryString(display, EGL10.EGL_EXTENSIONS).orEmpty()
+                    }.getOrDefault("")
+                    val hasKhrColorspace = extensions.contains("EGL_KHR_gl_colorspace")
+                    val hasFloatPixel = extensions.contains("EGL_EXT_pixel_format_float")
+                    val hasScrgb = extensions.contains("EGL_EXT_gl_colorspace_scrgb")
+                    val hasP3Passthrough = extensions.contains("EGL_EXT_gl_colorspace_display_p3_passthrough")
+
+                    // Priority 1: Real 16-bit FP16 scRGB HDR surface (> 1.0 extended range).
+                    if (hasKhrColorspace && hasFloatPixel && hasScrgb) {
+                        val fp16Msaa = intArrayOf(
+                            EGL10.EGL_RED_SIZE, 16,
+                            EGL10.EGL_GREEN_SIZE, 16,
+                            EGL10.EGL_BLUE_SIZE, 16,
+                            EGL10.EGL_ALPHA_SIZE, 16,
+                            EGL10.EGL_DEPTH_SIZE, 16,
+                            EGL_COLOR_COMPONENT_TYPE_EXT, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT,
+                            EGL10.EGL_SAMPLE_BUFFERS, 1,
+                            EGL10.EGL_SAMPLES, 4,
+                            EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                            EGL10.EGL_NONE,
+                        )
+                        val fp16NoMsaa = intArrayOf(
+                            EGL10.EGL_RED_SIZE, 16,
+                            EGL10.EGL_GREEN_SIZE, 16,
+                            EGL10.EGL_BLUE_SIZE, 16,
+                            EGL10.EGL_ALPHA_SIZE, 16,
+                            EGL10.EGL_DEPTH_SIZE, 16,
+                            EGL_COLOR_COMPONENT_TYPE_EXT, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT,
+                            EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                            EGL10.EGL_NONE,
+                        )
+                        val picked = tryConfig(fp16Msaa) ?: tryConfig(fp16NoMsaa)
+                        if (picked != null) {
+                            selectedColorspace = EGL_GL_COLORSPACE_SCRGB_EXT
+                            stageRenderer.isHdrSurface = true
+                            return picked
+                        }
+                    }
+
+                    // Priority 2: 10-bit Display P3 passthrough (0..1 wide gamut, not > 1.0 float).
+                    if (hasKhrColorspace && hasP3Passthrough) {
+                        val p10Msaa = intArrayOf(
+                            EGL10.EGL_RED_SIZE, 10,
+                            EGL10.EGL_GREEN_SIZE, 10,
+                            EGL10.EGL_BLUE_SIZE, 10,
+                            EGL10.EGL_ALPHA_SIZE, 2,
+                            EGL10.EGL_DEPTH_SIZE, 16,
+                            EGL10.EGL_SAMPLE_BUFFERS, 1,
+                            EGL10.EGL_SAMPLES, 4,
+                            EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                            EGL10.EGL_NONE,
+                        )
+                        val p10NoMsaa = intArrayOf(
+                            EGL10.EGL_RED_SIZE, 10,
+                            EGL10.EGL_GREEN_SIZE, 10,
+                            EGL10.EGL_BLUE_SIZE, 10,
+                            EGL10.EGL_ALPHA_SIZE, 2,
+                            EGL10.EGL_DEPTH_SIZE, 16,
+                            EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                            EGL10.EGL_NONE,
+                        )
+                        val picked = tryConfig(p10Msaa) ?: tryConfig(p10NoMsaa)
+                        if (picked != null) {
+                            selectedColorspace = EGL_GL_COLORSPACE_DISPLAY_P3_PASSTHROUGH_EXT
+                            stageRenderer.isHdrSurface = false
+                            return picked
+                        }
+                    }
+                }
+
+                // Guaranteed fallback: standard 8-8-8-8 MSAA -> safe 8-8-8-8.
+                selectedColorspace = 0
+                stageRenderer.isHdrSurface = false
                 val msaaAttrs = intArrayOf(
                     EGL10.EGL_RED_SIZE, 8,
                     EGL10.EGL_GREEN_SIZE, 8,
@@ -1053,25 +1176,46 @@ class OxytocinGlStageView(
                     EGL10.EGL_DEPTH_SIZE, 16,
                     EGL10.EGL_SAMPLE_BUFFERS, 1,
                     EGL10.EGL_SAMPLES, 4,
-                    EGL10.EGL_RENDERABLE_TYPE, 0x0040, // EGL_OPENGL_ES3_BIT
+                    EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
                     EGL10.EGL_NONE,
                 )
-                val configs = arrayOfNulls<EGLConfig>(1)
-                val count = IntArray(1)
-                if (egl.eglChooseConfig(display, msaaAttrs, configs, 1, count) && count[0] > 0 && configs[0] != null) {
-                    return configs[0]!!
-                }
+                tryConfig(msaaAttrs)?.let { return it }
                 val safeAttrs = intArrayOf(
                     EGL10.EGL_RED_SIZE, 8,
                     EGL10.EGL_GREEN_SIZE, 8,
                     EGL10.EGL_BLUE_SIZE, 8,
                     EGL10.EGL_ALPHA_SIZE, 8,
                     EGL10.EGL_DEPTH_SIZE, 16,
-                    EGL10.EGL_RENDERABLE_TYPE, 0x0040,
+                    EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
                     EGL10.EGL_NONE,
                 )
-                egl.eglChooseConfig(display, safeAttrs, configs, 1, count)
-                return configs[0] ?: throw IllegalStateException("No EGL ES 3.0 config available")
+                return tryConfig(safeAttrs) ?: throw IllegalStateException("No EGL ES 3.0 config available")
+            }
+        })
+        setEGLWindowSurfaceFactory(object : EGLWindowSurfaceFactory {
+            override fun createWindowSurface(
+                egl: EGL10,
+                display: EGLDisplay,
+                config: EGLConfig,
+                nativeWindow: Any,
+            ): EGLSurface? {
+                val cs = selectedColorspace
+                if (cs != 0) {
+                    val attrs = intArrayOf(EGL_GL_COLORSPACE_KHR, cs, EGL10.EGL_NONE)
+                    val hdrSurface = runCatching {
+                        egl.eglCreateWindowSurface(display, config, nativeWindow, attrs)
+                    }.getOrNull()
+                    if (hdrSurface != null && hdrSurface != EGL10.EGL_NO_SURFACE) {
+                        stageRenderer.isHdrSurface = (cs == EGL_GL_COLORSPACE_SCRGB_EXT)
+                        return hdrSurface
+                    }
+                }
+                stageRenderer.isHdrSurface = false
+                return egl.eglCreateWindowSurface(display, config, nativeWindow, null)
+            }
+
+            override fun destroySurface(egl: EGL10, display: EGLDisplay, surface: EGLSurface) {
+                egl.eglDestroySurface(display, surface)
             }
         })
         preserveEGLContextOnPause = true
@@ -1084,5 +1228,43 @@ class OxytocinGlStageView(
                 outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
             }
         }
+    }
+
+    fun updateHdrHeadroom(ratio: Float) {
+        desiredHdrRatio = ratio.coerceIn(1f, 8f)
+        applySurfaceHdrBrightness()
+    }
+
+    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, w: Int, h: Int) {
+        super.surfaceChanged(holder, format, w, h)
+        lastAppliedRatio = -1f
+        applySurfaceHdrBrightness()
+    }
+
+    private fun applySurfaceHdrBrightness() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val ratio = if (enableHdrSurface && stageRenderer.isHdrSurface) {
+            desiredHdrRatio.coerceIn(1f, 8f)
+        } else {
+            1f
+        }
+        if (lastAppliedRatio == ratio) return
+        runCatching {
+            val sc = surfaceControl ?: return
+            if (!sc.isValid) return
+            SurfaceControl.Transaction()
+                .setExtendedRangeBrightness(sc, ratio, ratio)
+                .apply()
+            lastAppliedRatio = ratio
+        }
+    }
+
+    private companion object {
+        const val EGL_OPENGL_ES3_BIT = 0x0040
+        const val EGL_GL_COLORSPACE_KHR = 0x309D
+        const val EGL_COLOR_COMPONENT_TYPE_EXT = 0x3339
+        const val EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT = 0x333B
+        const val EGL_GL_COLORSPACE_SCRGB_EXT = 0x3351
+        const val EGL_GL_COLORSPACE_DISPLAY_P3_PASSTHROUGH_EXT = 0x3490
     }
 }

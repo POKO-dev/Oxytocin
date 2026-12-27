@@ -87,8 +87,8 @@ object ImageUtils {
             
             canvas.drawText(letter, x, y, paint)
             
-            // Create a unique filename based on name and size
-            val filename = "placeholder_${safeName.hashCode()}_${size}.png"
+            // Versioned filename so previously cached neon placeholders refresh automatically
+            val filename = "placeholder_ox_${safeName.hashCode()}_${size}.png"
             val file = File(cacheDir, filename)
             
             // Check if file already exists
@@ -110,18 +110,19 @@ object ImageUtils {
     }
     
     /**
-     * Generates a consistent color based on the name
+     * Generates a refined low-saturation smoked-glass color based on the name
      */
     private fun getColorForName(name: String): Int {
-        val seed = name.hashCode()
-        val random = Random(seed)
-        
-        // Generate a vibrant color
-        val hue = random.nextFloat() * 360f
-        val saturation = 0.7f + random.nextFloat() * 0.3f
-        val value = 0.5f + random.nextFloat() * 0.3f
-        
-        return Color.HSVToColor(floatArrayOf(hue, saturation, value))
+        val swatches = intArrayOf(
+            0xFF1D202A.toInt(),
+            0xFF211E28.toInt(),
+            0xFF1B2326.toInt(),
+            0xFF242126.toInt(),
+            0xFF1E222B.toInt(),
+            0xFF22252F.toInt(),
+        )
+        val index = ((name.hashCode() % swatches.size) + swatches.size) % swatches.size
+        return swatches[index]
     }
     
     /**

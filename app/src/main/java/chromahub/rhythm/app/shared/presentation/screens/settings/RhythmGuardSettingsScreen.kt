@@ -619,7 +619,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                                             val isSelected = alertThresholdMinutes == option
                                             val cornerRadius by animateDpAsState(
                                                 targetValue = if (isSelected) 24.dp else 12.dp,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                                animationSpec = spring(dampingRatio = 0.86f),
                                                 label = "alertThresholdCornerRadius"
                                             )
                                             chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
@@ -686,7 +686,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                                             val isSelected = warningTimeoutMinutes == option
                                             val cornerRadius by animateDpAsState(
                                                 targetValue = if (isSelected) 24.dp else 12.dp,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                                animationSpec = spring(dampingRatio = 0.86f),
                                                 label = "warningTimeoutCornerRadius"
                                             )
                                             chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
@@ -749,7 +749,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                                             val isSelected = postTimeoutCooldownMinutes == option
                                             val cornerRadius by animateDpAsState(
                                                 targetValue = if (isSelected) 24.dp else 12.dp,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                                animationSpec = spring(dampingRatio = 0.86f),
                                                 label = "postTimeoutCooldownCornerRadius"
                                             )
                                             chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
@@ -812,7 +812,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                                             val isSelected = breakResumeMinutes == option
                                             val cornerRadius by animateDpAsState(
                                                 targetValue = if (isSelected) 24.dp else 12.dp,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                                animationSpec = spring(dampingRatio = 0.86f),
                                                 label = "breakResumeCornerRadius"
                                             )
                                             chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
@@ -881,7 +881,7 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                                             val isSelected = activeManualPreset == preset
                                             val cornerRadius by animateDpAsState(
                                                 targetValue = if (isSelected) 24.dp else 12.dp,
-                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                                animationSpec = spring(dampingRatio = 0.86f),
                                                 label = "presetCornerRadius"
                                             )
                                             chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(

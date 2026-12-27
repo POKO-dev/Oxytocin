@@ -229,32 +229,6 @@ class MainActivity : AppCompatActivity() {
         val startupIntent = intent
         
         setContent {
-            val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
-            val hdrPeakHeadroom by appSettings.hdrPeakHeadroom.collectAsState()
-            val hdrScope by appSettings.hdrScope.collectAsState()
-            val twelveBitColorEnabled by appSettings.twelveBitColorEnabled.collectAsState()
-            LaunchedEffect(experimentalHdrEnabled, hdrPeakHeadroom, hdrScope, twelveBitColorEnabled) {
-                runCatching {
-                    window.colorMode = when {
-                        experimentalHdrEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                            android.content.pm.ActivityInfo.COLOR_MODE_HDR
-                        experimentalHdrEnabled || twelveBitColorEnabled ->
-                            android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-                        else ->
-                            android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
-                    }
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                        val targetHeadroom = when {
-                            !experimentalHdrEnabled -> 1.0f
-                            hdrScope == "UI_ONLY" -> hdrPeakHeadroom.coerceIn(1.0f, 1.60f)
-                            else -> hdrPeakHeadroom.coerceIn(1.2f, 3.5f)
-                        }
-                        val lp = window.attributes
-                        lp.desiredHdrHeadroom = targetHeadroom
-                        window.attributes = lp
-                    }
-                }
-            }
             val useSystemTheme by themeViewModel.useSystemTheme.collectAsState()
             val darkMode by themeViewModel.darkMode.collectAsState()
             val amoledTheme by appSettings.amoledTheme.collectAsState()
@@ -305,6 +279,10 @@ class MainActivity : AppCompatActivity() {
                 dynamicThemeBlendMode = rhythmThemesBlendMode,
                 dynamicThemeEffectsEnabled = false
             ) {
+                val hdrConfig = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+                LaunchedEffect(hdrConfig) {
+                    chromahub.rhythm.app.shared.presentation.infinity.applyWindowHdrMode(window, hdrConfig)
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

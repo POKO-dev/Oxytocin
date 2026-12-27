@@ -303,7 +303,7 @@ private fun SongSelectionItem(
 ) {
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        animationSpec = spring(dampingRatio = 0.86f),
         label = "itemScale"
     )
 

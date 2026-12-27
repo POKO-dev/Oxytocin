@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -75,8 +76,13 @@ fun Modifier.oxytocinGlassSheen(
     }
     val buttonGlow = textureTarget != InfinityTextureTarget.BOTTOM_BAR && LocalButtonGlow.current
     val palette = InfinityTokens.palette()
-    val topLight = palette.topHighlight
-    val topTransparent = topLight.copy(alpha = 0f)
+    val hdr = LocalOxytocinHdrConfig.current
+    val topLight = if (hdr.uiHdrActive || hdr.twelveBitEnabled) {
+        palette.topHighlight.toOxytocinHdrRole(OxytocinHdrRole.SPECULAR_SHEEN, hdr)
+    } else {
+        palette.topHighlight
+    }
+    val topTransparent = topLight.hdrTransparent()
 
     return this
         .clip(shape)
@@ -179,14 +185,19 @@ fun Modifier.oxytocinGlassSheen(
                 }
             }
             if (buttonGlow && !isCardOrSheet) {
-                val light = palette.accent
+                val light = if (hdr.uiHdrActive || hdr.twelveBitEnabled) {
+                    palette.accent.toOxytocinHdrRole(OxytocinHdrRole.UI_GLOW, hdr)
+                } else {
+                    palette.accent
+                }
+                val lightTransparent = light.hdrTransparent()
                 val peak = if (palette.isDark) 0.40f else 0.28f
                 drawOutline(
                     outline = outline,
                     brush = Brush.radialGradient(
                         0f to light.copy(alpha = peak),
                         0.45f to light.copy(alpha = peak * 0.48f),
-                        1f to light.copy(alpha = 0f),
+                        1f to lightTransparent,
                         center = Offset(size.width * 0.19f, size.height * 0.08f),
                         radius = minOf(size.width * 0.76f, 86.dp.toPx()),
                     ),
@@ -215,6 +226,7 @@ fun Modifier.infinitySurfaceModifier(
     sheenVariant: InfinitySurfaceVariant = variant,
 ): Modifier {
     val palette = InfinityTokens.palette(clarity = clarity)
+    val hdr = LocalOxytocinHdrConfig.current
     val hazeWindow = LocalInfinityHazeWindow.current
     val sameWindow = hazeWindow == null || hazeWindow === LocalView.current.rootView
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
@@ -256,6 +268,7 @@ fun Modifier.infinitySurfaceModifier(
                 Modifier.hazeBlur(
                     input = HazeInput.Sources(state = hazeState),
                     style = style,
+                    performanceMode = if (hdr.uiHdrActive || hdr.twelveBitEnabled) HazePerformanceMode.Quality else null,
                 )
             } else {
                 Modifier.background(color = fallbackFill, shape = shape)

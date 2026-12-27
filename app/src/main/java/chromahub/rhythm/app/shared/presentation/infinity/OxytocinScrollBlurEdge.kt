@@ -64,11 +64,11 @@ internal fun Modifier.oxytocinProgressiveBackdropBlur(
             )
         }
     }
-    val hdrBackdrop = LocalOxytocinHdrConfig.current.contentHdrActive
+    val hdr = LocalOxytocinHdrConfig.current
     return hazeBlur(
         input = HazeInput.Sources(state = hazeState),
         style = style,
-        performanceMode = if (hdrBackdrop && fadeAtStart) HazePerformanceMode.Quality else null,
+        performanceMode = if (hdr.uiHdrActive || hdr.twelveBitEnabled) HazePerformanceMode.Quality else null,
     )
 }
 

@@ -10,16 +10,24 @@ package chromahub.rhythm.app.shared.presentation.components.player
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinQuickActionsGlass
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.chrisbanes.haze.HazeState
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
@@ -98,6 +106,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedTex
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.isDolbyAtmosOrSpatial
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -116,7 +125,8 @@ fun OxytocinSpatialStageSheet(
     onDismiss: () -> Unit,
 ) {
     BackHandler(enabled = visible, onBack = onDismiss)
-    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val dragOffset = remember { Animatable(0f) }
+    val sheetScope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -137,7 +147,7 @@ fun OxytocinSpatialStageSheet(
     // Signal, Stage and Drums.
     var modeIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(visible) {
-        if (!visible) dragOffset = 0f
+        if (!visible) dragOffset.snapTo(0f)
     }
     var camYaw by rememberSaveable { mutableFloatStateOf(-0.34f) }
     var camPitch by rememberSaveable { mutableFloatStateOf(0.46f) }
@@ -157,10 +167,15 @@ fun OxytocinSpatialStageSheet(
     }
 
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.90f
+    val tabViewportHeight = (maxSheetHeight - 196.dp).coerceIn(320.dp, 500.dp)
     Box(Modifier.fillMaxSize()) {
-        if (visible) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(InfinityMotion.baseTween()),
+            exit = fadeOut(InfinityMotion.fastTween()),
+        ) {
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)).clickable(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.44f)).clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss,
@@ -172,9 +187,11 @@ fun OxytocinSpatialStageSheet(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 18.dp)
-                .offset { IntOffset(0, dragOffset.roundToInt()) },
-            enter = slideInVertically(InfinityMotion.tactileSpring()) { it / 4 } + fadeIn(InfinityMotion.fastTween()),
-            exit = slideOutVertically(InfinityMotion.fastTween()) { it / 4 } + fadeOut(InfinityMotion.fastTween()),
+                .offset { IntOffset(0, dragOffset.value.roundToInt()) },
+            enter = slideInVertically(InfinityMotion.sheetSpring()) { (it * 0.28f).roundToInt() } +
+                fadeIn(InfinityMotion.baseTween()),
+            exit = slideOutVertically(InfinityMotion.fastTween()) { (it * 0.24f).roundToInt() } +
+                fadeOut(InfinityMotion.fastTween()),
         ) {
             Box(
                 Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
@@ -192,9 +209,26 @@ fun OxytocinSpatialStageSheet(
                                 .height(34.dp)
                                 .pointerInput(onDismiss) {
                                     detectVerticalDragGestures(
-                                        onVerticalDrag = { change, delta -> change.consume(); dragOffset = (dragOffset + delta).coerceAtLeast(0f) },
-                                        onDragEnd = { if (dragOffset > with(density) { 90.dp.toPx() }) onDismiss(); dragOffset = 0f },
-                                        onDragCancel = { dragOffset = 0f },
+                                        onVerticalDrag = { change, delta ->
+                                            change.consume()
+                                            sheetScope.launch {
+                                                dragOffset.snapTo((dragOffset.value + delta).coerceAtLeast(0f))
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (dragOffset.value > with(density) { 90.dp.toPx() }) {
+                                                onDismiss()
+                                            } else {
+                                                sheetScope.launch {
+                                                    dragOffset.animateTo(0f, InfinityMotion.settleSpring())
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            sheetScope.launch {
+                                                dragOffset.animateTo(0f, InfinityMotion.settleSpring())
+                                            }
+                                        },
                                     )
                                 },
                             contentAlignment = Alignment.Center,
@@ -204,9 +238,8 @@ fun OxytocinSpatialStageSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp)
-                                .padding(bottom = 26.dp),
+                                .padding(bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Row(
@@ -268,18 +301,42 @@ fun OxytocinSpatialStageSheet(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            if (modeIndex == 0) {
-                                OxytocinSignalPathTab(
-                                    qualityInfo = qualityInfo,
-                                    palette = palette,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else {
-                                val renderer = remember {
-                                    OxytocinGlStageRenderer { proj ->
-                                        view.post { hudProjection = proj }
+                            AnimatedContent(
+                                targetState = modeIndex == 0,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(tabViewportHeight),
+                                transitionSpec = {
+                                    val dir = if (targetState) -1 else 1
+                                    (fadeIn(InfinityMotion.baseTween()) +
+                                        slideInHorizontally(InfinityMotion.baseTween()) { (it * 0.06f * dir).roundToInt() }) togetherWith
+                                        (fadeOut(InfinityMotion.fastTween()) +
+                                            slideOutHorizontally(InfinityMotion.fastTween()) { (-it * 0.05f * dir).roundToInt() }) using
+                                        SizeTransform(clip = true)
+                                },
+                                label = "stage_sheet_tab_body",
+                            ) { showingSignal ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                if (showingSignal) {
+                                    OxytocinSignalPathTab(
+                                        qualityInfo = qualityInfo,
+                                        palette = palette,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    val hdr = LocalOxytocinHdrConfig.current
+                                    val enableHdrSurface = hdr.contentHdrActive || hdr.twelveBitEnabled
+                                    val stageHdrHeadroom = if (hdr.contentHdrActive) hdr.effectivePeakHeadroom else 1f
+                                    val renderer = remember {
+                                        OxytocinGlStageRenderer { proj ->
+                                            view.post { hudProjection = proj }
+                                        }
                                     }
-                                }
                                 renderer.mode = glMode
                                 renderer.camYaw = camYaw
                                 renderer.camPitch = camPitch
@@ -289,10 +346,20 @@ fun OxytocinSpatialStageSheet(
                                 renderer.isPlaying = isPlaying
                                 renderer.draggingListener = draggingListener
                                 renderer.accentRgb = floatArrayOf(palette.accent.red, palette.accent.green, palette.accent.blue)
+                                renderer.hdrHeadroom = stageHdrHeadroom
 
                                 val cornerPx = with(density) { 24.dp.toPx() }
-                                val glView = remember(context) {
-                                    OxytocinGlStageView(context, renderer, cornerPx)
+                                val glView = remember(context, enableHdrSurface) {
+                                    OxytocinGlStageView(
+                                        context = context,
+                                        stageRenderer = renderer,
+                                        cornerRadiusPx = cornerPx,
+                                        enableHdrSurface = enableHdrSurface,
+                                    )
+                                }
+
+                                LaunchedEffect(glView, stageHdrHeadroom) {
+                                    glView.updateHdrHeadroom(stageHdrHeadroom)
                                 }
 
                                 DisposableEffect(lifecycleOwner, glView) {
@@ -339,10 +406,15 @@ fun OxytocinSpatialStageSheet(
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(STUDIO_BG_COLOR),
                                 ) {
-                                    AndroidView(
-                                        factory = { glView },
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    androidx.compose.runtime.key(enableHdrSurface) {
+                                        AndroidView(
+                                            factory = { glView },
+                                            update = { viewRef ->
+                                                viewRef.updateHdrHeadroom(stageHdrHeadroom)
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
 
                                     // Gesture overlay: orbit studio OR drag listener head directly in Room mode
                                     Box(
@@ -574,7 +646,9 @@ fun OxytocinSpatialStageSheet(
                                         Text(
                                             text = "${pov.yawDeg.roundToInt()}°",
                                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                            color = palette.accent,
+                                            color = if (hdr.uiHdrActive) {
+                                                palette.accent.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+                                            } else palette.accent,
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -643,6 +717,7 @@ fun OxytocinSpatialStageSheet(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -650,6 +725,7 @@ fun OxytocinSpatialStageSheet(
             }
         }
     }
+}
 }
 
 @Composable
@@ -696,12 +772,17 @@ private fun OxytocinSignalPathTab(
     val transferRate = qualityInfo.transferRateLabel.ifBlank {
         if (qualityInfo.isBluetooth) "Adaptive" else "Direct PCM"
     }
+    val hdr = LocalOxytocinHdrConfig.current
+    val badgeHdrOn = hdr.uiHdrActive && hdr.hdrLyricsAndBadges
+    fun Color.asBadgeHdr(): Color = if (badgeHdrOn) toOxytocinHdrRole(OxytocinHdrRole.BADGE_ACCENT, hdr) else this
     val statusAccent = when {
         qualityInfo.isBitPerfect -> Color(0xFF4ADE80)
         qualityInfo.isResampled -> Color(0xFFFBBF24)
         qualityInfo.isBluetoothLeAudio -> palette.accent
         else -> Color(0xFF60A5FA)
-    }
+    }.asBadgeHdr()
+    val sourceBadgeTint = palette.accent.asBadgeHdr()
+    val engineBadgeTint = (if (qualityInfo.isResampled) Color(0xFFFBBF24) else Color(0xFF4ADE80)).asBadgeHdr()
 
     Column(
         modifier = modifier,
@@ -713,7 +794,7 @@ private fun OxytocinSignalPathTab(
             icon = "audio_file",
             palette = palette,
             badgeText = qualityInfo.sourceCodec.ifBlank { "PCM" },
-            badgeTint = palette.accent,
+            badgeTint = sourceBadgeTint,
         ) {
             SignalMetricGrid(
                 palette = palette,
@@ -732,7 +813,7 @@ private fun OxytocinSignalPathTab(
             icon = "tune",
             palette = palette,
             badgeText = if (qualityInfo.isResampled) "Resampled" else "Native",
-            badgeTint = if (qualityInfo.isResampled) Color(0xFFFBBF24) else Color(0xFF4ADE80),
+            badgeTint = engineBadgeTint,
         ) {
             Text(
                 text = qualityInfo.activeDspSummary.ifBlank { "Direct 32-bit Float Pipeline" },
@@ -829,6 +910,10 @@ private fun SignalStageCard(
     badgeTint: Color,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val stageIconTint = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
+        palette.accent.toOxytocinHdrRole(OxytocinHdrRole.BADGE_ACCENT, hdr)
+    } else palette.accent
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -847,7 +932,7 @@ private fun SignalStageCard(
                 Icon(
                     imageVector = MaterialSymbolIcon(icon, filled = true),
                     contentDescription = null,
-                    tint = palette.accent,
+                    tint = stageIconTint,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(

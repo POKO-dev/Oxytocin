@@ -35,7 +35,9 @@ import chromahub.rhythm.app.R
 import androidx.compose.runtime.collectAsState
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.ArtistArtworkSource
+import android.os.Build
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.util.coil.GainmapCoverDecoderFactory
 
 /**
  * Modern Material 3 style utilities for image handling using Compose and Coil
@@ -60,9 +62,11 @@ object M3ImageUtils {
         val palette = InfinityTokens.palette()
         val hdr = LocalOxytocinHdrConfig.current
         val forceSdr = hdr.uiHdrActive && !hdr.contentHdrActive
-        var imageFailed by remember(data, forceSdr) { mutableStateOf(false) }
+        val preserveGainmap = hdr.contentHdrActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val allowRgb565 = !hdr.contentHdrActive && !hdr.twelveBitEnabled
+        var imageFailed by remember(data, forceSdr, preserveGainmap) { mutableStateOf(false) }
         
-        val imageRequest = remember(data, context, thumbnailSizePx, forceSdr) {
+        val imageRequest = remember(data, context, thumbnailSizePx, forceSdr, preserveGainmap, allowRgb565) {
             val builder = ImageRequest.Builder(context)
                 .data(data)
                 .precision(Precision.INEXACT)
@@ -70,11 +74,18 @@ object M3ImageUtils {
                 .crossfade(false)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
+            if (preserveGainmap) {
+                builder.decoderFactory(GainmapCoverDecoderFactory)
+            }
             if (thumbnailSizePx != null) {
                 builder.size(thumbnailSizePx)
-                builder.allowRgb565(true)
+                builder.allowRgb565(allowRgb565)
                 if (data is String || data is android.net.Uri) {
-                    val range = if (forceSdr) "sdr-" else ""
+                    val range = when {
+                        forceSdr -> "sdr-"
+                        preserveGainmap -> "gainmap-"
+                        else -> ""
+                    }
                     builder.memoryCacheKey("$data#${range}thumbnail-$thumbnailSizePx")
                 }
             }

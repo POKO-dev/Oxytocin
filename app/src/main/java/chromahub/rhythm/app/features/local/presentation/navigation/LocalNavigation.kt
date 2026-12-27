@@ -122,6 +122,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import chromahub.rhythm.app.shared.presentation.infinity.LocalTabTitleReveal
@@ -1449,11 +1450,18 @@ private fun LocalNavigationContent(
                         .align(Alignment.BottomCenter)
                 ) {
 
+                val playerExpansionFraction = remember {
+                    mutableFloatStateOf(if (currentRoute == Screen.Player.route) 1f else 0f)
+                }
                 // Global RhythmPlayerSheet
                 val showPlayerSheet = currentSong != null && (showMiniPlayer || currentRoute == Screen.Player.route)
                 if (showPlayerSheet) {
                     val bottomBarHeightPx = with(LocalDensity.current) { MusicDimensions.bottomNavigationHeight.roundToPx() }
                     RhythmPlayerSheet(
+                        modifier = Modifier.zIndex(
+                            if (playerExpansionFraction.floatValue > 0.01f || currentRoute == Screen.Player.route) 2f else 1f
+                        ),
+                        expansionState = playerExpansionFraction,
                         isExpanded = currentRoute == Screen.Player.route,
                         onExpand = {
                             viewModel.refreshAudioDevices()
@@ -1623,34 +1631,25 @@ private fun LocalNavigationContent(
                     )
                 }
 
-                // Navigation bar shown only on specific routes with spring animation
+                // Navigation bar shown only on specific routes with unified damped spring
                 AnimatedVisibility(
                     visible = showBottomNav,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(1f)
+                        .graphicsLayer {
+                            val p = playerExpansionFraction.floatValue.coerceIn(0f, 1f)
+                            alpha = (1f - p * 3.5f).coerceIn(0f, 1f)
+                            translationY = p * 28.dp.toPx()
+                        },
                     enter = slideInVertically(
                         initialOffsetY = { fullHeight -> fullHeight / 2 },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
-                    ) + fadeIn(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
-                    ),
+                        animationSpec = InfinityMotion.sheetSpring()
+                    ) + fadeIn(animationSpec = InfinityMotion.baseTween()),
                     exit = slideOutVertically(
                         targetOffsetY = { fullHeight -> fullHeight / 2 },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
-                    ) + fadeOut(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
-                    )
+                        animationSpec = InfinityMotion.baseTween()
+                    ) + fadeOut(animationSpec = InfinityMotion.fastTween())
                 ) {
                     if (floatingNavigationBar) {
                         val libraryRoute = Screen.Library.createRoute(firstVisibleLibraryTab)
@@ -1844,9 +1843,34 @@ private fun LocalNavigationContent(
             }
             val showingHome = effectiveAnchorRoute == Screen.Home.route
             val showingLibrary = effectiveAnchorRoute == libraryPattern
-            if (showingHome || showingLibrary) {
+            val showingSearch = effectiveAnchorRoute == Screen.Search.route
+            var lastRootTabRoute by rememberSaveable { mutableStateOf(Screen.Home.route) }
+            LaunchedEffect(showingHome, showingLibrary) {
+                if (showingHome) lastRootTabRoute = Screen.Home.route
+                else if (showingLibrary) lastRootTabRoute = libraryPattern
+            }
+            val searchRecede by animateFloatAsState(
+                targetValue = if (showingSearch) 1f else 0f,
+                animationSpec = InfinityMotion.baseTween(),
+                label = "search_root_tab_recede",
+            )
+            if (showingHome || showingLibrary || showingSearch) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val r = searchRecede
+                            alpha = 1f - r * 0.65f
+                            scaleX = 1f - r * 0.015f
+                            scaleY = scaleX
+                        },
+                ) {
                 tabStateHolder.SaveableStateProvider("home") {
-                    PersistentLocalTab(visible = showingHome, active = currentRoute == Screen.Home.route, direction = -1) {
+                    PersistentLocalTab(
+                        visible = showingHome || (showingSearch && lastRootTabRoute == Screen.Home.route),
+                        active = currentRoute == Screen.Home.route,
+                        direction = -1,
+                    ) {
                         HomeScreen(
                                 musicViewModel = viewModel,
                                 songs = displaySongs,
@@ -2020,7 +2044,11 @@ private fun LocalNavigationContent(
                     }
                 }
                 tabStateHolder.SaveableStateProvider("library") {
-                    PersistentLocalTab(visible = showingLibrary, active = currentRoute == libraryPattern, direction = 1) {
+                    PersistentLocalTab(
+                        visible = showingLibrary || (showingSearch && lastRootTabRoute == libraryPattern),
+                        active = currentRoute == libraryPattern,
+                        direction = 1,
+                    ) {
                         LibraryScreen(
                             songs = displaySongs,
                             albums = displayAlbums,
@@ -2279,6 +2307,7 @@ private fun LocalNavigationContent(
                             }) else null
                         )
                     }
+                }
                 }
             }
 

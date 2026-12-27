@@ -42,6 +42,7 @@ fun OxytocinAlertDialog(
     val palette = InfinityTokens.palette()
     CompositionLocalProvider(LocalInfinityHazeState provides null) {
         Dialog(onDismissRequest = onDismissRequest) {
+            SyncDialogWindowHdrMode()
             InfinitySurface(
                 modifier = Modifier.fillMaxWidth(),
                 variant = InfinitySurfaceVariant.SHEET,

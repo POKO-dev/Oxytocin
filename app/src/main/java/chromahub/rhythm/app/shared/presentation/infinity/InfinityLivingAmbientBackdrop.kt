@@ -243,16 +243,25 @@ private fun perceptualLabKMeans(pixels: IntArray, k: Int = 5, iterations: Int = 
 }
 
 fun extractLivingAmbientPalette(bitmap: Bitmap): LivingAmbientPalette {
-    val scaled = if (bitmap.width > 48 || bitmap.height > 48) {
-        Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+    val safeSource = if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        (bitmap.config == Bitmap.Config.HARDWARE || bitmap.config == Bitmap.Config.RGBA_F16)
+    ) {
+        runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return LivingAmbientPalette.Default
     } else {
         bitmap
+    }
+    val scaled = if (safeSource.width > 48 || safeSource.height > 48) {
+        Bitmap.createScaledBitmap(safeSource, 48, 48, true)
+    } else {
+        safeSource
     }
     val w = scaled.width.coerceAtLeast(1)
     val h = scaled.height.coerceAtLeast(1)
     val pixels = IntArray(w * h)
     scaled.getPixels(pixels, 0, w, 0, 0, w, h)
-    if (scaled !== bitmap) scaled.recycle()
+    if (scaled !== safeSource) scaled.recycle()
+    if (safeSource !== bitmap) safeSource.recycle()
 
     fun average(x0: Int, x1: Int, y0: Int, y1: Int): Color {
         var r = 0L
@@ -384,17 +393,10 @@ fun rememberLivingAmbientPalette(artworkUri: Uri?): LivingAmbientPalette {
     return palette
 }
 
-private val sharedAmbientRuntimeShader: Any? by lazy {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        runCatching { RuntimeShader(AMBIENT_SHADER_SOURCE) }.getOrNull()
-    } else {
-        null
-    }
-}
-
 /**
  * Full-screen living 4x4 color-grid AGSL shader (API 33+) with smooth multi-blob fallback (< API 33).
- * Renders into a quarter-res offscreen layer scaled smoothly up for silky 60-120fps efficiency.
+ * Runs natively at full display resolution and refresh rate (no 8-bit quarter-res downscale or 30fps cap)
+ * so HDR gradients remain crisp and free of color shifting behind Haze blur layers.
  */
 @Composable
 fun InfinityLivingAmbientBackdrop(
@@ -409,16 +411,15 @@ fun InfinityLivingAmbientBackdrop(
             withInfiniteAnimationFrameNanos { nanos ->
                 timeSec.floatValue = ((nanos / 1_000_000L) % (LOOP_SECONDS * 1000f).toLong()) / 1000f
             }
-            delay(WAKE_MS)
         }
     }
-    val step by remember { derivedStateOf { floor(timeSec.floatValue * STEPS_PER_SECOND) } }
     val hdr = LocalOxytocinHdrConfig.current
-    val shaderObj = sharedAmbientRuntimeShader
+    val shaderObj = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        remember { runCatching { RuntimeShader(AMBIENT_SHADER_SOURCE) }.getOrNull() }
+    } else null
 
     Spacer(
         modifier = modifier
-            .downscaledAmbientLayer()
             .then(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderObj is RuntimeShader) {
                     Modifier.drawWithCache {
@@ -427,9 +428,10 @@ fun InfinityLivingAmbientBackdrop(
                         onDrawBehind {
                             palette.gridInto(gridFloats)
                             shaderObj.setFloatUniform("resolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                            shaderObj.setFloatUniform("time", step / STEPS_PER_SECOND)
+                            shaderObj.setFloatUniform("time", timeSec.floatValue)
                             shaderObj.setFloatUniform("grid", gridFloats)
-                            shaderObj.setFloatUniform("hdrGain", hdr.backdropHdrGain)
+                            shaderObj.setFloatUniform("hdrGain", hdr.linearExposureFor(OxytocinHdrRole.BACKDROP))
+                            shaderObj.setFloatUniform("wideChroma", if (hdr.contentHdrActive) hdr.wideGamutChromaScale else 1f)
                             shaderObj.setFloatUniform("toneMode", if (hdr.contentHdrActive) hdr.toneModeFloat else 0f)
                             shaderObj.setFloatUniform("ditherScale", hdr.agslDitherScale)
                             drawRect(brush)
@@ -438,23 +440,27 @@ fun InfinityLivingAmbientBackdrop(
                 } else {
                     Modifier.drawWithCache {
                         val radius = size.maxDimension * 0.62f
-                        val blobGain = hdr.backdropHdrGain
                         val blobs = listOf(
                             palette.seamLeft,
                             palette.seamRight,
                             palette.accent,
                             lerp(palette.accent, palette.seamLeft, 0.5f),
                         ).map { tone ->
-                            val lifted = if (hdr.contentHdrActive) tone.toOxytocinHdrColor(gain = blobGain, config = hdr) else tone
+                            val lifted = if (hdr.contentHdrActive) {
+                                tone.toOxytocinHdrRole(OxytocinHdrRole.BACKDROP, hdr)
+                            } else tone
                             Brush.radialGradient(
-                                colors = listOf(lifted, lifted.copy(alpha = 0f)),
+                                colorStops = hdrGradientStops(
+                                    0f to lifted,
+                                    1f to lifted.hdrTransparent(),
+                                ),
                                 center = Offset.Zero,
                                 radius = radius,
                             )
                         }
                         onDrawBehind {
                             drawRect(palette.deep)
-                            val t = (step / STEPS_PER_SECOND) * (2f * PI.toFloat() / LOOP_SECONDS)
+                            val t = timeSec.floatValue * (2f * PI.toFloat() / LOOP_SECONDS)
                             blobs.forEachIndexed { i, brush ->
                                 val cx = size.width * (0.22f + 0.56f * (i % 2) + 0.16f * sin(t * (i + 1) + i * 1.7f))
                                 val cy = size.height * (0.28f + 0.24f * (i / 2f) + 0.10f * cos(t * (i + 2) + i))
@@ -469,34 +475,20 @@ fun InfinityLivingAmbientBackdrop(
     )
 }
 
-private fun Modifier.downscaledAmbientLayer(): Modifier = layout { measurable, constraints ->
-    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
-    val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
-    val small = measurable.measure(
-        Constraints.fixed(
-            ((width + DOWNSCALE - 1) / DOWNSCALE).coerceAtLeast(1),
-            ((height + DOWNSCALE - 1) / DOWNSCALE).coerceAtLeast(1),
-        )
-    )
-    layout(width, height) {
-        small.placeWithLayer(0, 0) {
-            scaleX = DOWNSCALE.toFloat()
-            scaleY = DOWNSCALE.toFloat()
-            transformOrigin = TransformOrigin(0f, 0f)
-            compositingStrategy = CompositingStrategy.Offscreen
-        }
-    }
-}
-
 private const val AMBIENT_SHADER_SOURCE = """
 uniform float2 resolution;
 uniform float time;
 uniform float4 grid[16];
 uniform float hdrGain;
+uniform float wideChroma;
 uniform float toneMode;
 uniform float ditherScale;
 
 const float TAU = 6.2831853;
+
+float ign(float2 p) {
+    return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715))));
+}
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / resolution;
@@ -526,26 +518,40 @@ half4 main(float2 fragCoord) {
 
     col *= 1.0 - 0.14 * smoothstep(0.62, 1.0, uv.y);
 
-    // Filmic HDR tone mapping preserving deep OLED blacks while lifting peaks cleanly above 1.0
+    // Linear-light highlight shoulder lift keeping OLED shadows velvety and Haze captures shift-free
+    float3 lin = pow(max(col, float3(0.0)), float3(2.2));
     if (toneMode > 0.5 && toneMode < 1.5) {
-        col = pow(max(col, float3(0.0)), float3(1.16));
+        lin = pow(max(lin, float3(0.0)), float3(1.12));
     } else if (toneMode >= 1.5) {
-        float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
-        col = mix(float3(luma), col, 1.24);
-        col = pow(max(col, float3(0.0)), float3(1.06));
+        float luma = dot(lin, float3(0.2126, 0.7152, 0.0722));
+        lin = max(mix(float3(luma), lin, 1.16), float3(0.0));
     }
     if (hdrGain > 1.005) {
-        float lumaPre = dot(col, float3(0.2126, 0.7152, 0.0722));
-        float shadowMask = smoothstep(0.04, 0.42, lumaPre);
-        float dynamicGain = mix(1.0, hdrGain, 0.35 + 0.65 * shadowMask);
-        col = max(col, float3(0.0)) * dynamicGain;
+        float peak = max(lin.r, max(lin.g, lin.b));
+        float shoulder = smoothstep(0.04, 0.34, peak);
+        float safeLift = min(hdrGain - 1.0, 2.2) * 0.75;
+        lin *= 1.0 + safeLift * shoulder;
     }
 
-    // Triangular-PDF dithering for banding-free 10-bit & 12-bit OLED gradients
-    float g1 = fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453);
-    float g2 = fract(sin(dot(fragCoord + 17.3, float2(39.3468, 11.135))) * 24634.6345);
-    col += (g1 + g2 - 1.0) * max(ditherScale, 0.0002);
-    if (hdrGain <= 1.005) col = clamp(col, 0.0, 1.0);
-    return half4(half3(col), 1.0);
+    // Safe wide-gamut chroma expansion kept non-negative so Haze blur layers never shift green
+    if (wideChroma > 1.001) {
+        float safeChroma = min(wideChroma, 1.12);
+        float cMax = max(lin.r, max(lin.g, lin.b));
+        float cMin = min(lin.r, min(lin.g, lin.b));
+        if ((cMax - cMin) > 0.015) {
+            float lumaC = dot(lin, float3(0.2126, 0.7152, 0.0722));
+            lin = max(mix(float3(lumaC), lin, safeChroma), float3(0.0));
+        }
+    }
+
+    col = pow(max(lin, float3(0.0)), float3(1.0 / 2.2));
+
+    // Adreno-safe triangular-PDF Interleaved Gradient Noise dithering
+    if (ditherScale > 0.0) {
+        float dither = (ign(fragCoord) + ign(fragCoord + float2(7.0, 13.0)) - 1.0) * ditherScale;
+        col = max(col + dither, float3(0.0));
+    }
+    if (hdrGain <= 1.005) col = clamp(col, float3(0.0), float3(1.0));
+    return half4(half3(max(col, float3(0.0))), 1.0);
 }
 """

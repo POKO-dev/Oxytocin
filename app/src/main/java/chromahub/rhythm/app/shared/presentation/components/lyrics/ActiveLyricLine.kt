@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.LyricsData
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.util.LyricsParser
 import chromahub.rhythm.app.util.RhythmLyricsParser
 import chromahub.rhythm.app.util.WordByWordDisplayStyle
@@ -50,6 +53,12 @@ fun ActiveLyricLine(
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedActiveColor = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
+        activeColor.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr)
+    } else {
+        activeColor
+    }
     val wordLines = remember(lyrics?.wordByWordLyrics) {
         lyrics?.getWordByWordLyricsOrNull()
             ?.let { RhythmLyricsParser.parseWordByWordLyrics(it) }
@@ -83,7 +92,7 @@ fun ActiveLyricLine(
             ActiveWordLineText(
                 line = line,
                 playbackTimeMs = playbackTimeMs,
-                activeColor = activeColor,
+                activeColor = resolvedActiveColor,
                 inactiveColor = inactiveColor,
                 wordDisplayStyle = wordDisplayStyle
             )
@@ -105,7 +114,7 @@ fun ActiveLyricLine(
                 text = syncedLines.getOrNull(index)?.text.orEmpty(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = activeColor,
+                color = resolvedActiveColor,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -153,7 +162,11 @@ private fun ActiveWordLineText(
                     val duration = (word.endtime - word.timestamp).coerceAtLeast(1L)
                     val progress = ((playbackTimeMs - word.timestamp).toFloat() / duration).coerceIn(0f, 1f)
                     SpanStyle(
-                        color = lerp(upcomingColor, activeColor, progress),
+                        color = chromahub.rhythm.app.shared.presentation.infinity.hdrLerp(
+                            upcomingColor,
+                            activeColor,
+                            progress,
+                        ),
                         fontWeight = FontWeight.Bold
                     )
                 }

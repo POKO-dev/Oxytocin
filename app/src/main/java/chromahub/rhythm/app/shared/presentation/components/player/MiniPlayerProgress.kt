@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.shared.presentation.components.common.ProgressStyle
 import chromahub.rhythm.app.shared.presentation.components.common.StyledProgressBar
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 
 /**
  * Progress indicator for MiniPlayer with support for both:
@@ -38,6 +41,8 @@ fun MiniPlayerIntegratedProgress(
     shape: Shape = CircleShape,
     color: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.40f)
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedColor = if (hdr.uiHdrActive) color.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr) else color
     val animatedProgress by animateFloatAsState(
         targetValue = progress(),
         animationSpec = spring(
@@ -53,7 +58,7 @@ fun MiniPlayerIntegratedProgress(
                 .fillMaxHeight()
                 .fillMaxWidth(fraction = animatedProgress.coerceIn(0.001f, 1f))
                 .clip(shape)
-                .background(color)
+                .background(resolvedColor)
         )
     }
 }
@@ -68,6 +73,12 @@ fun MiniPlayerStyledProgress(
     progressColor: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
 ) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedProgressColor = if (hdr.uiHdrActive) {
+        progressColor.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        progressColor
+    }
     val currentProgress = progress()
     val progressStyle = try {
         ProgressStyle.valueOf(styleString)
@@ -79,7 +90,7 @@ fun MiniPlayerStyledProgress(
         progress = currentProgress,
         style = progressStyle,
         modifier = modifier,
-        progressColor = progressColor,
+        progressColor = resolvedProgressColor,
         trackColor = trackColor,
         height = height,
         isPlaying = isPlaying
