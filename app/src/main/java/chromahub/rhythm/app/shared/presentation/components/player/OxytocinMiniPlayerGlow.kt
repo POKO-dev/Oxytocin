@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
@@ -33,11 +31,9 @@ import androidx.core.graphics.ColorUtils
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
-import chromahub.rhythm.app.shared.presentation.infinity.LivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
-import kotlin.math.abs
 
 /** Draws behind the controls inside the clip of the current mini-player card. */
 @Composable
@@ -59,12 +55,13 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(artwork: Uri?, isPlaying: Boolean) 
             label = "mini_player_glow_drift",
         )
     } else null
-    val ambientColors = rememberLivingAmbientPalette(artwork)
+    val coverColors = key(artwork) { rememberLivingAmbientPalette(artwork).coverGlowColors }
     val hdr = LocalOxytocinHdrConfig.current
-    val rawGlowColor = remember(artwork, ambientColors, palette.accent) {
-        if (artwork == null) palette.accent else supplementalArtworkLight(ambientColors)
+    val (rawGlowColor, rawGlowSeam) = remember(coverColors, palette.accent) {
+        val (primary, secondary) = coverColors ?: (palette.accent to palette.accent)
+        // Keep both lobes within actual cover colors. Lightness alone keeps a single-color cover readable.
+        visibleArtworkGlow(primary, 0.45f) to visibleArtworkGlow(secondary, 0.55f)
     }
-    val rawGlowSeam = lerp(rawGlowColor, Color.White, 0.24f)
     val hdrGain = maxOf(hdr.uiAccentHdrGain, hdr.effectiveSpecularGain)
     val glowColor = if (hdr.uiHdrActive) {
         rawGlowColor.toOxytocinHdrColor(gain = hdrGain, config = hdr)
@@ -118,24 +115,9 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(artwork: Uri?, isPlaying: Boolean) 
 }
 
 
-private fun supplementalArtworkLight(palette: LivingAmbientPalette): Color {
-    val homeAccent = palette.accent.convert(ColorSpaces.Srgb)
-    val homeSeam = palette.seamLeft.convert(ColorSpaces.Srgb)
-    fun distance(color: Color, reference: Color): Float =
-        abs(color.red - reference.red) + abs(color.green - reference.green) + abs(color.blue - reference.blue)
-
-    val swatch = (listOf(palette.seamRight) + palette.grid)
-        .map { it.convert(ColorSpaces.Srgb) }
-        .filter { it.luminance() >= 0.20f }
-        .maxByOrNull { minOf(distance(it, homeAccent), distance(it, homeSeam)) }
-    if (swatch != null && minOf(distance(swatch, homeAccent), distance(swatch, homeSeam)) >= 0.46f) {
-        return swatch
-    }
-
+private fun visibleArtworkGlow(color: Color, minimumLightness: Float): Color {
     val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(homeAccent.toArgb(), hsl)
-    hsl[0] = (hsl[0] + 130f) % 360f
-    hsl[1] = hsl[1].coerceIn(0.52f, 0.75f)
-    hsl[2] = hsl[2].coerceIn(0.56f, 0.70f)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    hsl[2] = hsl[2].coerceIn(minimumLightness, 0.78f)
     return Color(ColorUtils.HSLToColor(hsl))
 }

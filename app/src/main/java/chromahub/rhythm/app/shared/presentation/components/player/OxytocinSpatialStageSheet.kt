@@ -2,13 +2,13 @@
  * SPDX-FileCopyrightText: 2026 POKO-dev
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Interactive OpenGL ES 3.0 3D Spatial Stage, Live 3D Acoustic Drum Kit & 3D Grand Piano Keybed.
- * Driven in real time by OxytocinAudioTelemetry (AGC raw-FFT drum transients + Constant-Q Goertzel piano).
+ * Interactive 3D listening room and drum kit driven by decoded audio.
  */
 
 package chromahub.rhythm.app.shared.presentation.components.player
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinQuickActionsGlass
 import androidx.activity.compose.BackHandler
@@ -47,11 +47,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -107,14 +104,13 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val NOTE_NAMES_UI = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 private val STUDIO_BG_COLOR = Color(0xFF0B0C11)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OxytocinSpatialStageSheet(
     qualityInfo: PlaybackQualityInfo?,
     visible: Boolean,
+    isPlaying: Boolean,
     hazeState: HazeState,
     chromeTint: Color,
     onDismiss: () -> Unit,
@@ -138,36 +134,26 @@ fun OxytocinSpatialStageSheet(
     val pov by OxytocinAudioTelemetry.listenerPov.collectAsState()
     val isSpatialTrack = qualityInfo?.isDolbyAtmosOrSpatial() == true || telemetry.isMultichannel
 
-    // 0 = Signal (default technical chain), 1 = 3D Stage, 2 = Drums, 3 = Piano
-    var modeIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Signal, Stage and Drums.
+    var modeIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(visible) {
-        if (visible) modeIndex = 0 else dragOffset = 0f
+        if (!visible) dragOffset = 0f
     }
     var camYaw by rememberSaveable { mutableFloatStateOf(-0.34f) }
     var camPitch by rememberSaveable { mutableFloatStateOf(0.46f) }
     var draggingListener by remember { mutableStateOf(false) }
     var hudProjection by remember { mutableStateOf(StageHudProjection()) }
-    val glMode = (modeIndex - 1).coerceIn(0, 2)
+    val glMode = if (modeIndex == 2) 1 else 0
 
     val modeTitle = when (modeIndex) {
         0 -> "Signal Path"
         1 -> if (isSpatialTrack) "3D Spatial Room" else "3D Soundstage"
-        2 -> "Live Drum Kit"
-        else -> "Live Piano"
+        else -> "Live Drum Kit"
     }
     val modeSubtitle = when (modeIndex) {
         0 -> qualityInfo?.outputDeviceName?.takeIf { it.isNotBlank() } ?: "End-to-end audio pipeline & output"
-        1 -> if (isSpatialTrack) {
-            "Drag studio to orbit · Drag head to move POV"
-        } else {
-            "Drag studio to orbit · Top active instruments only"
-        }
-        2 -> "3D acoustic kit · Drag to orbit"
-        else -> if (telemetry.detectedChord.isNotEmpty()) {
-            "C3–B5 grand keybed · Chord ${telemetry.detectedChord}"
-        } else {
-            "C3–B5 grand keybed · Constant-Q live tracking"
-        }
+        1 -> "Drag the room to look around or move the listener."
+        else -> "The kit reacts to hits in the music. Drag to look around."
     }
 
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.90f
@@ -215,481 +201,450 @@ fun OxytocinSpatialStageSheet(
                         ) {
                             Box(Modifier.size(width = 36.dp, height = 4.dp).background(Color.White.copy(alpha = 0.26f), CircleShape))
                         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (qualityInfo?.isDolby == true) {
-                            OxytocinIcons.DolbyDoubleD(
-                                modifier = Modifier.size(width = 20.dp, height = 13.dp),
-                                tint = palette.foreground,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        OxytocinBlurAnimatedText(
-                            text = modeTitle,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = palette.foreground,
-                            textAlign = TextAlign.Start,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OxytocinBlurAnimatedText(
-                        text = modeSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.mutedForeground,
-                        textAlign = TextAlign.Start,
-                    )
-                }
-                OxytocinAudioQualityBadge(qualityInfo = qualityInfo)
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            InfinitySegmentedRail(
-                items = listOf(
-                    InfinitySegmentItem(0, "Signal"),
-                    InfinitySegmentItem(1, "Stage"),
-                    InfinitySegmentItem(2, "Drums"),
-                    InfinitySegmentItem(3, "Piano"),
-                ),
-                selected = modeIndex,
-                onSelect = {
-                    modeIndex = it
-                    when (it) {
-                        2 -> { camYaw = -0.34f; camPitch = 0.48f }
-                        3 -> { camYaw = 0f; camPitch = 0.56f }
-                        else -> { camYaw = -0.34f; camPitch = 0.46f }
-                    }
-                    performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                },
-                compact = true,
-                fullWidth = true,
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (modeIndex == 0) {
-                OxytocinSignalPathTab(
-                    qualityInfo = qualityInfo,
-                    palette = palette,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                val renderer = remember {
-                    OxytocinGlStageRenderer { proj ->
-                        view.post { hudProjection = proj }
-                    }
-                }
-                renderer.mode = glMode
-                renderer.camYaw = camYaw
-                renderer.camPitch = camPitch
-                renderer.isSpatialTrack = isSpatialTrack
-                renderer.listenerPov = pov
-                renderer.telemetry = telemetry
-                renderer.draggingListener = draggingListener
-                renderer.accentRgb = floatArrayOf(palette.accent.red, palette.accent.green, palette.accent.blue)
-
-                val cornerPx = with(density) { 24.dp.toPx() }
-                val glView = remember(context) {
-                    OxytocinGlStageView(context, renderer, cornerPx)
-                }
-
-                DisposableEffect(lifecycleOwner, glView) {
-                    OxytocinAudioTelemetry.acquireObserver()
-                    val obs = LifecycleEventObserver { _, event ->
-                        when (event) {
-                            Lifecycle.Event.ON_RESUME -> glView.onResume()
-                            Lifecycle.Event.ON_PAUSE -> glView.onPause()
-                            else -> Unit
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(obs)
-                    glView.onResume()
-                    onDispose {
-                        lifecycleOwner.lifecycle.removeObserver(obs)
-                        glView.onPause()
-                        OxytocinAudioTelemetry.releaseObserver()
-                    }
-                }
-
-                val currentMode by rememberUpdatedState(glMode)
-                val currentPov by rememberUpdatedState(pov)
-                val currentHud by rememberUpdatedState(hudProjection)
-                val currentYaw by rememberUpdatedState(camYaw)
-
-                val activeDrumSummary = remember(telemetry.drumHits) {
-                    val d = telemetry.drumHits
-                    buildList {
-                        if (d.kick > 0.30f) add("Kick")
-                        if (d.snare > 0.30f) add("Snare")
-                        if (d.hiHat > 0.28f) add("Hi-Hat")
-                        if (d.highTom > 0.32f) add("Hi Tom")
-                        if (d.midTom > 0.32f) add("Mid Tom")
-                        if (d.floorTom > 0.32f) add("Floor Tom")
-                        if (d.crash > 0.30f) add("Crash")
-                        if (d.ride > 0.30f) add("Ride")
-                    }.take(3).joinToString(" · ")
-                }
-
-                val activeNotesText = remember(telemetry.pianoKeys) {
-                    val keys = telemetry.pianoKeys
-                    keys.indices
-                        .filter { keys[it] > 0.24f }
-                        .sortedByDescending { keys[it] }
-                        .take(4)
-                        .sorted()
-                        .joinToString(" · ") { idx ->
-                            val oct = 3 + idx / 12
-                            "${NOTE_NAMES_UI[idx % 12]}$oct"
-                        }
-                }
-
-            // Hardware-accelerated OpenGL ES 3.0 viewport (matte obsidian studio, zero wireframe cage!)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(STUDIO_BG_COLOR),
-            ) {
-                AndroidView(
-                    factory = { glView },
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // Gesture overlay: orbit studio OR drag listener head directly in Room mode
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            var lastTap = 0L
-                            val hitRadiusPx = 46.dp.toPx()
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val hud = currentHud
-                                val hitHead = currentMode == 0 &&
-                                    hypot(down.position.x - hud.headX, down.position.y - hud.headY) <= hitRadiusPx
-                                if (hitHead) {
-                                    draggingListener = true
-                                    performInfinityHaptic(view, InfinityHapticKind.GESTURE_START)
-                                }
-                                var moved = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val ch = event.changes.firstOrNull { it.pressed } ?: break
-                                    val delta = ch.positionChange()
-                                    if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                        moved = true
-                                    }
-                                    if (!moved) continue
-                                    if (hitHead) {
-                                        val c = cos(currentYaw)
-                                        val s = sin(currentYaw)
-                                        val scale = 0.0068f
-                                        val dWorldX = (delta.x * c - delta.y * s) * scale
-                                        val dWorldZ = (delta.x * s + delta.y * c) * scale
-                                        val cur = currentPov
-                                        OxytocinAudioTelemetry.setListenerPov(
-                                            cur.copy(
-                                                enabled = true,
-                                                x = (cur.x + dWorldX).coerceIn(-0.92f, 0.92f),
-                                                z = (cur.z + dWorldZ).coerceIn(-0.92f, 0.92f),
-                                            ),
-                                        )
-                                    } else {
-                                        camYaw -= delta.x * 0.0075f
-                                        camPitch = (camPitch + delta.y * 0.0065f).coerceIn(0.16f, 1.15f)
-                                    }
-                                    ch.consume()
-                                }
-                                draggingListener = false
-                                if (!moved && !hitHead) {
-                                    if (down.uptimeMillis - lastTap < 300L) {
-                                        camYaw = if (currentMode == 2) 0f else -0.34f
-                                        camPitch = if (currentMode == 2) 0.56f else 0.46f
-                                        performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                                    }
-                                    lastTap = down.uptimeMillis
-                                }
-                            }
-                        },
-                )
-
-                // Collision-avoided minimal overlay HUD per mode
-                AnimatedContent(
-                    targetState = glMode,
-                    transitionSpec = { fadeIn(InfinityMotion.fastTween()) togetherWith fadeOut(InfinityMotion.fastTween()) },
-                    label = "stage_hud_mode",
-                    modifier = Modifier.fillMaxSize(),
-                ) { activeMode ->
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        when (activeMode) {
-                            0 -> {
-                                // Place at most 5 collision-avoided minimal instrument labels
-                                val placed = remember(hudProjection.labels) {
-                                    val result = ArrayList<StageScreenLabel>(5)
-                                    val minDx = with(density) { 74.dp.toPx() }
-                                    val minDy = with(density) { 24.dp.toPx() }
-                                    for (cand in hudProjection.labels.sortedByDescending { it.energy }) {
-                                        if (result.size >= 5) break
-                                        val collides = result.any { other ->
-                                            abs(cand.x - other.x) < minDx && abs(cand.y - other.y) < minDy
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (qualityInfo?.isDolby == true) {
+                                            OxytocinIcons.DolbyDoubleD(
+                                                modifier = Modifier.size(width = 20.dp, height = 13.dp),
+                                                tint = palette.foreground,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
                                         }
-                                        if (!collides) result.add(cand)
+                                        OxytocinBlurAnimatedText(
+                                            text = modeTitle,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.foreground,
+                                            textAlign = TextAlign.Start,
+                                        )
                                     }
-                                    result
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    OxytocinBlurAnimatedText(
+                                        text = modeSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.mutedForeground,
+                                        textAlign = TextAlign.Start,
+                                    )
                                 }
-                                placed.forEach { lbl ->
+                                OxytocinAudioQualityBadge(qualityInfo = qualityInfo)
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            InfinitySegmentedRail(
+                                items = listOf(
+                                    InfinitySegmentItem(0, "Signal"),
+                                    InfinitySegmentItem(1, "Stage"),
+                                    InfinitySegmentItem(2, "Drums"),
+                                ),
+                                selected = modeIndex,
+                                onSelect = {
+                                    modeIndex = it
+                                    when (it) {
+                                        2 -> { camYaw = -0.34f; camPitch = 0.48f }
+                                        else -> { camYaw = -0.34f; camPitch = 0.46f }
+                                    }
+                                    performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                },
+                                compact = true,
+                                fullWidth = true,
+                                hazeState = hazeState,
+                                containerTint = chromeTint.copy(alpha = 0.64f),
+                                selectionTint = lerp(chromeTint, palette.foreground, 0.18f).copy(alpha = 0.84f),
+                                foreground = palette.foreground,
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            if (modeIndex == 0) {
+                                OxytocinSignalPathTab(
+                                    qualityInfo = qualityInfo,
+                                    palette = palette,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                val renderer = remember {
+                                    OxytocinGlStageRenderer { proj ->
+                                        view.post { hudProjection = proj }
+                                    }
+                                }
+                                renderer.mode = glMode
+                                renderer.camYaw = camYaw
+                                renderer.camPitch = camPitch
+                                renderer.isSpatialTrack = isSpatialTrack
+                                renderer.listenerPov = pov
+                                renderer.telemetry = telemetry
+                                renderer.isPlaying = isPlaying
+                                renderer.draggingListener = draggingListener
+                                renderer.accentRgb = floatArrayOf(palette.accent.red, palette.accent.green, palette.accent.blue)
+
+                                val cornerPx = with(density) { 24.dp.toPx() }
+                                val glView = remember(context) {
+                                    OxytocinGlStageView(context, renderer, cornerPx)
+                                }
+
+                                DisposableEffect(lifecycleOwner, glView) {
+                                    OxytocinAudioTelemetry.acquireObserver()
+                                    val obs = LifecycleEventObserver { _, event ->
+                                        when (event) {
+                                            Lifecycle.Event.ON_RESUME -> glView.onResume()
+                                            Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                                            else -> Unit
+                                        }
+                                    }
+                                    lifecycleOwner.lifecycle.addObserver(obs)
+                                    onDispose {
+                                        lifecycleOwner.lifecycle.removeObserver(obs)
+                                        glView.onPause()
+                                        OxytocinAudioTelemetry.releaseObserver()
+                                    }
+                                }
+
+                                val currentMode by rememberUpdatedState(glMode)
+                                val currentPov by rememberUpdatedState(pov)
+                                val currentHud by rememberUpdatedState(hudProjection)
+                                val currentYaw by rememberUpdatedState(camYaw)
+
+                                val activeDrumSummary = remember(telemetry.drumHits) {
+                                    val d = telemetry.drumHits
+                                    buildList {
+                                        if (d.kick > 0.30f) add("Kick")
+                                        if (d.snare > 0.30f) add("Snare")
+                                        if (d.hiHat > 0.28f) add("Hi-Hat")
+                                        if (d.highTom > 0.32f) add("Hi Tom")
+                                        if (d.midTom > 0.32f) add("Mid Tom")
+                                        if (d.floorTom > 0.32f) add("Floor Tom")
+                                        if (d.crash > 0.30f) add("Crash")
+                                        if (d.ride > 0.30f) add("Ride")
+                                    }.take(3).joinToString(" · ")
+                                }
+
+                                // Hardware-accelerated OpenGL ES 3.0 viewport (matte obsidian studio, zero wireframe cage!)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(340.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(STUDIO_BG_COLOR),
+                                ) {
+                                    AndroidView(
+                                        factory = { glView },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    // Gesture overlay: orbit studio OR drag listener head directly in Room mode
                                     Box(
                                         modifier = Modifier
-                                            .offset {
-                                                IntOffset(
-                                                    (lbl.x - with(density) { 38.dp.toPx() }).roundToInt(),
-                                                    (lbl.y - with(density) { 9.dp.toPx() }).roundToInt(),
-                                                )
+                                            .fillMaxSize()
+                                            .pointerInput(Unit) {
+                                                var lastTap = 0L
+                                                val hitRadiusPx = 46.dp.toPx()
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val hud = currentHud
+                                                    val hitHead = currentMode == 0 && hud.viewW > 0f &&
+                                                        hypot(down.position.x - hud.headX, down.position.y - hud.headY) <= hitRadiusPx
+                                                    if (hitHead) {
+                                                        draggingListener = true
+                                                        performInfinityHaptic(view, InfinityHapticKind.GESTURE_START)
+                                                    }
+                                                    var moved = false
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val ch = event.changes.firstOrNull { it.pressed } ?: break
+                                                        val delta = ch.positionChange()
+                                                        if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                            moved = true
+                                                        }
+                                                        if (!moved) continue
+                                                        if (hitHead) {
+                                                            val c = cos(currentYaw)
+                                                            val s = sin(currentYaw)
+                                                            val scale = 0.0068f
+                                                            val dWorldX = (delta.x * c - delta.y * s) * scale
+                                                            val dWorldZ = (delta.x * s + delta.y * c) * scale
+                                                            val cur = currentPov
+                                                            OxytocinAudioTelemetry.setListenerPov(
+                                                                cur.copy(
+                                                                    x = (cur.x + dWorldX).coerceIn(-0.92f, 0.92f),
+                                                                    z = (cur.z + dWorldZ).coerceIn(-0.92f, 0.92f),
+                                                                ),
+                                                            )
+                                                        } else {
+                                                            camYaw -= delta.x * 0.0075f
+                                                            camPitch = (camPitch + delta.y * 0.0065f).coerceIn(0.16f, 1.15f)
+                                                        }
+                                                        ch.consume()
+                                                    }
+                                                    draggingListener = false
+                                                    if (!moved && !hitHead) {
+                                                        if (lastTap > 0L && down.uptimeMillis - lastTap < 300L) {
+                                                            camYaw = -0.34f
+                                                            camPitch = if (currentMode == 1) 0.48f else 0.46f
+                                                            performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                                        }
+                                                        lastTap = down.uptimeMillis
+                                                    }
+                                                }
+                                            },
+                                    )
+
+                                    // Collision-avoided minimal overlay HUD per mode
+                                    AnimatedContent(
+                                        targetState = glMode,
+                                        transitionSpec = { fadeIn(InfinityMotion.fastTween()) togetherWith fadeOut(InfinityMotion.fastTween()) },
+                                        label = "stage_hud_mode",
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) { activeMode ->
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            when (activeMode) {
+                                                0 -> {
+                                                    // Place at most 5 collision-avoided minimal instrument labels
+                                                    val placed = remember(hudProjection.labels) {
+                                                        val result = ArrayList<StageScreenLabel>(5)
+                                                        val minDx = with(density) { 74.dp.toPx() }
+                                                        val minDy = with(density) { 24.dp.toPx() }
+                                                        for (cand in hudProjection.labels.sortedByDescending { it.energy }) {
+                                                            if (result.size >= 5) break
+                                                            val collides = result.any { other ->
+                                                                abs(cand.x - other.x) < minDx && abs(cand.y - other.y) < minDy
+                                                            }
+                                                            if (!collides) result.add(cand)
+                                                        }
+                                                        result
+                                                    }
+                                                    placed.forEach { lbl ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .offset {
+                                                                    IntOffset(
+                                                                        (lbl.x - with(density) { 38.dp.toPx() }).roundToInt(),
+                                                                        (lbl.y - with(density) { 9.dp.toPx() }).roundToInt(),
+                                                                    )
+                                                                }
+                                                                .clip(CircleShape)
+                                                                .background(Color(0xB30D0E14), CircleShape)
+                                                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                                        ) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                            ) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(4.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(Color(lbl.r, lbl.g, lbl.b)),
+                                                                )
+                                                                Text(
+                                                                    text = lbl.label,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontSize = 9.5.sp,
+                                                                        fontWeight = FontWeight.Medium,
+                                                                    ),
+                                                                    color = Color.White.copy(alpha = 0.88f),
+                                                                    maxLines = 1,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                1 -> {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomCenter)
+                                                            .padding(bottom = 12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0x990D0E14), CircleShape)
+                                                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                    ) {
+                                                        OxytocinBlurAnimatedText(
+                                                            text = when {
+                                                                !isPlaying -> "Play music to see the kit react"
+                                                                activeDrumSummary.isNotEmpty() -> activeDrumSummary
+                                                                else -> "Listening for drum hits…"
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.Medium,
+                                                            ),
+                                                            color = Color.White.copy(alpha = 0.82f),
+                                                            durationMs = 150,
+                                                        )
+                                                    }
+                                                }
+
                                             }
-                                            .clip(CircleShape)
-                                            .background(Color(0xB30D0E14), CircleShape)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        }
+                                    }
+
+                                    // Minimal corner BPM & camera reset
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
+                                        val bpmText = if (telemetry.estimatedBpm >= 58f) {
+                                            "${telemetry.estimatedBpm.roundToInt()} BPM"
+                                        } else {
+                                            "Analyzing…"
+                                        }
+                                        val dotColor = when {
+                                            telemetry.bpmConfidence >= 0.40f -> Color(0xFF4ADE80)
+                                            telemetry.estimatedBpm >= 58f -> Color(0xFFFBBF24)
+                                            else -> Color.White.copy(alpha = 0.40f)
+                                        }
                                         Row(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0x9912131B), CircleShape)
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(4.dp)
+                                                    .size(5.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color(lbl.r, lbl.g, lbl.b)),
+                                                    .background(dotColor),
                                             )
-                                            Text(
-                                                text = lbl.label,
+                                            OxytocinBlurAnimatedText(
+                                                text = bpmText,
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 10.sp,
+                                                    fontFeatureSettings = "tnum",
+                                                    fontWeight = FontWeight.SemiBold,
                                                 ),
-                                                color = Color.White.copy(alpha = 0.88f),
-                                                maxLines = 1,
+                                                color = Color.White.copy(alpha = 0.90f),
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0x9912131B), CircleShape)
+                                                .clickable {
+                                                    camYaw = -0.34f
+                                                    camPitch = if (glMode == 1) 0.48f else 0.46f
+                                                    performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = MaterialSymbolIcon("refresh"),
+                                                contentDescription = "Reset view",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
                                             )
                                         }
                                     }
                                 }
-                            }
 
-                            1 -> {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x990D0E14), CircleShape)
-                                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                                ) {
-                                    OxytocinBlurAnimatedText(
-                                        text = if (activeDrumSummary.isNotEmpty()) activeDrumSummary else "Listening for drum hits…",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = Color.White.copy(alpha = 0.82f),
-                                        durationMs = 150,
-                                    )
-                                }
-                            }
+                                Spacer(modifier = Modifier.height(16.dp))
 
-                            2 -> {
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(14.dp),
-                                ) {
-                                    OxytocinBlurAnimatedText(
-                                        text = if (telemetry.detectedChord.isNotEmpty()) telemetry.detectedChord else "—",
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = (-0.5).sp,
-                                        ),
-                                        color = if (telemetry.detectedChord.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.32f),
-                                        textAlign = TextAlign.Start,
+                                if (glMode == 0) {
+                                    // Head rotation and listening position.
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Facing",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.foreground,
+                                        )
+                                        Text(
+                                            text = "${pov.yawDeg.roundToInt()}°",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = palette.accent,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    InfinitySlider(
+                                        value = pov.yawDeg,
+                                        onValueChange = { deg ->
+                                            OxytocinAudioTelemetry.setListenerPov(pov.copy(yawDeg = deg))
+                                        },
+                                        valueRange = -90f..90f,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    Text(
-                                        text = if (activeNotesText.isNotEmpty()) activeNotesText else "Waiting for harmonic notes…",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = Color.White.copy(alpha = 0.56f),
-                                    )
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Apply listening position",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.foreground,
+                                            )
+                                            Text(
+                                                text = if (isSpatialTrack) {
+                                                    "Adjust the spatial mix as you move or turn."
+                                                } else {
+                                                    "Adjust stereo balance and depth as you move or turn."
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.mutedForeground,
+                                                textAlign = TextAlign.Start,
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        InfinitySwitch(
+                                            checked = pov.enabled,
+                                            onCheckedChange = { on ->
+                                                OxytocinAudioTelemetry.setListenerPov(pov.copy(enabled = on))
+                                                performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                            },
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    InfinityPillButton(
+                                        onClick = {
+                                            camYaw = -0.34f
+                                            camPitch = 0.46f
+                                            OxytocinAudioTelemetry.setListenerPov(ListenerPovConfig(enabled = pov.enabled))
+                                            performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
+                                        },
+                                        tone = InfinityButtonTone.SURFACE,
+                                        size = InfinityButtonSize.SM,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = "Center listener",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.foreground,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-
-                // Minimal corner BPM & camera reset
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val bpmText = if (telemetry.estimatedBpm >= 58f) {
-                        "${telemetry.estimatedBpm.roundToInt()} BPM"
-                    } else {
-                        "Analyzing…"
-                    }
-                    val dotColor = when {
-                        telemetry.bpmConfidence >= 0.40f -> Color(0xFF4ADE80)
-                        telemetry.estimatedBpm >= 58f -> Color(0xFFFBBF24)
-                        else -> Color.White.copy(alpha = 0.40f)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0x9912131B), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                        )
-                        OxytocinBlurAnimatedText(
-                            text = bpmText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = Color.White.copy(alpha = 0.90f),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x9912131B), CircleShape)
-                            .clickable {
-                                camYaw = if (glMode == 2) 0f else -0.34f
-                                camPitch = if (glMode == 2) 0.56f else 0.46f
-                                performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbolIcon("refresh"),
-                            contentDescription = "Reset view",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Head rotation & live POV shift controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Head Facing",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.foreground,
-                )
-                Text(
-                    text = "${pov.yawDeg.roundToInt()}°",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = palette.accent,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            InfinitySlider(
-                value = pov.yawDeg,
-                onValueChange = { deg ->
-                    OxytocinAudioTelemetry.setListenerPov(pov.copy(enabled = true, yawDeg = deg))
-                },
-                valueRange = -90f..90f,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Live POV Acoustic Shift",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.foreground,
-                    )
-                    Text(
-                        text = if (isSpatialTrack) {
-                            "Real-time multichannel head-shadow & depth perspective"
-                        } else {
-                            "Real-time balance, crossfeed, distance warmth & width"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.mutedForeground,
-                        textAlign = TextAlign.Start,
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                InfinitySwitch(
-                    checked = pov.enabled,
-                    onCheckedChange = { on ->
-                        OxytocinAudioTelemetry.setListenerPov(pov.copy(enabled = on))
-                        performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                    },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            InfinityPillButton(
-                onClick = {
-                    camYaw = if (glMode == 2) 0f else -0.34f
-                    camPitch = if (glMode == 2) 0.56f else 0.46f
-                    OxytocinAudioTelemetry.setListenerPov(ListenerPovConfig(enabled = false))
-                    performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
-                },
-                tone = InfinityButtonTone.SURFACE,
-                size = InfinityButtonSize.SM,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Reset to Center",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.foreground,
-                )
-            }
-            }
-        }
                     }
                 }
             }

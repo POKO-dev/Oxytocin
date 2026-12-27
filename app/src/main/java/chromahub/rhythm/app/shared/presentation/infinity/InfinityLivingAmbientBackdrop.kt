@@ -72,6 +72,7 @@ data class LivingAmbientPalette(
     val chromeTint: Color = Color(0xFF171A24),
     val chromeBorder: Color = Color.White.copy(alpha = 0.20f),
     val badgeTint: Color = Color(0xFF12141C).copy(alpha = 0.58f),
+    val coverGlowColors: Pair<Color, Color>? = null,
 ) {
     fun gridInto(out: FloatArray) {
         for (i in 0 until GRID_COUNT) {
@@ -360,6 +361,7 @@ fun extractLivingAmbientPalette(bitmap: Bitmap): LivingAmbientPalette {
         chromeTint = chromeTint,
         chromeBorder = chromeBorder,
         badgeTint = badgeTint,
+        coverGlowColors = primaryRaw to (secondaryCandidate ?: primaryRaw),
     )
 }
 

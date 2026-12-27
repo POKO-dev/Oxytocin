@@ -5,6 +5,8 @@
 
 package chromahub.rhythm.app.shared.presentation.infinity
 
+import dev.chrisbanes.haze.HazeState
+
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.disabled
@@ -712,6 +714,9 @@ fun <K> InfinitySegmentedRail(
     compact: Boolean = false,
     fullWidth: Boolean = false,
     containerTint: Color? = null,
+    hazeState: HazeState? = LocalInfinityHazeState.current,
+    selectionTint: Color? = null,
+    foreground: Color? = null,
 ) {
     if (items.isEmpty()) return
     val palette = InfinityTokens.palette()
@@ -773,6 +778,7 @@ fun <K> InfinitySegmentedRail(
         variant = InfinitySurfaceVariant.BAR,
         shape = CircleShape,
         customTint = containerTint,
+        hazeState = hazeState,
         borderWidth = 0.dp,
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
@@ -902,11 +908,21 @@ fun <K> InfinitySegmentedRail(
                         .width(with(density) { targetW.toDp() })
                         .height(pillHeight)
                         .clip(CircleShape)
-                        .background(
-                            if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White,
-                            CircleShape,
-                        )
-                        .oxytocinGlassSheen(shape = CircleShape, subtle = true),
+                        .then(
+                            if (selectionTint != null) {
+                                Modifier.infinitySurfaceModifier(
+                                    variant = InfinitySurfaceVariant.PILL,
+                                    shape = CircleShape,
+                                    hazeState = hazeState,
+                                    customTint = selectionTint,
+                                )
+                            } else {
+                                Modifier.background(
+                                    if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White,
+                                    CircleShape,
+                                ).oxytocinGlassSheen(shape = CircleShape, subtle = true)
+                            }
+                        ),
                 )
             }
 
@@ -917,11 +933,12 @@ fun <K> InfinitySegmentedRail(
             ) {
                 items.forEach { item ->
                     val isSelected = item.id == selected
+                    val labelColor = foreground ?: palette.foreground
                     val textColor by animateColorAsState(
                         targetValue = when {
-                            isSelected -> palette.foreground
-                            item.disabled -> palette.foreground.copy(alpha = 0.35f)
-                            else -> palette.foreground.copy(alpha = 0.72f)
+                            isSelected -> labelColor
+                            item.disabled -> labelColor.copy(alpha = 0.35f)
+                            else -> labelColor.copy(alpha = 0.72f)
                         },
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_seg_label_tint",

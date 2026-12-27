@@ -5,9 +5,8 @@
  * Hardware-accelerated OpenGL ES 3.0 3D Studio Engine for Oxytocin:
  *   Mode 0: Uncrowded 3D Acoustic Studio Room (monitors, Atmos pods, listener head, top 5-6 active sources)
  *   Mode 1: Real 3D 8-Piece Acoustic Drum Kit (recoil shells, hoops, stands, wobbling bronze cymbals)
- *   Mode 2: Real 3D 3-Octave Grand Piano Keybed (fulcrum-hinged C3-B5 keys, crimson felt, rising note bars)
  *
- * Zero external 3D asset bloat, zero per-frame allocations inside onDrawFrame, Blinn-Phong + Fresnel rim lighting.
+ * Procedural geometry with Blinn–Phong lighting and a Fresnel rim.
  */
 
 package chromahub.rhythm.app.shared.presentation.components.player
@@ -21,7 +20,6 @@ import android.graphics.Outline
 import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.compose.runtime.Immutable
-import chromahub.rhythm.app.infrastructure.audio.DrumKitTelemetry
 import chromahub.rhythm.app.infrastructure.audio.ListenerPovConfig
 import chromahub.rhythm.app.infrastructure.audio.OxytocinAudioTelemetrySnapshot
 import chromahub.rhythm.app.infrastructure.audio.StageSourceVector
@@ -473,7 +471,8 @@ class OxytocinGlStageRenderer(
     private val onProjectionUpdate: (StageHudProjection) -> Unit,
 ) : GLSurfaceView.Renderer {
 
-    @Volatile var mode: Int = 0 // 0=Room, 1=Drums, 2=Piano
+    @Volatile var mode: Int = 0 // 0 = Room, 1 = Drums
+    @Volatile var isPlaying: Boolean = false
     @Volatile var camYaw: Float = -0.34f
     @Volatile var camPitch: Float = 0.48f
     @Volatile var isSpatialTrack: Boolean = false
@@ -518,11 +517,10 @@ class OxytocinGlStageRenderer(
 
     // Smooth visual state across frames (GL thread only)
     private val smoothDrumSeq = IntArray(8)
-    private val drumHitAtSec = FloatArray(8) { -10f }
+    private val drumHitAtMs = LongArray(8) { -10_000L }
     private val drumRecoil = FloatArray(8)
-    private val smoothPiano = FloatArray(36)
     private val smoothSourceVis = FloatArray(14)
-    private var lastFrameSec = 0f
+    private var lastFrameMs = 0L
     private var lastHudEmitMs = 0L
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -576,9 +574,8 @@ class OxytocinGlStageRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         val nowMs = SystemClock.elapsedRealtime()
-        val nowSec = nowMs / 1000f
-        val dt = if (lastFrameSec == 0f) 0.016f else (nowSec - lastFrameSec).coerceIn(0.001f, 0.08f)
-        lastFrameSec = nowSec
+        val dt = if (lastFrameMs == 0L) 0.016f else ((nowMs - lastFrameMs) / 1000f).coerceIn(0.001f, 0.08f)
+        lastFrameMs = nowMs
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         if (meshProg == 0 || floorProg == 0) return
@@ -600,41 +597,27 @@ class OxytocinGlStageRenderer(
         for (i in 0..7) {
             if (seqs[i] != smoothDrumSeq[i]) {
                 smoothDrumSeq[i] = seqs[i]
-                drumHitAtSec[i] = nowSec
+                if (isPlaying && envs[i] > 0.10f) {
+                    drumHitAtMs[i] = nowMs
+                    drumRecoil[i] = envs[i].coerceIn(0.58f, 1f)
+                }
             }
-            val target = envs[i].coerceIn(0f, 1f)
-            val rate = if (target > drumRecoil[i]) 0.72f else 0.16f
-            drumRecoil[i] += (target - drumRecoil[i]) * rate
+            val target = if (isPlaying) envs[i] else 0f
+            drumRecoil[i] = max(target, drumRecoil[i] * exp(-dt / 0.10f))
         }
 
-        // Smooth piano keys
-        val pKeys = snap.pianoKeys
-        for (k in 0 until 36) {
-            val t = if (k < pKeys.size) pKeys[k].coerceIn(0f, 1f) else 0f
-            val r = if (t > smoothPiano[k]) 0.68f else 0.22f
-            smoothPiano[k] += (t - smoothPiano[k]) * r
+        // Fit the scene to the actual visible viewport, including narrow phone layouts.
+        val drumsMode = mode == 1
+        val aspect = viewW.toFloat() / viewH
+        val framing = max(1f, 1.05f / aspect)
+        val dist = (if (drumsMode) 5.8f else 7.6f) * framing
+        val pitch = if (drumsMode) {
+            (camPitch * 0.65f + 0.22f).coerceIn(0.24f, 1.08f)
+        } else {
+            camPitch.coerceIn(0.16f, 1.15f)
         }
-
-        // Update camera by active mode
-        val dist = when (mode) {
-            1 -> 5.8f
-            2 -> 5.3f
-            else -> 7.6f
-        }
-        val pitch = when (mode) {
-            2 -> (camPitch * 0.5f + 0.42f).coerceIn(0.32f, 0.96f)
-            1 -> (camPitch * 0.65f + 0.22f).coerceIn(0.24f, 1.08f)
-            else -> camPitch.coerceIn(0.16f, 1.15f)
-        }
-        val yaw = when (mode) {
-            2 -> (camYaw * 0.35f).coerceIn(-0.65f, 0.65f)
-            else -> camYaw
-        }
-        val targetY = when (mode) {
-            1 -> 0.58f
-            2 -> 0.12f
-            else -> 0.68f
-        }
+        val yaw = camYaw
+        val targetY = if (drumsMode) 0.94f else 0.68f
         camPos[0] = (sin(yaw) * cos(pitch) * dist)
         camPos[1] = (sin(pitch) * dist + targetY)
         camPos[2] = (cos(yaw) * cos(pitch) * dist)
@@ -642,10 +625,10 @@ class OxytocinGlStageRenderer(
         Matrix.setLookAtM(viewMat, 0, camPos[0], camPos[1], camPos[2], 0f, targetY, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        when (mode) {
-            1 -> drawDrumKitScene(nowSec, snap, acc)
-            2 -> drawPianoScene(snap, acc)
-            else -> drawStudioRoomScene(nowMs, dt, snap, pov, acc)
+        if (drumsMode) {
+            drawDrumKitScene(nowMs, snap, acc)
+        } else {
+            drawStudioRoomScene(nowMs, dt, snap, pov, acc)
         }
     }
 
@@ -711,12 +694,12 @@ class OxytocinGlStageRenderer(
         val headYawRad = Math.toRadians(pov.yawDeg.toDouble()).toFloat()
 
         // Matte obsidian studio floor disc with subtle rings & directional beam
-        drawFloor(radius = 3.9f, beat = snap.beatPulse, headX = hx, headZ = hz, headYawRad = headYawRad, showBeam = true, acc = acc)
+        drawFloor(radius = 3.9f, beat = if (isPlaying) snap.beatPulse else 0f, headX = hx, headZ = hz, headYawRad = headYawRad, showBeam = true, acc = acc)
         beginMeshPass()
 
         // Real 3D Studio Monitor Speakers around the perimeter (Stereo = 2; Dolby = 5.1/7.1 + 2 overhead pods)
         val zones = snap.zoneEnergies
-        fun zoneE(i: Int) = if (i < zones.size) zones[i].coerceIn(0f, 1f) else 0f
+        fun zoneE(i: Int) = if (isPlaying && i < zones.size) zones[i].coerceIn(0f, 1f) else 0f
         if (isSpatialTrack || snap.isMultichannel) {
             drawStudioMonitor(-2.45f, 1.02f, -2.15f, yawDeg = 38f, energy = zoneE(3), overhead = false)
             drawStudioMonitor(2.45f, 1.02f, -2.15f, yawDeg = -38f, energy = zoneE(4), overhead = false)
@@ -742,7 +725,7 @@ class OxytocinGlStageRenderer(
         val chosen = HashSet<Int>(6)
         for (rank in 0 until min(6, topIndices.size)) {
             val idx = topIndices[rank]
-            if (allSources[idx].energy > 0.13f) chosen.add(idx)
+            if (isPlaying && allSources[idx].energy > 0.16f) chosen.add(idx)
         }
 
         val labels = ArrayList<StageScreenLabel>(6)
@@ -891,12 +874,12 @@ class OxytocinGlStageRenderer(
     }
 
     // === MODE 1: REAL 3D 8-PIECE ACOUSTIC DRUM KIT ===
-    private fun drawDrumKitScene(nowSec: Float, snap: OxytocinAudioTelemetrySnapshot, acc: FloatArray) {
-        drawFloor(radius = 3.2f, beat = snap.beatPulse, headX = 0f, headZ = 0f, headYawRad = 0f, showBeam = false, acc = acc)
+    private fun drawDrumKitScene(nowMs: Long, snap: OxytocinAudioTelemetrySnapshot, acc: FloatArray) {
+        drawFloor(radius = 3.2f, beat = if (isPlaying) snap.beatPulse else 0f, headX = 0f, headZ = 0f, headYawRad = 0f, showBeam = false, acc = acc)
         beginMeshPass()
 
         fun wobble(idx: Int, freq: Float, decay: Float): Float {
-            val age = nowSec - drumHitAtSec[idx]
+            val age = (nowMs - drumHitAtMs[idx]) / 1000f
             return if (age in 0f..2.2f) sin(age * freq) * exp(-age * decay) else 0f
         }
 
@@ -1001,93 +984,6 @@ class OxytocinGlStageRenderer(
         Matrix.translateM(modelMat, 0, x, 0.02f, z)
         Matrix.scaleM(modelMat, 0, 0.26f, 0.03f, 0.26f)
         drawMesh(cylinder, 0.20f, 0.21f, 0.24f, specPower = 36f, specStrength = 0.35f)
-    }
-
-    // === MODE 2: REAL 3D 3-OCTAVE GRAND PIANO KEYBED (C3-B5) ===
-    private fun drawPianoScene(snap: OxytocinAudioTelemetrySnapshot, acc: FloatArray) {
-        beginMeshPass()
-        val whiteCount = 21
-        val keyW = 0.24f
-        val totalW = whiteCount * keyW
-        val startX = -totalW * 0.5f
-        val whiteLen = 1.62f
-        val blackLen = 1.02f
-
-        // Lacquered ebony grand piano chassis & fallboard
-        Matrix.setIdentityM(modelMat, 0)
-        Matrix.translateM(modelMat, 0, 0f, -0.22f, -0.05f)
-        Matrix.scaleM(modelMat, 0, totalW + 0.38f, 0.30f, whiteLen + 0.55f)
-        drawMesh(box, 0.09f, 0.09f, 0.12f, specPower = 84f, specStrength = 0.65f, rimStrength = 0.24f)
-
-        Matrix.setIdentityM(modelMat, 0)
-        Matrix.translateM(modelMat, 0, 0f, 0.38f, -whiteLen * 0.5f - 0.14f)
-        Matrix.scaleM(modelMat, 0, totalW + 0.38f, 0.92f, 0.24f)
-        drawMesh(box, 0.07f, 0.07f, 0.10f, specPower = 92f, specStrength = 0.72f, rimStrength = 0.32f)
-
-        // Signature deep crimson felt strip behind the keys
-        Matrix.setIdentityM(modelMat, 0)
-        Matrix.translateM(modelMat, 0, 0f, 0.09f, -whiteLen * 0.5f + 0.02f)
-        Matrix.scaleM(modelMat, 0, totalW + 0.02f, 0.05f, 0.07f)
-        drawMesh(box, 0.58f, 0.10f, 0.14f, specPower = 12f, specStrength = 0.08f)
-
-        // 21 Ivory White Keys (pivot physically from rear fulcrum!)
-        var wi = 0
-        for (k in 0 until 36) {
-            if (KEY_IS_BLACK[k % 12]) continue
-            val e = smoothPiano[k]
-            val kx = startX + (wi + 0.5f) * keyW
-            val pressDeg = e * 7.5f
-            Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, kx, 0.0f, -whiteLen * 0.5f)
-            Matrix.rotateM(modelMat, 0, pressDeg, 1f, 0f, 0f)
-            Matrix.translateM(modelMat, 0, 0f, 0f, whiteLen * 0.5f)
-            Matrix.scaleM(modelMat, 0, keyW * 0.91f, 0.14f, whiteLen)
-            drawMesh(
-                box,
-                0.92f, 0.90f, 0.87f,
-                emR = acc[0] * e * 0.72f, emG = acc[1] * e * 0.72f, emB = acc[2] * e * 0.72f,
-                specPower = 68f, specStrength = 0.55f,
-            )
-            // Rising 3D luminous pitch bar behind active key
-            if (e > 0.08f) {
-                val barH = 0.18f + e * 1.45f
-                Matrix.setIdentityM(modelMat, 0)
-                Matrix.translateM(modelMat, 0, kx, 0.14f + barH * 0.5f, -whiteLen * 0.5f - 0.01f)
-                Matrix.scaleM(modelMat, 0, keyW * 0.62f, barH, 0.05f)
-                drawMesh(box, acc[0], acc[1], acc[2], alpha = 0.35f + e * 0.55f, emR = acc[0] * e * 0.85f, emG = acc[1] * e * 0.85f, emB = acc[2] * e * 0.85f)
-            }
-            wi++
-        }
-
-        // 15 Tapered Ebony Black Keys
-        wi = 0
-        for (k in 0 until 36) {
-            if (!KEY_IS_BLACK[k % 12]) {
-                wi++
-                continue
-            }
-            val e = smoothPiano[k]
-            val kx = startX + wi * keyW
-            val pressDeg = e * 6.5f
-            Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, kx, 0.12f, -whiteLen * 0.5f)
-            Matrix.rotateM(modelMat, 0, pressDeg, 1f, 0f, 0f)
-            Matrix.translateM(modelMat, 0, 0f, 0f, blackLen * 0.5f)
-            Matrix.scaleM(modelMat, 0, keyW * 0.58f, 0.14f, blackLen)
-            drawMesh(
-                box,
-                0.14f, 0.14f, 0.18f,
-                emR = 0.68f * e * 0.82f, emG = 0.56f * e * 0.82f, emB = 0.96f * e * 0.82f,
-                specPower = 84f, specStrength = 0.72f, rimStrength = 0.34f,
-            )
-            if (e > 0.08f) {
-                val barH = 0.16f + e * 1.35f
-                Matrix.setIdentityM(modelMat, 0)
-                Matrix.translateM(modelMat, 0, kx, 0.16f + barH * 0.5f, -whiteLen * 0.5f + 0.02f)
-                Matrix.scaleM(modelMat, 0, keyW * 0.44f, barH, 0.05f)
-                drawMesh(box, 0.72f, 0.62f, 0.98f, alpha = 0.38f + e * 0.55f, emR = 0.72f * e * 0.85f, emG = 0.62f * e * 0.85f, emB = 0.98f * e * 0.85f)
-            }
-        }
     }
 
     private fun projectToScreenX(wx: Float, wy: Float, wz: Float): Float {

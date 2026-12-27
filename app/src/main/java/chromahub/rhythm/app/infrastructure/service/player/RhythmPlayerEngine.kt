@@ -144,6 +144,7 @@ class RhythmPlayerEngine(
     private var playerBHapticsTap: MusicHapticsTapProcessor? = null
     private lateinit var playerAReplayGain: ReplayGainAudioProcessor
     private lateinit var playerBReplayGain: ReplayGainAudioProcessor
+    @Volatile
     private var activeReplayGainProcessor: ReplayGainAudioProcessor? = null
     private var userVolume: Float = 1.0f
     @Volatile
@@ -705,6 +706,7 @@ class RhythmPlayerEngine(
                     isBitPerfectActive = {
                         appSettings.audioRoutingMode.value == "app"
                     },
+                    isMainDeck = { replayGainProcessor === activeReplayGainProcessor },
                     onTelemetryChanged = { _pipelineTelemetry.value = it }
                 )
             }

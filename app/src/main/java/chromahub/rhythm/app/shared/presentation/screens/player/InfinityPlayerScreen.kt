@@ -1698,6 +1698,7 @@ fun InfinityPlayerScreen(
                 OxytocinSpatialStageSheet(
                     qualityInfo = currentPlaybackQuality,
                     visible = playerOpen && showSpatialStageSheet,
+                    isPlaying = isPlaying,
                     hazeState = playerHazeState,
                     chromeTint = animatedChromeTint,
                     onDismiss = { showSpatialStageSheet = false },

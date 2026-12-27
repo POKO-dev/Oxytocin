@@ -13,6 +13,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
@@ -22,8 +23,10 @@ import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import chromahub.rhythm.app.infrastructure.audio.OxytocinAudioTelemetry
 import chromahub.rhythm.app.infrastructure.service.player.replaygain.ReplayGainAudioProcessor
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Signal-path snapshot describing the active Media3 PCM encoding, sample rate,
@@ -51,6 +54,7 @@ class RhythmAudioSinkCoordinator(
     private val fallbackSink: AudioSink? = null,
     private val replayGainProcessor: ReplayGainAudioProcessor? = null,
     private val isBitPerfectActive: () -> Boolean = { false },
+    private val isMainDeck: () -> Boolean = { true },
     private val onTelemetryChanged: ((AudioPipelineTelemetry) -> Unit)? = null
 ) : ForwardingAudioSink(primarySink) {
 
@@ -65,10 +69,17 @@ class RhythmAudioSinkCoordinator(
     var telemetry: AudioPipelineTelemetry = AudioPipelineTelemetry()
         private set
 
+    private var pcmInputFormat: Format? = null
+    private var pendingInputBuffer: ByteBuffer? = null
+    private var pcmScratch = DoubleArray(0)
+
     private fun delegate(): AudioSink = if (usingFallback && fallbackSink != null) fallbackSink else primarySink
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val inputFormat = audioSinkConfig.format
+        pcmInputFormat = inputFormat.takeIf { it.sampleMimeType == MimeTypes.AUDIO_RAW }
+        pendingInputBuffer = null
+        if (isMainDeck()) OxytocinAudioTelemetry.resetAnalysis()
         replayGainProcessor?.setRootFormat(inputFormat)
         usingFallback = false
         try {
@@ -138,8 +149,27 @@ class RhythmAudioSinkCoordinator(
 
     override fun handleDiscontinuity() = delegate().handleDiscontinuity()
 
-    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean =
-        delegate().handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        // Media3 can retry a buffer while the output is full. Observe each decoded buffer once,
+        // before the float sink or bit-perfect output can bypass the normal processors.
+        if (buffer !== pendingInputBuffer) {
+            val format = pcmInputFormat
+            if (format != null && isMainDeck() && OxytocinAudioTelemetry.hasObservers()) {
+                val encoding = format.pcmEncoding
+                val sampleCount = buffer.remaining() / RhythmDoubleDspPipeline.bytesPerSample(encoding)
+                if (sampleCount > 0) {
+                    if (pcmScratch.size < sampleCount) pcmScratch = DoubleArray(sampleCount)
+                    val pcm = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                    val read = RhythmDoubleDspPipeline.readToDoubles(pcm, encoding, pcmScratch)
+                    OxytocinAudioTelemetry.analyzeInterleaved(pcmScratch, read, format.channelCount, format.sampleRate)
+                }
+            }
+            pendingInputBuffer = buffer
+        }
+        val consumed = delegate().handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (consumed) pendingInputBuffer = null
+        return consumed
+    }
 
     override fun playToEndOfStream() = delegate().playToEndOfStream()
 
@@ -230,11 +260,16 @@ class RhythmAudioSinkCoordinator(
     }
 
     override fun flush() {
+        pendingInputBuffer = null
+        if (isMainDeck()) OxytocinAudioTelemetry.resetAnalysis()
         primarySink.flush()
         fallbackSink?.flush()
     }
 
     override fun reset() {
+        pendingInputBuffer = null
+        pcmInputFormat = null
+        if (isMainDeck()) OxytocinAudioTelemetry.resetAnalysis()
         primarySink.reset()
         fallbackSink?.reset()
         usingFallback = false

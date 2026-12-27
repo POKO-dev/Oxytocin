@@ -212,7 +212,7 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
 
     val changelogEntries = remember(latestVersion?.whatsNew) {
         val source = latestVersion?.whatsNew?.takeIf { it.isNotEmpty() } ?: listOf(
-            "3D Studio Stage: Live Drums, 3-octave Live Piano, and 14 FFT/HPSS instrument detectors",
+            "Stage and Drums: Explore the listening room and see the drum kit react to your music",
             "Unified Custom Icons: Softly-rounded icons across every screen with zero sharp relics",
             "Flagship Updater: Clean pull-to-check updates with tap-to-swap version and build readout",
             "Animated Text Transitions: Silky blur-fade typography across player, headers, and updates",
