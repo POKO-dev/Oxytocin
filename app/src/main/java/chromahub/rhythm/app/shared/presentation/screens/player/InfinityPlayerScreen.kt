@@ -11,6 +11,7 @@ package chromahub.rhythm.app.shared.presentation.screens.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -269,7 +270,16 @@ fun InfinityPlayerScreen(
     var showFullMenuOptions by remember { mutableStateOf(false) }
     var showInlineLyricsPeek by remember { mutableStateOf(false) }
     var isCleanFullScreenMode by remember { mutableStateOf(false) }
-    val hideStatusBar = isCleanFullScreenMode && !lyricsVisible
+    val playerOpen by remember(expansionFractionProvider) {
+        derivedStateOf { expansionFractionProvider() > 0.5f }
+    }
+    LaunchedEffect(playerOpen) {
+        if (!playerOpen) {
+            isCleanFullScreenMode = false
+            showQuickActions = false
+        }
+    }
+    val hideStatusBar = playerOpen && isCleanFullScreenMode && !(showLyricsView && showLyrics)
     val window = context.findActivity()?.window
     if (hideStatusBar && window != null) {
         DisposableEffect(window, view) {
@@ -1346,7 +1356,7 @@ fun InfinityPlayerScreen(
             }
 
             OxytocinFrostedPopover(
-                visible = showQuickActions,
+                visible = playerOpen && showQuickActions,
                 hazeState = playerHazeState,
                 onDismiss = { showQuickActions = false },
                 anchor = quickActionsAnchor,
