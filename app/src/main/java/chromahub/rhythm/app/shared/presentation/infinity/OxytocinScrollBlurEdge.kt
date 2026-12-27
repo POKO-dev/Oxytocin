@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -63,7 +64,12 @@ internal fun Modifier.oxytocinProgressiveBackdropBlur(
             )
         }
     }
-    return hazeBlur(input = HazeInput.Sources(state = hazeState), style = style)
+    val hdrBackdrop = LocalOxytocinHdrConfig.current.contentHdrActive
+    return hazeBlur(
+        input = HazeInput.Sources(state = hazeState),
+        style = style,
+        performanceMode = if (hdrBackdrop && fadeAtStart) HazePerformanceMode.Quality else null,
+    )
 }
 
 @Composable

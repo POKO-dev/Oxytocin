@@ -7,6 +7,9 @@ package chromahub.rhythm.app.shared.presentation.infinity
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,9 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +49,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun OxytocinInWindowSheet(
@@ -56,7 +63,11 @@ internal fun OxytocinInWindowSheet(
     BackHandler(enabled = visible) { dismiss() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheetMaxHeight = maxHeight * 0.90f
-        AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(InfinityMotion.fastTween()),
+            exit = fadeOut(InfinityMotion.fastTween()),
+        ) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)).clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -72,6 +83,26 @@ internal fun OxytocinInWindowSheet(
             exit = slideOutVertically(InfinityMotion.fastTween()) { it } + fadeOut(InfinityMotion.fastTween()),
         ) {
             var dragOffset by remember { mutableFloatStateOf(0f) }
+            var settleJob by remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
+            val scope = rememberCoroutineScope()
+            val titleReveal = transition.animateFloat(
+                label = "sheet_title",
+                transitionSpec = { InfinityMotion.baseTween() },
+            ) { if (it == EnterExitState.Visible) 1f else 0f }
+            LaunchedEffect(visible) {
+                if (visible) {
+                    settleJob?.cancel()
+                    dragOffset = 0f
+                }
+            }
+            fun settleSheet() {
+                settleJob?.cancel()
+                settleJob = scope.launch {
+                    Animatable(dragOffset).animateTo(0f, InfinityMotion.tactileSpring()) {
+                        dragOffset = value.coerceAtLeast(0f)
+                    }
+                }
+            }
             val palette = InfinityTokens.palette()
             InfinitySurface(
                 modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = sheetMaxHeight)
@@ -80,16 +111,19 @@ internal fun OxytocinInWindowSheet(
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 hazeState = hazeState,
             ) {
-                CompositionLocalProvider(LocalInfinityHazeState provides null) {
+                CompositionLocalProvider(
+                    LocalInfinityHazeState provides null,
+                    LocalTabTitleReveal provides titleReveal,
+                ) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                         Box(
                             modifier = Modifier.fillMaxWidth().height(32.dp).pointerInput(Unit) {
                                 detectVerticalDragGestures(
+                                    onDragStart = { settleJob?.cancel() },
                                     onDragEnd = {
-                                        if (dragOffset >= 72.dp.toPx()) dismiss()
-                                        dragOffset = 0f
+                                        if (dragOffset >= 72.dp.toPx()) dismiss() else settleSheet()
                                     },
-                                    onDragCancel = { dragOffset = 0f },
+                                    onDragCancel = { settleSheet() },
                                     onVerticalDrag = { change, delta ->
                                         change.consume()
                                         dragOffset = (dragOffset + delta).coerceAtLeast(0f)

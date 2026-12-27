@@ -6,6 +6,7 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.util.coil.rememberOxytocinCoverRequest
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityLivingAmbientBackdrop
 import chromahub.rhythm.app.shared.presentation.infinity.infinitySurfaceModifier
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
@@ -75,8 +76,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import coil.size.Precision
-import coil.size.Size
 import android.app.Activity
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
@@ -305,7 +304,6 @@ import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.data.model.ScanPhase
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -2828,16 +2826,8 @@ private fun LibraryHeaderBackdrop(
             ) { (_, currentCanvas, artworkUri) ->
                 Box(Modifier.fillMaxSize().clipToBounds()) {
                     if (artworkUri != null) {
-                        val request = remember(context, artworkUri) {
-                            ImageRequest.Builder(context)
-                                .data(artworkUri)
-                                .size(Size.ORIGINAL)
-                                .precision(Precision.INEXACT)
-                                .crossfade(false)
-                                .build()
-                        }
                         AsyncImage(
-                            model = request,
+                            model = rememberOxytocinCoverRequest(artwork = artworkUri, originalSize = true),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             alignment = Alignment.TopCenter,

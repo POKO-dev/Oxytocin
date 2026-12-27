@@ -9,6 +9,9 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.player
 
+import chromahub.rhythm.app.shared.presentation.components.player.FullPlayerCompositionPolicy
+import chromahub.rhythm.app.shared.presentation.infinity.LocalTabTitleReveal
+import chromahub.rhythm.app.util.coil.rememberOxytocinCoverRequest
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -153,8 +156,6 @@ import chromahub.rhythm.app.shared.presentation.screens.settings.AudioRoutingDia
 import chromahub.rhythm.app.util.LyricsParser
 import chromahub.rhythm.app.util.M3ImageUtils
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
 import coil.size.Size
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -502,7 +503,19 @@ fun InfinityPlayerScreen(
     )
     val safeDismissCorner = dismissCornerRadius.coerceAtLeast(0.dp)
 
-    CompositionLocalProvider(LocalInfinityHazeState provides playerHazeState) {
+    val chromeReveal = remember(expansionFractionProvider) {
+        derivedStateOf {
+            FullPlayerCompositionPolicy.staggeredFraction(
+                fraction = expansionFractionProvider(),
+                startOffset = 0.28f,
+                span = 0.60f,
+            )
+        }
+    }
+    CompositionLocalProvider(
+        LocalInfinityHazeState provides playerHazeState,
+        LocalTabTitleReveal provides chromeReveal,
+    ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -680,12 +693,11 @@ fun InfinityPlayerScreen(
                         ) { (artUri, artTitle) ->
                             if (artUri != null) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(artUri)
-                                        .size(Size.ORIGINAL)
-                                        .precision(Precision.INEXACT)
-                                        .crossfade(260)
-                                        .build(),
+                                    model = rememberOxytocinCoverRequest(
+                                        artwork = artUri,
+                                        originalSize = true,
+                                        crossfadeMillis = 260,
+                                    ),
                                     contentDescription = artTitle,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,

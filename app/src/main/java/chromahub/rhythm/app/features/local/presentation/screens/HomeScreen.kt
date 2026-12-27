@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.util.coil.rememberOxytocinCoverRequest
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
@@ -259,7 +260,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -2766,10 +2766,7 @@ private fun ModernFeaturedSection(
                     ) {
                         if (album.artworkUri != null) {
                             AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(album.artworkUri)
-                                    .crossfade(220)
-                                    .build(),
+                                model = rememberOxytocinCoverRequest(artwork = album.artworkUri, crossfadeMillis = 220),
                                 contentDescription = album.title,
                                 contentScale = ContentScale.Crop,
                                 alignment = Alignment.TopCenter,

@@ -63,7 +63,11 @@ fun OxytocinAlertDialog(
                         CompositionLocalProvider(
                             LocalContentColor provides (titleContentColor.takeIf { it != Color.Unspecified } ?: palette.foreground),
                         ) {
-                            ProvideTextStyle(MaterialTheme.typography.titleLarge, content = title)
+                            OxytocinOverlayTextMotion {
+                                Box(Modifier.oxytocinTabTitleMotion()) {
+                                    ProvideTextStyle(MaterialTheme.typography.titleLarge, content = title)
+                                }
+                            }
                         }
                     }
                     if (text != null) {

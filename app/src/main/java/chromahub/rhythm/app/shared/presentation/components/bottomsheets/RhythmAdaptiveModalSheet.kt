@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinOverlayTextMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -506,7 +507,7 @@ fun RhythmAdaptiveModalSheet(
                                 .fillMaxWidth()
                                 .wrapContentHeight()
                         ) {
-                            scope.content()
+                            OxytocinOverlayTextMotion { scope.content() }
                         }
                     }
                 }
@@ -547,7 +548,7 @@ fun RhythmAdaptiveModalSheet(
                     .fillMaxWidth()
                     .wrapContentHeight()
             ) {
-                scope.content()
+                OxytocinOverlayTextMotion { scope.content() }
             }
         }
     }

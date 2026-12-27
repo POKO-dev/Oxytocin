@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.util
 
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,12 +58,15 @@ object M3ImageUtils {
     ) {
         val context = LocalContext.current
         val palette = InfinityTokens.palette()
-        var imageFailed by remember(data) { mutableStateOf(false) }
+        val hdr = LocalOxytocinHdrConfig.current
+        val forceSdr = hdr.uiHdrActive && !hdr.contentHdrActive
+        var imageFailed by remember(data, forceSdr) { mutableStateOf(false) }
         
-        val imageRequest = remember(data, context, thumbnailSizePx) {
+        val imageRequest = remember(data, context, thumbnailSizePx, forceSdr) {
             val builder = ImageRequest.Builder(context)
                 .data(data)
                 .precision(Precision.INEXACT)
+                .setParameter("oxytocin-force-sdr", forceSdr, memoryCacheKey = null)
                 .crossfade(false)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
@@ -70,7 +74,8 @@ object M3ImageUtils {
                 builder.size(thumbnailSizePx)
                 builder.allowRgb565(true)
                 if (data is String || data is android.net.Uri) {
-                    builder.memoryCacheKey("$data#thumbnail-$thumbnailSizePx")
+                    val range = if (forceSdr) "sdr-" else ""
+                    builder.memoryCacheKey("$data#${range}thumbnail-$thumbnailSizePx")
                 }
             }
             builder.build()
