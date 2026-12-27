@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -61,17 +62,10 @@ fun DefaultPlaylistsSettingsScreen(
             onBackClick()
         },
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (defaultPlaylistsEnabled)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    else
-                        MaterialTheme.colorScheme.surfaceContainer
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -5,6 +5,10 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,11 +30,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import android.content.ClipData
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -181,18 +181,10 @@ fun DecoderExtensionsSettingsScreen(
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (extensionsMasterEnabled) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -255,30 +247,15 @@ fun DecoderExtensionsSettingsScreen(
                     ) { option ->
                         val isSelected = (selectedFilter == null && option == "All") || selectedFilter == option
 
-                        FilterChip(
-                            selected = isSelected,
+                        InfinityPillButton(
+                            size = InfinityButtonSize.SM,
+                            tone = if (isSelected) InfinityButtonTone.ACCENT else InfinityButtonTone.SURFACE,
                             onClick = {
-                                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                selectedFilter = if (isSelected && option != "All") null else if (option == "All") null else option
+                                selectedFilter = if (option == "All" || isSelected) null else option
                             },
-                            label = {
-                                Text(
-                                    text = stringResource(filterLabels.getValue(option)),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            },
-                            leadingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = RhythmIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize)
-                                    )
-                                }
-                            } else null,
-                            shape = RoundedCornerShape(12.dp)
-                        )
+                        ) {
+                            Text(stringResource(filterLabels.getValue(option)), maxLines = 1)
+                        }
                     }
                 }
             }
@@ -490,10 +467,8 @@ private fun DecoderConnectedCard(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    Card(
+    OxytocinSettingsPanel(
         modifier = modifier,
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
             modifier = Modifier

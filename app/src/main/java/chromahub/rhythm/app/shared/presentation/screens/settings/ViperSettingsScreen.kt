@@ -7,6 +7,11 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFrostedPopover
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,9 +45,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -1299,6 +1302,9 @@ fun ViperSettingsScreen(
         add(ViperSection(R.string.viper_section_limiter, limiterItems))
     }
 
+    val viperMenuBackdrop = rememberHazeState()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().hazeSource(state = viperMenuBackdrop)) {
     CollapsibleHeaderScreen(
         settingsBackdrop = true,
         title = stringResource(R.string.settings_viper_title),
@@ -1314,70 +1320,15 @@ fun ViperSettingsScreen(
                 }
             )
         ),
-        actions = {
-            DropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                modifier = Modifier
-                    .widthIn(min = 200.dp)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(4.dp),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                RhythmGroupedMenuContent(
-                    items = listOf(
-                        RhythmMenuItem(
-                            title = stringResource(R.string.viper_engine_status_title),
-                            icon = MaterialSymbolIcon("insights", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = {
-                                showMenu = false
-                                openSheet = ViperSheet.ENGINE_STATUS
-                            }
-                        ),
-                        RhythmMenuItem(
-                            title = stringResource(R.string.viper_backup_sharing),
-                            icon = MaterialSymbolIcon("save", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = {
-                                showMenu = false
-                                openSheet = ViperSheet.PROFILE_IO
-                            }
-                        ),
-                        RhythmMenuItem(
-                            title = stringResource(R.string.bottomsheet_reset),
-                            icon = MaterialSymbolIcon("restart_alt", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onErrorContainer,
-                            isDestructive = true,
-                            onClick = {
-                                showMenu = false
-                                showResetDialog = true
-                            }
-                        )
-                    )
-                )
-            }
-        },
         headerContent = {
-            Card(
+            OxytocinSettingsPanel(
                 onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     openSheet = ViperSheet.ENGINE_STATUS
                 },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (masterEnabled) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ),
-                shape = ActiveItemShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1467,6 +1418,50 @@ fun ViperSettingsScreen(
                     }
                 }
             }
+        }
+    }
+        }
+        OxytocinFrostedPopover(
+            visible = showMenu,
+            hazeState = viperMenuBackdrop,
+            onDismiss = { showMenu = false },
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 62.dp, end = 16.dp),
+        ) {
+                RhythmGroupedMenuContent(
+                    items = listOf(
+                        RhythmMenuItem(
+                            title = stringResource(R.string.viper_engine_status_title),
+                            icon = MaterialSymbolIcon("insights", filled = true),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = {
+                                showMenu = false
+                                openSheet = ViperSheet.ENGINE_STATUS
+                            }
+                        ),
+                        RhythmMenuItem(
+                            title = stringResource(R.string.viper_backup_sharing),
+                            icon = MaterialSymbolIcon("save", filled = true),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = {
+                                showMenu = false
+                                openSheet = ViperSheet.PROFILE_IO
+                            }
+                        ),
+                        RhythmMenuItem(
+                            title = stringResource(R.string.bottomsheet_reset),
+                            icon = MaterialSymbolIcon("restart_alt", filled = true),
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                            isDestructive = true,
+                            onClick = {
+                                showMenu = false
+                                showResetDialog = true
+                            }
+                        )
+                    )
+                )
         }
     }
 

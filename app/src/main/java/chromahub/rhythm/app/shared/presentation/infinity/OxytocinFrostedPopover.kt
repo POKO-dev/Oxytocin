@@ -16,9 +16,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -67,7 +70,9 @@ internal fun BoxScope.OxytocinFrostedPopover(
             hazeState = hazeState,
         ) {
             CompositionLocalProvider(LocalInfinityHazeState provides null) {
-                Box(Modifier.padding(8.dp)) { content() }
+                Box(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    content()
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
@@ -707,12 +708,8 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
 
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)

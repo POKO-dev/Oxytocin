@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -404,7 +405,8 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                     options.forEachIndexed { index, (value, option) ->
                         val isSelected = listQueueActionBehavior == value
 
-                        Card(
+                        OxytocinSettingsPanel(
+                            selected = isSelected,
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                 scope.launch {
@@ -412,14 +414,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                                     showListQueueBehaviorDialog = false
                                 }
                             },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = groupedBottomSheetItemShape(index, options.size),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -512,7 +507,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                         .padding(start = 24.dp, end = 24.dp + endPadding, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             scope.launch {
@@ -520,14 +515,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                                 showQueueDialogSettingDialog = false
                             }
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (showQueueDialog)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = groupedBottomSheetItemShape(0, 2),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier
@@ -579,7 +567,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                         }
                     }
 
-                    Card(
+                    OxytocinSettingsPanel(
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             scope.launch {
@@ -587,14 +575,7 @@ fun QueueSettingsScreen(onBackClick: () -> Unit) {
                                 showQueueDialogSettingDialog = false
                             }
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (!showQueueDialog)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = groupedBottomSheetItemShape(1, 2),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier

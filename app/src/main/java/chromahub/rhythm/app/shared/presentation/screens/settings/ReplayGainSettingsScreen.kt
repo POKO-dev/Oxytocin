@@ -8,6 +8,7 @@
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import androidx.compose.foundation.layout.PaddingValues
@@ -72,17 +73,10 @@ fun ReplayGainSettingsScreen(
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (replayGain && !isOffloadEnforced)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    else
-                        MaterialTheme.colorScheme.surfaceContainer
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.dialogs.OxytocinConfirmDialog
 
 
@@ -332,17 +333,8 @@ fun PlaylistsSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(
-                            topStart = 24.dp,
-                            bottomStart = 24.dp,
-                            topEnd = 6.dp,
-                            bottomEnd = 6.dp
-                        ),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -356,12 +348,8 @@ fun PlaylistsSettingsScreen(
                             )
                         }
                     }
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -375,17 +363,8 @@ fun PlaylistsSettingsScreen(
                             )
                         }
                     }
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(
-                            topStart = 6.dp,
-                            bottomStart = 6.dp,
-                            topEnd = 24.dp,
-                            bottomEnd = 24.dp
-                        ),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(

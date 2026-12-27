@@ -5,6 +5,10 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,18 +112,10 @@ fun ExternalCapabilitiesSettingsScreen(
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (softwareEngineEnabled) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -247,30 +239,15 @@ fun ExternalCapabilitiesSettingsScreen(
                         ) { cat ->
                             val isSelected = cat.key == selectedMimeFilter
 
-                            FilterChip(
-                                selected = isSelected,
+                            InfinityPillButton(
+                                size = InfinityButtonSize.SM,
+                                tone = if (isSelected) InfinityButtonTone.ACCENT else InfinityButtonTone.SURFACE,
                                 onClick = {
-                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                     selectedMimeFilter = if (isSelected && cat.key != null) null else cat.key
                                 },
-                                label = {
-                                    Text(
-                                        text = cat.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = RhythmIcons.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(FilterChipDefaults.IconSize)
-                                        )
-                                    }
-                                } else null,
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                            ) {
+                                Text(cat.label, maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -361,10 +338,8 @@ fun ExternalCapabilitiesSettingsScreen(
                     .padding(bottom = LocalMiniPlayerPadding.current.calculateBottomPadding()),
                 contentAlignment = Alignment.Center
             ) {
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Column(
                         modifier = Modifier

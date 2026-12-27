@@ -29,9 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +55,8 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinInWindowSheet
+import dev.chrisbanes.haze.HazeState
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.screens.settings.ChangelogHighlightCard
@@ -73,6 +73,8 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun UpdateBottomSheet(
     updaterViewModel: AppUpdaterViewModel,
+    visible: Boolean,
+    hazeState: HazeState,
     onDismiss: () -> Unit,
     onUpdateClick: (Boolean) -> Unit,
 ) {
@@ -80,7 +82,6 @@ fun UpdateBottomSheet(
     val context = LocalContext.current
     val cuteCatsEnabled by remember(context) { AppSettings.getInstance(context).cuteCatsEnabled }.collectAsState()
     val palette = InfinityTokens.palette()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val latestVersion by updaterViewModel.latestVersion.collectAsState()
     val downloadProgress by updaterViewModel.downloadProgress.collectAsState()
@@ -99,21 +100,7 @@ fun UpdateBottomSheet(
         parseOxytocinChangelog(latestVersion?.whatsNew.orEmpty())
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.fallbackSheet,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(palette.foreground.copy(alpha = 0.22f)),
-            )
-        },
-    ) {
+    OxytocinInWindowSheet(visible = visible, hazeState = hazeState, onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)

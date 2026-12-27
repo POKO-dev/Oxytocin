@@ -171,12 +171,12 @@ fun TunerSettingRow(item: SettingItem) {
         label = "tuner_setting_scale"
     )
     
+    val palette = InfinityTokens.palette()
     val iconBackgroundColor by animateColorAsState(
         targetValue = when {
-            !item.enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-            item.toggleState == true -> MaterialTheme.colorScheme.primaryContainer
-            isPressed -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            !item.enabled -> palette.fillControl.copy(alpha = palette.fillControl.alpha * 0.45f)
+            item.toggleState == true || isPressed -> palette.fillControl
+            else -> Color.Transparent
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -187,9 +187,9 @@ fun TunerSettingRow(item: SettingItem) {
     
     val iconTintColor by animateColorAsState(
         targetValue = when {
-            !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-            item.toggleState == true -> MaterialTheme.colorScheme.onPrimaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            !item.enabled -> palette.mutedForeground.copy(alpha = 0.45f)
+            item.toggleState == true -> palette.foreground
+            else -> palette.mutedForeground
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,

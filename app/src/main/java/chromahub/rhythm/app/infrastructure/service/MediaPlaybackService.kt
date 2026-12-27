@@ -431,6 +431,11 @@ class MediaPlaybackService : MediaLibraryService(), Player.Listener {
     // Status broadcaster for Tasker, KWGT, and other automation apps
     private lateinit var statusBroadcaster: chromahub.rhythm.app.utils.StatusBroadcaster
     private var statusBarLyricController: StatusBarLyricController? = null
+    private var statusBarLyricsSuspended = false
+
+    internal fun onMainWindowResumed() {
+        statusBarLyricsSuspended = false
+    }
     private var discordPresenceController: chromahub.rhythm.app.infrastructure.network.presence.DiscordPresenceController? = null
 
     private class ServiceAudioDeviceCallback(
@@ -681,6 +686,16 @@ class MediaPlaybackService : MediaLibraryService(), Player.Listener {
             appSettings.uiPrefs.statusBarTickerEnabled.collect { enabled ->
                 if (!enabled) statusBarLyricController?.clear()
             }
+        }
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                appSettings.sleepTimerNotificationsEnabled,
+                appSettings.liveUpdateSleepTimerEnabled,
+            ) { notificationsEnabled, liveEnabled -> notificationsEnabled && liveEnabled }
+                .drop(1)
+                .collect { liveEnabled ->
+                    if (!liveEnabled) cancelSleepTimerProgressNotification()
+                }
         }
         discordPresenceController = chromahub.rhythm.app.infrastructure.network.presence.DiscordPresenceFactory.create(applicationContext)
 
@@ -3026,7 +3041,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
                         }
                         statusBarLyricController?.updateLyric(
                             line = lyricLine,
-                            enabled = appSettings.uiPrefs.statusBarTickerEnabled.value,
+                            enabled = appSettings.uiPrefs.statusBarTickerEnabled.value && !statusBarLyricsSuspended,
                             isPlaying = player.isPlaying,
                             hyperOsFocusEnabled = appSettings.hyperOsFocusLyricsEnabled.value,
                             trackSubtitle = activeTrackLabel,
@@ -4895,6 +4910,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
      * Implements the "stop playback on app close" setting.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        statusBarLyricsSuspended = true
         statusBarLyricController?.clear()
         val shouldStopPlayback = appSettings.stopPlaybackOnAppClose.value
         

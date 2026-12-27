@@ -9,6 +9,7 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -871,12 +872,8 @@ fun LabsSettingsScreen(
             
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -1066,16 +1063,13 @@ private fun SampleRateCapBottomSheet(
             ) {
                 options.forEachIndexed { index, (hz, title, subtitle) ->
                     val isSelected = currentSampleRateHz == hz
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             onSelect(hz)
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = groupedBottomSheetItemShape(index, options.size),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -1149,14 +1143,12 @@ private fun M3uSyncOptionsBottomSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Card(
+            OxytocinSettingsPanel(
                 onClick = {
                     HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                     onSelectFolder()
                 },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                shape = groupedBottomSheetItemShape(0, optionCount),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = RhythmIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(24.dp))
@@ -1168,14 +1160,12 @@ private fun M3uSyncOptionsBottomSheet(
                 }
             }
             if (hasFolder) {
-                Card(
+                OxytocinSettingsPanel(
                     onClick = {
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         onSyncNow()
                     },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = groupedBottomSheetItemShape(1, optionCount),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = MaterialSymbolIcon("sync", filled = true), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
@@ -1186,14 +1176,12 @@ private fun M3uSyncOptionsBottomSheet(
                         }
                     }
                 }
-                Card(
+                OxytocinSettingsPanel(
                     onClick = {
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         onDisable()
                     },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = groupedBottomSheetItemShape(2, optionCount),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = MaterialSymbolIcon("link_off"), contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(24.dp))
@@ -1215,16 +1203,8 @@ private fun LabsStatusBannerCard(
     connectedText: String,
     disconnectedText: String
 ) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (connected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            }
-        ),
-        modifier = Modifier.fillMaxWidth()
+    OxytocinSettingsPanel(
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
@@ -1555,14 +1535,12 @@ private fun DiscordRpcLabsBottomSheet(
                     disconnectedText = stringResource(R.string.exp_discord_banner_disconnected)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Card(
+                    OxytocinSettingsPanel(
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             localEnabled = !localEnabled
                         },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                        shape = groupedBottomSheetItemShape(0, 2),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),

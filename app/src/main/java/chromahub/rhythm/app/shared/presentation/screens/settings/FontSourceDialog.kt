@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -212,7 +213,8 @@ fun FontSourceDialog(
                 ) {
                     FontSource.entries.forEachIndexed { index, source ->
                         val isSelected = selectedFontSource == source
-                        Card(
+                        OxytocinSettingsPanel(
+                            selected = isSelected,
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                 onFontSourceSelected(source)
@@ -230,14 +232,7 @@ fun FontSourceDialog(
                                 onDismiss()
                                 onShowRestartDialog(context.getString(R.string.theme_font_source_changed_restart))
                             },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = groupedBottomSheetItemShape(index, FontSource.entries.size),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier

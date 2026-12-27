@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -254,12 +255,8 @@ fun NotificationsSettingsScreen(onBackClick: () -> Unit) {
             if (!isPermissionGranted) {
                 item {
                     Spacer(modifier = Modifier.height(16.dp))
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    OxytocinSettingsPanel(
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
@@ -380,20 +377,14 @@ fun NotificationsSettingsScreen(onBackClick: () -> Unit) {
                     intervals.forEachIndexed { index, (hours, label) ->
                         val isSelected = rhythmPulseNotificationIntervalHours == hours
 
-                        Card(
+                        OxytocinSettingsPanel(
+                            selected = isSelected,
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
                                 appSettings.setRhythmPulseNotificationIntervalHours(hours)
                                 showPulseIntervalDialog = false
                             },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = groupedBottomSheetItemShape(index, intervals.size),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier

@@ -754,10 +754,10 @@ fun LibraryScreen(
 
 
 
-    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress && selectedTabIndex != pagerState.currentPage) {
-            selectedTabIndex = pagerState.currentPage
-            tabRowState.animateScrollToItem(pagerState.currentPage)
+    LaunchedEffect(pagerState.settledPage) {
+        val page = pagerState.settledPage
+        if (selectedTabIndex != page) {
+            selectedTabIndex = page
         }
     }
 
@@ -1745,9 +1745,6 @@ fun LibraryScreen(
                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                         if (index != selectedTabIndex) {
                             selectedTabIndex = index
-                            scope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -3075,9 +3072,11 @@ fun SingleCardSongsContent(
                 }
             }
 
+            val scrollbarHaze = rememberHazeState()
+            val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
             LazyColumn(
                 state = listState,
-                modifier = Modifier
+                modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier)
                     .fillMaxSize()
                     .let { m ->
                         if (multiSelectionState != null) {
@@ -3245,11 +3244,12 @@ fun SingleCardSongsContent(
             }
 
             ExpressiveScrollBar(
+                dragLabelHazeState = scrollbarHaze,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 listState = listState,
-                visible = canScroll && LocalLibraryFastScroll.current,
+                visible = canScroll && isLibraryFastScrollEnabled,
                 dragLabelProvider = songFastScrollLabelProvider
             )
         }
@@ -3444,10 +3444,12 @@ fun SingleCardPlaylistsContent(
 
             if (playlistViewType == PlaylistViewType.GRID) {
                 val columnsCount = LibraryGridScale.sanitizeColumns(playlistGridColumns)
+                val scrollbarHaze = rememberHazeState()
+                val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(columnsCount),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = animatedEndPadding,
@@ -3477,17 +3479,20 @@ fun SingleCardPlaylistsContent(
                 }
 
                 ExpressiveScrollBar(
+                    dragLabelHazeState = scrollbarHaze,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     gridState = gridState,
-                    visible = canScroll && LocalLibraryFastScroll.current,
+                    visible = canScroll && isLibraryFastScrollEnabled,
                     dragLabelProvider = playlistFastScrollLabelProvider
                 )
             } else {
+                val scrollbarHaze = rememberHazeState()
+                val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = animatedEndPadding,
@@ -3515,11 +3520,12 @@ fun SingleCardPlaylistsContent(
                 }
 
                 ExpressiveScrollBar(
+                    dragLabelHazeState = scrollbarHaze,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     listState = listState,
-                    visible = canScroll && LocalLibraryFastScroll.current,
+                    visible = canScroll && isLibraryFastScrollEnabled,
                     dragLabelProvider = playlistFastScrollLabelProvider
                 )
             }
@@ -3607,10 +3613,12 @@ fun SingleCardAlbumsContent(
 
             if (albumViewType == AlbumViewType.GRID) {
                 val columnsCount = LibraryGridScale.sanitizeColumns(albumGridColumns)
+                val scrollbarHaze = rememberHazeState()
+                val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(columnsCount),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = animatedEndPadding,
@@ -3640,17 +3648,20 @@ fun SingleCardAlbumsContent(
                 }
 
                 ExpressiveScrollBar(
+                    dragLabelHazeState = scrollbarHaze,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     gridState = gridState,
-                    visible = canScroll && LocalLibraryFastScroll.current,
+                    visible = canScroll && isLibraryFastScrollEnabled,
                     dragLabelProvider = albumFastScrollLabelProvider
                 )
             } else {
+                val scrollbarHaze = rememberHazeState()
+                val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = animatedEndPadding,
@@ -3678,11 +3689,12 @@ fun SingleCardAlbumsContent(
                 }
 
                 ExpressiveScrollBar(
+                    dragLabelHazeState = scrollbarHaze,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                     listState = listState,
-                    visible = canScroll && LocalLibraryFastScroll.current,
+                    visible = canScroll && isLibraryFastScrollEnabled,
                     dragLabelProvider = albumFastScrollLabelProvider
                 )
             }
@@ -5286,10 +5298,12 @@ fun SingleCardArtistsContent(
 
         if (isGridView) {
             val columnsCount = LibraryGridScale.sanitizeColumns(artistGridColumns)
+            val scrollbarHaze = rememberHazeState()
+            val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columnsCount),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 6.dp,
                     end = animatedEndPadding,
@@ -5332,17 +5346,20 @@ fun SingleCardArtistsContent(
             }
 
             ExpressiveScrollBar(
+                dragLabelHazeState = scrollbarHaze,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 gridState = gridState,
-                visible = canScroll && LocalLibraryFastScroll.current,
+                visible = canScroll && isLibraryFastScrollEnabled,
                 dragLabelProvider = artistFastScrollLabelProvider
             )
         } else {
+            val scrollbarHaze = rememberHazeState()
+            val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 6.dp,
                     end = animatedEndPadding,
@@ -5377,11 +5394,12 @@ fun SingleCardArtistsContent(
             }
 
             ExpressiveScrollBar(
+                dragLabelHazeState = scrollbarHaze,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
                 listState = listState,
-                visible = canScroll && LocalLibraryFastScroll.current,
+                visible = canScroll && isLibraryFastScrollEnabled,
                 dragLabelProvider = artistFastScrollLabelProvider
             )
         }
@@ -6897,9 +6915,11 @@ fun YearGroupedSongsContent(
             targetValue = if (canScroll) 36.dp else 16.dp,
             animationSpec = tween(durationMillis = 200)
         )
+        val scrollbarHaze = rememberHazeState()
+        val isLibraryFastScrollEnabled = LocalLibraryFastScroll.current
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.then(if (isLibraryFastScrollEnabled) Modifier.hazeSource(state = scrollbarHaze) else Modifier).fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = animatedEndPadding,
@@ -6987,11 +7007,12 @@ fun YearGroupedSongsContent(
         }
 
         ExpressiveScrollBar(
+            dragLabelHazeState = scrollbarHaze,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding + 16.dp),
             listState = listState,
-            visible = canScroll && LocalLibraryFastScroll.current,
+            visible = canScroll && isLibraryFastScrollEnabled,
             dragLabelProvider = dateFastScrollLabelProvider
         )
     }

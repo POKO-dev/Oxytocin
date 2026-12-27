@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +57,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 import chromahub.rhythm.app.R
 import androidx.compose.ui.res.stringResource
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
+import dev.chrisbanes.haze.HazeState
 
 private data class ScrollMetrics(
     val progress: Float,
@@ -238,7 +240,8 @@ fun ExpressiveScrollBar(
     trackGap: Dp = 8.dp,
     dragLabelProvider: ((Int) -> String?)? = null,
     dragLabelSize: Dp = 38.dp,
-    dragLabelGap: Dp = 10.dp
+    dragLabelGap: Dp = 10.dp,
+    dragLabelHazeState: HazeState? = null,
 ) {
     val canScrollForward by remember(listState, gridState, scrollState) {
         derivedStateOf {
@@ -711,7 +714,7 @@ fun ExpressiveScrollBar(
 
             val displayedDragLabel = activeDragLabel ?: retainedDragLabel
             if (dragLabelAlpha > 0f && !displayedDragLabel.isNullOrBlank()) {
-                Surface(
+                InfinitySurface(
                     modifier = Modifier
                         .offset {
                             val stats = getScrollStats()
@@ -740,10 +743,9 @@ fun ExpressiveScrollBar(
                             scaleY = dragLabelScale
                         },
                     shape = CircleShape,
-                    color = palette.fallbackBar,
+                    variant = InfinitySurfaceVariant.PILL,
+                    hazeState = dragLabelHazeState,
                     contentColor = palette.foreground,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),

@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
 
@@ -245,77 +246,16 @@ fun ThemeCustomizationSettingsScreen(
     val darkMode by appSettings.darkMode.collectAsState()
     val amoledTheme by appSettings.amoledTheme.collectAsState()
     val sakuraPinkTheme by appSettings.sakuraPinkTheme.collectAsState()
-    val useDynamicColors by appSettings.useDynamicColors.collectAsState()
-    val customColorScheme by appSettings.customColorScheme.collectAsState()
-    val colorSource by appSettings.colorSource.collectAsState()
-    val extractedAlbumColors by appSettings.extractedAlbumColors.collectAsState()
-    val expressiveColors by appSettings.expressiveColors.collectAsState()
-    val themeIntensity by appSettings.themeIntensity.collectAsState()
-    val floatingNavigationBar by appSettings.floatingNavigationBar.collectAsState()
-    val bottomNavIconOnly by appSettings.bottomNavIconOnly.collectAsState()
-    val floatingNavSearchLeft by appSettings.floatingNavSearchLeft.collectAsState()
     val infinityClarity by appSettings.infinityClarity.collectAsState()
     val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
     val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
 
-    val uiPrefs = remember(appSettings) { appSettings.uiPrefs }
-    val rhythmThemesMode by uiPrefs.rhythmThemesMode.collectAsState()
-    val rhythmThemesSelectedId by uiPrefs.rhythmThemesSelectedId.collectAsState()
-    val today = remember { LocalDate.now() }
-    val resolvedRhythmThemeMode = RhythmThemeSelectionMode.fromStorage(rhythmThemesMode)
-    val activeRhythmThemePack = remember(resolvedRhythmThemeMode, rhythmThemesSelectedId, today) {
-        RhythmThemeRegistry.resolvePack(
-            today = today,
-            mode = resolvedRhythmThemeMode,
-            manualPackId = rhythmThemesSelectedId
-        )
-    }
-    val nextUpcomingRhythmPack = remember(today) {
-        RhythmThemeRegistry.findNextUpcomingPack(today)
-    }
-    val rhythmThemesStatusDesc = when (resolvedRhythmThemeMode) {
-        RhythmThemeSelectionMode.OFF -> stringResource(R.string.exp_rhythm_themes_status_off)
-        RhythmThemeSelectionMode.MANUAL -> {
-            val packTitle = activeRhythmThemePack?.let { stringResource(it.titleRes) }
-                ?: stringResource(R.string.rhythm_theme_doom_title)
-            stringResource(R.string.exp_rhythm_themes_status_manual, packTitle)
-        }
-        RhythmThemeSelectionMode.AUTO -> {
-            if (activeRhythmThemePack != null) {
-                stringResource(
-                    R.string.exp_rhythm_themes_status_auto_active,
-                    stringResource(activeRhythmThemePack.titleRes)
-                )
-            } else if (nextUpcomingRhythmPack != null) {
-                stringResource(
-                    R.string.exp_rhythm_themes_status_auto_waiting,
-                    stringResource(nextUpcomingRhythmPack.titleRes),
-                    nextUpcomingRhythmPack.scheduleLabel
-                )
-            } else {
-                stringResource(R.string.exp_rhythm_themes_mode_auto)
-            }
-        }
-    }
-
     // Font states
     val fontSource by appSettings.fontSource.collectAsState()
     val customFontPath by appSettings.customFontPath.collectAsState()
     val customFontFamily by appSettings.customFontFamily.collectAsState()
-
-    // Color source state - initialize based on saved setting
-    var selectedColorSource by remember(colorSource) {
-        mutableStateOf(
-            when (colorSource) {
-                "ALBUM_ART" -> ColorSource.ALBUM_ART
-                "MONET" -> ColorSource.MONET
-                "CUSTOM" -> ColorSource.CUSTOM
-                else -> ColorSource.CUSTOM
-            }
-        )
-    }
 
     // Font source state - initialize based on saved setting
     var selectedFontSource by remember(fontSource) {
@@ -363,12 +303,6 @@ fun ThemeCustomizationSettingsScreen(
         }
     }
 
-    // Color schemes - dynamic Material 3 preset schemes
-    val isCurrentDarkTheme = if (useSystemTheme) isSystemInDarkTheme() else darkMode
-    val colorSchemes = remember(context, isCurrentDarkTheme, themeIntensity) {
-        getPresetColorSchemeOptions(context, isCurrentDarkTheme, themeIntensity)
-    }
-
     // Font options - Plus Jakarta Sans is default, Inter, Geom and others stay selectable
     val fontOptions = remember(context) {
         listOf(
@@ -412,104 +346,19 @@ fun ThemeCustomizationSettingsScreen(
     val currentFont by appSettings.customFont.collectAsState()
 
     // Dialog states
-    var showColorSourceDialog by remember { mutableStateOf(false) }
-    var showThemeIntensityDialog by remember { mutableStateOf(false) }
     var showFontSourceDialog by remember { mutableStateOf(false) }
     var showFontSelectionDialog by remember { mutableStateOf(false) }
-    var navigateToExpressiveShapes by remember { mutableStateOf(false) }
     
     // Restart dialog states
     var showRestartDialog by remember { mutableStateOf(false) }
     var restartDialogMessage by remember { mutableStateOf("") }
     
-    // Handle navigation to Expressive Shapes screen with proper animation
-    AnimatedContent(
-        targetState = navigateToExpressiveShapes,
-        transitionSpec = {
-            if (targetState) {
-                // Slide in from right when navigating to Expressive Shapes
-                slideInHorizontally(
-                    initialOffsetX = { it },
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) + fadeIn(
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        delayMillis = 50
-                    )
-                ) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) togetherWith
-                slideOutHorizontally(
-                    targetOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 250)
-                ) + scaleOut(
-                    targetScale = 0.95f,
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                )
-            } else {
-                // Slide in from left when going back to Theme
-                slideInHorizontally(
-                    initialOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) + fadeIn(
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        delayMillis = 50
-                    )
-                ) + scaleIn(
-                    initialScale = 0.95f,
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) togetherWith
-                slideOutHorizontally(
-                    targetOffsetX = { it },
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 250)
-                ) + scaleOut(
-                    targetScale = 0.92f,
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                )
-            }
-        },
-        label = "theme_to_shapes_navigation",
-        contentKey = { it }
-    ) { isNavigatingToShapes ->
-        if (isNavigatingToShapes) {
-            ExpressiveShapesSettingsScreen(onBackClick = { navigateToExpressiveShapes = false })
-        } else {
-            CollapsibleHeaderScreen(
+    CollapsibleHeaderScreen(
         settingsBackdrop = true,
-                title = context.getString(R.string.settings_theme),
-                showBackButton = true,
-                onBackClick = onBackClick
-            ) { modifier ->
+        title = context.getString(R.string.settings_theme),
+        showBackButton = true,
+        onBackClick = onBackClick,
+    ) { modifier ->
         val settingGroups = listOf(
             SettingGroup(
                 title = context.getString(R.string.settings_display_mode),
@@ -688,15 +537,7 @@ fun ThemeCustomizationSettingsScreen(
                                 )
                             }
 
-                            group.items.firstOrNull { it.settingKey == "rhythm_themes" }?.let { item ->
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        item = item,
-                                        hapticFeedback = haptic
-                                    )
-                                )
-                            }
+
                         }
                     }
 
@@ -778,8 +619,6 @@ fun ThemeCustomizationSettingsScreen(
             }
 
         }
-        }  // End of CollapsibleHeaderScreen else block
-        }  // End of AnimatedContent
     }
 
     // App Restart Dialog for theme changes
@@ -797,26 +636,6 @@ fun ThemeCustomizationSettingsScreen(
             message = restartDialogMessage
         )
     }
-
-    // Dialogs
-    ColorSourceDialog(
-        showDialog = showColorSourceDialog,
-        onDismiss = { showColorSourceDialog = false },
-        selectedColorSource = selectedColorSource,
-        onColorSourceSelected = { selectedColorSource = it },
-        appSettings = appSettings,
-        context = context,
-        haptic = haptic
-    )
-
-    ThemeIntensityDialog(
-        showDialog = showThemeIntensityDialog,
-        onDismiss = { showThemeIntensityDialog = false },
-        currentIntensity = themeIntensity,
-        onIntensitySelected = { appSettings.setThemeIntensity(it) },
-        context = context,
-        haptic = haptic
-    )
 
     FontSourceDialog(
         showDialog = showFontSourceDialog,
@@ -1170,20 +989,14 @@ fun ThemeIntensityDialog(
             ) {
                 intensities.forEachIndexed { index, (key, title, desc) ->
                     val isSelected = currentIntensity.equals(key, ignoreCase = true)
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             onIntensitySelected(key)
                             onDismiss()
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = groupedBottomSheetItemShape(index, intensities.size),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier

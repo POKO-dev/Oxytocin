@@ -1152,6 +1152,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        chromahub.rhythm.app.infrastructure.service.MediaPlaybackService
+            .instanceForWidgetAndLyricsOnly?.onMainWindowResumed()
         Log.d(TAG, "MainActivity onResume: refreshing audio devices")
         musicViewModel.refreshAudioDevices()
     }

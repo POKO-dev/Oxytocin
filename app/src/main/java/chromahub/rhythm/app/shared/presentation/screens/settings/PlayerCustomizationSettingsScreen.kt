@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -762,12 +763,8 @@ fun PlayerCustomizationSettingsScreen(
 
             // Description Card
             item {
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -912,12 +909,8 @@ fun PlayerCustomizationSettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Info card
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                OxytocinSettingsPanel(
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -1008,12 +1001,8 @@ fun PlayerCustomizationSettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Info card
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                OxytocinSettingsPanel(
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -1200,21 +1189,15 @@ fun ProgressStyleBottomSheet(
                         ProgressStyle.NORMAL
                     }
 
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                             onStyleSelected(styleOption.id)
-                        }
+                        },
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             // Preview of the style
@@ -1375,21 +1358,15 @@ fun ThumbStyleBottomSheet(
                     val isSelected = currentStyle == styleOption.id
                     val thumbStyleEnum = ThumbStyle.fromStorage(styleOption.id)
 
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                             onStyleSelected(styleOption.id)
-                        }
+                        },
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             // Preview of the thumb style

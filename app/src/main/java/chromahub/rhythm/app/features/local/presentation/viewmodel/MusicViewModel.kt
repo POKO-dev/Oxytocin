@@ -2556,15 +2556,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      * Triggers a refresh of all music data by rescanning the device's MediaStore.
      * This will update the songs, albums, and artists in the ViewModel.
      */
-    fun refreshLibrary(showMediaScanLoader: Boolean = true) {
+    fun refreshLibrary(showMediaScanLoader: Boolean = true, fullRescanReason: String? = null) {
         mediaScanNotificationSequence += 1
         val notificationSequence = mediaScanNotificationSequence
         armLibrarySetupCompletionNotification()
 
         // Cancel any existing scan
-        scanJob?.cancel()
+        val previousScan = scanJob
+        previousScan?.cancel()
         
         scanJob = viewModelScope.launch {
+            previousScan?.join()
+            if (fullRescanReason != null) {
+                appSettings.requestFullMediaRescanOnNextLaunch(reason = fullRescanReason)
+            }
             Log.d(TAG, "Starting library refresh...")
             val previousSongCount = _songs.value.size
             var refreshCompletedSuccessfully = false
@@ -2591,7 +2596,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 val (freshSongs, freshAlbums, freshArtists) = repository.refreshMusicData(
                     allowedFormats = allowedFormats.value,
                     minimumBitrate = minimumBitrate.value,
-                    minimumDuration = minimumDuration.value
+                    minimumDuration = minimumDuration.value,
+                    forceFullRescan = fullRescanReason != null,
                 )
 
                 // Update StateFlows with the fresh data

@@ -797,6 +797,10 @@ fun LocalNavigation(
         SongShareHost(
             lyricsResolver = { song -> viewModel.fetchLyricsForPreviewSong(song) }
         ) {
+        val updateVisible = showUpdateBottomSheet && currentRoute != Screen.TunerUpdates.route
+        val updateHazeState = rememberHazeState()
+        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (updateVisible) Modifier.hazeSource(state = updateHazeState) else Modifier)) {
         if (isTablet) {
             val showDockedRail = showNavBar && !floatingNavigationBar
             val tabletContainerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -990,22 +994,18 @@ fun LocalNavigation(
             )
         }
         }
-    }
-
-    // Global Update Bottom Sheet - shows automatically when update is available
-    val isOnUpdatesScreen = currentRoute == Screen.TunerUpdates.route
-    if (showUpdateBottomSheet && !isOnUpdatesScreen) {
         UpdateBottomSheet(
             updaterViewModel = updaterViewModel,
+            visible = updateVisible,
+            hazeState = updateHazeState,
             onDismiss = { showUpdateBottomSheet = false },
-            onUpdateClick = { immediate ->
+            onUpdateClick = {
                 showUpdateBottomSheet = false
-                // Navigate to update settings
-                navController.navigate(Screen.TunerUpdates.route) {
-                    launchSingleTop = true
-                }
-            }
+                navController.navigate(Screen.TunerUpdates.route) { launchSingleTop = true }
+            },
         )
+        }
+        }
     }
 }
 

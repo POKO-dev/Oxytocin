@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -213,8 +214,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
         filterNonMusicAudio, filterLossyAudio,
     ) {
         if (observedScanSettings) {
-            appSettings.requestFullMediaRescanOnNextLaunch(reason = "media_scan_settings_changed")
-            musicViewModel.refreshLibrary(showMediaScanLoader = false)
+            musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "media_scan_settings_changed")
         } else {
             observedScanSettings = true
         }
@@ -492,11 +492,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
                     )
                     
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             ExpressiveButtonGroup(
@@ -563,8 +560,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             description = context.getString(R.string.settings_scan_library_now_desc),
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
-                                appSettings.requestFullMediaRescanOnNextLaunch(reason = "manual_scan")
-                                musicViewModel.refreshLibrary(showMediaScanLoader = false)
+                                musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "manual_scan")
                                 Toast.makeText(
                                     context,
                                     context.getString(R.string.library_manual_scan_started),
@@ -627,12 +623,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
             // Quick Tips Card
             item {
                 Spacer(modifier = Modifier.height(24.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -715,12 +707,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.weight(1f)
+                        OxytocinSettingsPanel(
+                            modifier = Modifier.weight(1f),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -750,12 +738,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             }
                         }
 
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.weight(1f)
+                        OxytocinSettingsPanel(
+                            modifier = Modifier.weight(1f),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -788,14 +772,10 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
 
                     // Songs list
                     filteredSongDetails.forEach { song ->
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -873,7 +853,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     // Clear button at bottom
                     if (filteredSongDetails.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedButton(
+                        chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton(
+                            tone = chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.DANGER,
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 if (currentMode == MediaScanMode.BLACKLIST) {
@@ -883,8 +864,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                                 }
                                 showSongsBottomSheet = false
                             },
-                            border = BorderStroke(2.dp, if (currentMode == MediaScanMode.BLACKLIST)
-                                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
@@ -1182,12 +1161,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             // Top Card: Slider
-                            Card(
+                            OxytocinSettingsPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1233,12 +1208,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             }
 
                             // Bottom Card: Preset buttons using RhythmGroupedButton
-                            Card(
+                            OxytocinSettingsPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1311,12 +1282,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // Tip Card
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
-                            )
                         ) {
                             Row(
                                 modifier = Modifier
