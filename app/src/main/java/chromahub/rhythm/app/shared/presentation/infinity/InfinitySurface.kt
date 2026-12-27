@@ -40,12 +40,14 @@ internal fun Modifier.oxytocinQuickActionsGlass(
     hazeState: HazeState?,
     chromeTint: Color,
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
+    sheenVariant: InfinitySurfaceVariant = InfinitySurfaceVariant.SHEET,
 ): Modifier = infinitySurfaceModifier(
     variant = InfinitySurfaceVariant.SHEET,
     shape = shape,
     hazeState = hazeState,
     customTint = chromeTint.copy(alpha = 0.58f),
     textureTarget = textureTarget,
+    sheenVariant = sheenVariant,
 )
 
 /**
@@ -68,22 +70,12 @@ fun Modifier.oxytocinGlassSheen(
 ): Modifier {
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
     val enhancedScope = LocalEnhancedTexturesScope.current
-    val textured = enhancedEnabled &&
-        (enhancedScope == "ENTIRE_APP" || textureTarget == InfinityTextureTarget.BOTTOM_BAR)
-    val hdr = LocalOxytocinHdrConfig.current
-    val hdrControl = hdr.uiHdrActive && hdr.glowIntensity > 0f &&
-        (variant == InfinitySurfaceVariant.PILL || variant == InfinitySurfaceVariant.BAR ||
-            variant == InfinitySurfaceVariant.CONTROL)
-    if (!textured && !hdrControl) return this
-    val buttonGlow = textured && LocalButtonGlow.current
-    val palette = InfinityTokens.palette()
-    val specGain = hdr.effectiveSpecularGain
-    val rawTopLight = palette.topHighlight
-    val topLight = if (hdr.uiHdrActive) {
-        rawTopLight.toOxytocinHdrColor(gain = specGain, config = hdr)
-    } else {
-        rawTopLight
+    if (!enhancedEnabled || (enhancedScope != "ENTIRE_APP" && textureTarget != InfinityTextureTarget.BOTTOM_BAR)) {
+        return this
     }
+    val buttonGlow = textureTarget != InfinityTextureTarget.BOTTOM_BAR && LocalButtonGlow.current
+    val palette = InfinityTokens.palette()
+    val topLight = palette.topHighlight
     val topTransparent = topLight.copy(alpha = 0f)
 
     return this
@@ -99,7 +91,6 @@ fun Modifier.oxytocinGlassSheen(
                 size.height > 110.dp.toPx()
 
             when {
-                !textured -> Unit
                 isBottomDock -> {
                     // Dock controls and player quality badge — continuous curved shoulder wrap
                     val strokePx = if (isCircular) {
@@ -187,20 +178,9 @@ fun Modifier.oxytocinGlassSheen(
                     )
                 }
             }
-            if ((buttonGlow || hdrControl) && !isCardOrSheet) {
-                val light = if (hdrControl) {
-                    androidx.compose.ui.graphics.lerp(palette.accent, palette.topHighlight, 0.58f)
-                        .toOxytocinHdrColor(gain = hdr.effectiveSpecularGain, config = hdr)
-                } else {
-                    palette.accent
-                }
-                val peak = if (hdrControl) {
-                    (if (palette.isDark) 0.70f else 0.58f) * hdr.glowIntensity
-                } else if (palette.isDark) {
-                    0.40f
-                } else {
-                    0.28f
-                }
+            if (buttonGlow && !isCardOrSheet) {
+                val light = palette.accent
+                val peak = if (palette.isDark) 0.40f else 0.28f
                 drawOutline(
                     outline = outline,
                     brush = Brush.radialGradient(
@@ -210,43 +190,10 @@ fun Modifier.oxytocinGlassSheen(
                         center = Offset(size.width * 0.19f, size.height * 0.08f),
                         radius = minOf(size.width * 0.76f, 86.dp.toPx()),
                     ),
-                    style = Stroke(width = if (buttonGlow) 5.dp.toPx() else 3.dp.toPx()),
+                    style = Stroke(width = 5.dp.toPx()),
                 )
             }
         }
-}
-
-/** Light the rounded shoulders of the Library panel without drawing a line between them. */
-@Composable
-internal fun Modifier.oxytocinLibraryCornerLight(shape: Shape): Modifier {
-    if (!LocalEnhancedTexturesEnabled.current || LocalEnhancedTexturesScope.current != "ENTIRE_APP") return this
-    val palette = InfinityTokens.palette()
-    val hdr = LocalOxytocinHdrConfig.current
-    val light = if (hdr.uiHdrActive) {
-        palette.topHighlight.toOxytocinHdrColor(gain = hdr.effectiveSpecularGain, config = hdr)
-    } else {
-        palette.topHighlight
-    }
-    return drawWithContent {
-        drawContent()
-        if (size.minDimension <= 1f) return@drawWithContent
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val radius = minOf(size.width * 0.27f, 92.dp.toPx())
-        val alpha = if (palette.isDark) 0.46f else 0.68f
-        for (x in listOf(0f, size.width)) {
-            drawOutline(
-                outline = outline,
-                brush = Brush.radialGradient(
-                    0f to light.copy(alpha = alpha),
-                    0.60f to light.copy(alpha = alpha * 0.46f),
-                    1f to light.copy(alpha = 0f),
-                    center = Offset(x, 5.dp.toPx()),
-                    radius = radius,
-                ),
-                style = Stroke(width = 2.4.dp.toPx()),
-            )
-        }
-    }
 }
 
 /**
@@ -265,6 +212,7 @@ fun Modifier.infinitySurfaceModifier(
     borderWidth: Dp = 0.dp,
     strongBorder: Boolean = false,
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
+    sheenVariant: InfinitySurfaceVariant = variant,
 ): Modifier {
     val palette = InfinityTokens.palette(clarity = clarity)
     val hazeWindow = LocalInfinityHazeWindow.current
@@ -275,19 +223,22 @@ fun Modifier.infinitySurfaceModifier(
         enhancedScope == "ENTIRE_APP" || textureTarget == InfinityTextureTarget.BOTTOM_BAR
     )
 
-    val rawFillTint = customTint ?: when (variant) {
+    val hdr = LocalOxytocinHdrConfig.current
+    val rawFill = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fillBar
         InfinitySurfaceVariant.SHEET -> palette.fillSheet
         InfinitySurfaceVariant.CONTROL, InfinitySurfaceVariant.LENS -> palette.fillControl
         InfinitySurfaceVariant.CARD -> palette.fillCard
     }
-    val fillTint = rawFillTint
-    val fallbackFill = customTint ?: when (variant) {
+    val rawFallback = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fallbackBar
         InfinitySurfaceVariant.SHEET -> palette.fallbackSheet
         InfinitySurfaceVariant.CONTROL, InfinitySurfaceVariant.LENS -> palette.fallbackCard
         InfinitySurfaceVariant.CARD -> palette.fallbackCard
     }
+    val isDockGlass = textureTarget == InfinityTextureTarget.BOTTOM_BAR
+    val fillTint = if (isDockGlass) rawFill else rawFill.hdrControlSurface(hdr)
+    val fallbackFill = if (isDockGlass) rawFallback else rawFallback.hdrControlSurface(hdr)
     val borderColor = if (strongBorder) palette.borderStrong else palette.borderSubtle
     val scaledBlurRadius = variant.blurRadiusDp * InfinityTokens.blurScale(clarity)
     val noiseAmt = if (applyEnhancedTexture) 0.042f else 0.032f
@@ -316,7 +267,7 @@ fun Modifier.infinitySurfaceModifier(
         )
 
     return base
-        .oxytocinGlassSheen(shape = shape, textureTarget = textureTarget, variant = variant)
+        .oxytocinGlassSheen(shape = shape, textureTarget = textureTarget, variant = sheenVariant)
         .then(
             if (borderWidth > 0.dp) {
                 Modifier.border(BorderStroke(borderWidth, borderColor), shape)
@@ -345,7 +296,12 @@ fun InfinitySurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = InfinityTokens.palette(clarity = clarity)
-    val resolvedContentColor = contentColor ?: palette.foreground
+    val foreground = contentColor ?: palette.foreground
+    val resolvedContentColor = if (textureTarget == InfinityTextureTarget.BOTTOM_BAR) {
+        foreground
+    } else {
+        foreground.hdrControlForeground(LocalOxytocinHdrConfig.current)
+    }
     Box(
         modifier = modifier.infinitySurfaceModifier(
             variant = variant,

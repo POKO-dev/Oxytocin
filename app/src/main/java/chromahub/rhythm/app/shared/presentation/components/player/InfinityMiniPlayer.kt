@@ -8,11 +8,7 @@ package chromahub.rhythm.app.shared.presentation.components.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -60,7 +56,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -73,18 +68,15 @@ import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.Song
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
-import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTextureTarget
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
-import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.windowScreenHeightDp
@@ -124,7 +116,6 @@ fun InfinityMiniPlayer(
     val miniPlayerSwipeTracks by appSettings.miniPlayerSwipeTracks.collectAsState()
     val miniPlayerSwipeDismiss by appSettings.miniPlayerSwipeDismiss.collectAsState()
     val miniPlayerCornerRadius by appSettings.miniPlayerCornerRadius.collectAsState()
-    val miniPlayerGlow by appSettings.miniPlayerGlow.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
 
     val isTablet = windowScreenWidthDp() >= 600
@@ -464,70 +455,7 @@ fun InfinityMiniPlayer(
             borderWidth = 0.dp,
             textureTarget = InfinityTextureTarget.BOTTOM_BAR,
         ) {
-            if (miniPlayerGlow) {
-                val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
-                val glowDrift = if (isPlaying) {
-                    rememberInfiniteTransition(label = "mini_player_glow").animateFloat(
-                        initialValue = -0.055f,
-                        targetValue = 0.055f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(2_800, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "mini_player_glow_drift",
-                    )
-                } else null
-                val ambientColors = rememberLivingAmbientPalette(song?.artworkUri)
-                val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-                val rawGlowColor = if (song?.artworkUri != null) ambientColors.accent else palette.accent
-                val glowColor = if (hdr.uiHdrActive) {
-                    rawGlowColor.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
-                } else {
-                    rawGlowColor
-                }
-                val glowSeam = (if (hdr.uiHdrActive) {
-                    ambientColors.seamRight.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain * 0.9f, config = hdr)
-                } else {
-                    ambientColors.seamRight
-                }).convert(glowColor.colorSpace)
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                    if (size.minDimension > 0f) {
-                        val pulse = bpmPulse.coerceIn(0f, 1f)
-                        val drift = glowDrift?.value ?: 0f
-                        val energy = if (isPlaying) 0.35f + pulse * 0.43f else 0.18f
-                        val radius = size.width * 0.32f
-                        val lowerEdge = size.height + 1.dp.toPx()
-                        val left = Offset(size.width * (0.33f + drift), lowerEdge)
-                        val right = Offset(size.width * (0.68f - drift), lowerEdge)
-                        scale(scaleX = 1f, scaleY = (13f + pulse * 7f).dp.toPx() / radius, pivot = left) {
-                            drawCircle(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                    0f to glowColor.copy(alpha = energy),
-                                    0.42f to glowColor.copy(alpha = energy * 0.53f),
-                                    1f to glowColor.copy(alpha = 0f),
-                                    center = left,
-                                    radius = radius,
-                                ),
-                                radius = radius,
-                                center = left,
-                            )
-                        }
-                        scale(scaleX = 1f, scaleY = (11f + pulse * 5f).dp.toPx() / radius, pivot = right) {
-                            drawCircle(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                    0f to glowSeam.copy(alpha = energy * 0.78f),
-                                    0.48f to glowSeam.copy(alpha = energy * 0.32f),
-                                    1f to glowSeam.copy(alpha = 0f),
-                                    center = right,
-                                    radius = radius,
-                                ),
-                                radius = radius,
-                                center = right,
-                            )
-                        }
-                    }
-                }
-            }
+            OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
             Box(
                 modifier = Modifier
                     .fillMaxSize()

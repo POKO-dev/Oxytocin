@@ -394,6 +394,8 @@
     <string name="library_no_songs">No songs yet</string>
     <string name="library_unknown_year">Unknown Year</string>
     <string name="library_start_collection">Start building your music collection</string>
+    <string name="library_sort_by">Sort by</string>
+    <string name="library_sort_album_count">Album count</string>
     <string name="library_sort_artists">Sort Artists By</string>
     <string name="library_storage_locations">Storage Locations</string>
     <string name="library_pinned_folders">Pinned Folders</string>
@@ -1503,6 +1505,8 @@
 <string name="settings_miniplayer_header">MiniPlayer</string>
     <string name="settings_show_progress">Show Progress</string>
     <string name="settings_show_progress_desc">Display progress indicator</string>
+    <string name="settings_mini_player_glow">Mini-player Glow</string>
+    <string name="settings_mini_player_glow_desc">Light the inside bottom edge of the mini-player in time with the music</string>
     <string name="settings_show_artwork">Show Artwork</string>
     <string name="settings_show_artwork_desc">Display album artwork</string>
     <string name="settings_show_time">Show Time</string>

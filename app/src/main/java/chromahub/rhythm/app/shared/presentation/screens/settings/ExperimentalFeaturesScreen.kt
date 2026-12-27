@@ -668,9 +668,9 @@ fun LabsSettingsScreen(
                                 Column {
                                     Text(
                                         text = if (hdrScope == "UI_ONLY") {
-                                            "Reference SDR backdrops; HDR lifts Enhanced Textures glow, lyrics, and badges only"
+                                            "Brighten controls and glows while keeping artwork and backdrops in SDR"
                                         } else {
-                                            "Full HDR across living ambient backdrops, corner bloom, Enhanced Textures glow, and UI"
+                                            "Brighten the interface, compatible artwork, and ambient backdrops"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -753,11 +753,11 @@ fun LabsSettingsScreen(
                         ),
                         Material3SettingsItem(
                             icon = MaterialSymbolIcon("auto_awesome", filled = true),
-                            title = { Text("Enhanced Texture HDR Glow") },
+                            title = { Text("HDR Brightness") },
                             description = {
                                 Column {
                                     Text(
-                                        text = "Optical crown bloom & specular intensity (${(hdrGlowIntensity * 100).toInt()}%) — enable Enhanced Textures in Theme to activate",
+                                        text = "Adjust the brightness of HDR controls and glows (${(hdrGlowIntensity * 100).toInt()}%)",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

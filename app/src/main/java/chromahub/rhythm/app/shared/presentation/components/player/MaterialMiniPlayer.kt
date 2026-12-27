@@ -510,6 +510,7 @@ fun MaterialMiniPlayer(
             modifier = surfaceModifier
         ) {
             Box {
+                OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
                 Column {
                     Box(
                         modifier = Modifier

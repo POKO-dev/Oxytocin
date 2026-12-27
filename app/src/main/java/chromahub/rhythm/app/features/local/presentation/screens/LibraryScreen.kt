@@ -6,6 +6,9 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.hdrControlForeground
+import chromahub.rhythm.app.shared.presentation.infinity.hdrControlSurface
 import chromahub.rhythm.app.util.coil.rememberOxytocinCoverRequest
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityLivingAmbientBackdrop
 import chromahub.rhythm.app.shared.presentation.infinity.infinitySurfaceModifier
@@ -15,7 +18,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.boundsInWindow
-import chromahub.rhythm.app.shared.presentation.infinity.oxytocinLibraryCornerLight
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
@@ -161,7 +163,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuElevation
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuShape
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSongMenuContent
@@ -660,9 +661,9 @@ fun LibraryScreen(
         when (sortOrder) {
             MusicViewModel.SortOrder.TITLE_ASC -> albums.sortedBy { it.title.lowercase() }
             MusicViewModel.SortOrder.TITLE_DESC -> albums.sortedByDescending { it.title.lowercase() }
-            MusicViewModel.SortOrder.ARTIST_ASC,
+            MusicViewModel.SortOrder.ARTIST_ASC -> albums.sortedWith(compareBy<Album> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
+            MusicViewModel.SortOrder.ARTIST_DESC -> albums.sortedWith(compareByDescending<Album> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
             MusicViewModel.SortOrder.ARTIST_YEAR_ASC -> chromahub.rhythm.app.core.domain.library.AlbumSortPolicy.sortAlbumsByArtistThenYear(albums, ascending = true)
-            MusicViewModel.SortOrder.ARTIST_DESC,
             MusicViewModel.SortOrder.ARTIST_YEAR_DESC -> chromahub.rhythm.app.core.domain.library.AlbumSortPolicy.sortAlbumsByArtistThenYear(albums, ascending = false)
             MusicViewModel.SortOrder.ALBUM_ASC -> albums.sortedBy { it.title.lowercase() }
             MusicViewModel.SortOrder.ALBUM_DESC -> albums.sortedByDescending { it.title.lowercase() }
@@ -677,13 +678,7 @@ fun LibraryScreen(
 
     var artistSortOption by rememberSaveable { mutableStateOf(ArtistSortOption.NAME_ASC) }
     val sortedArtists by rememberOffMain(emptyList<Artist>(), artists, artistSortOption) {
-        val baseList = artists.distinctBy { it.id }
-        when (artistSortOption) {
-            ArtistSortOption.NAME_ASC -> baseList.sortedBy { it.name.lowercase() }
-            ArtistSortOption.NAME_DESC -> baseList.sortedByDescending { it.name.lowercase() }
-            ArtistSortOption.TRACK_COUNT_DESC -> baseList.sortedByDescending { it.numberOfTracks }
-            ArtistSortOption.ALBUM_COUNT_DESC -> baseList.sortedByDescending { it.numberOfAlbums }
-        }
+        sortLibraryArtists(artists, artistSortOption)
     }
 
     val artistSeparatorEnabled by appSettings.artistSeparatorEnabled.collectAsState()
@@ -721,13 +716,7 @@ fun LibraryScreen(
         }
     }
     val sortedAlbumArtists by rememberOffMain(emptyList<Artist>(), albumArtists, artistSortOption) {
-        val baseList = albumArtists.distinctBy { it.id }
-        when (artistSortOption) {
-            ArtistSortOption.NAME_ASC -> baseList.sortedBy { it.name.lowercase() }
-            ArtistSortOption.NAME_DESC -> baseList.sortedByDescending { it.name.lowercase() }
-            ArtistSortOption.TRACK_COUNT_DESC -> baseList.sortedByDescending { it.numberOfTracks }
-            ArtistSortOption.ALBUM_COUNT_DESC -> baseList.sortedByDescending { it.numberOfAlbums }
-        }
+        sortLibraryArtists(albumArtists, artistSortOption)
     }
 
     var showPlaylistFabMenu by remember { mutableStateOf(false) }
@@ -1160,6 +1149,9 @@ fun LibraryScreen(
     var headerToolsExpanded by remember { mutableStateOf(false) }
     var showHeaderSortMenu by remember { mutableStateOf(false) }
     var libraryOptionsAnchor by remember { mutableStateOf<Rect?>(null) }
+    var sortMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var layoutMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    BackHandler(enabled = tabActive && headerToolsExpanded) { headerToolsExpanded = false }
     var showHeaderViewMenu by remember { mutableStateOf(false) }
     var explorerFolderActions by remember { mutableStateOf<ExplorerFolderActions?>(null) }
     var showExplorerFolderActions by remember { mutableStateOf(false) }
@@ -1181,6 +1173,12 @@ fun LibraryScreen(
     val libraryPalette = InfinityTokens.palette()
     val hasHeaderArtwork = headerCanvas?.preferredAnimationUrl != null || heroArtUri != null
     val immersiveCover = libraryImmersiveArtworkEnabled && hasHeaderArtwork
+    val libraryHdr = LocalOxytocinHdrConfig.current
+    val libraryGlassTint = if (immersiveCover) {
+        libraryPalette.fillBar.copy(alpha = libraryPalette.fillBar.alpha * 0.72f)
+    } else {
+        libraryPalette.fallbackBar
+    }
     val headerTabId = visibleTabIds.getOrNull(selectedTabIndex)
     val isHeaderCollapsed by remember(headerTabId, albumViewType, playlistViewType) {
         derivedStateOf {
@@ -1299,7 +1297,9 @@ fun LibraryScreen(
                         ),
                 ) {
                     val actionOffset = (19f - 8f * collapsedFraction).dp
-                    val showSortAction = utilTabId in setOf("SONGS", "ALBUMS", "DATES", "PLAYLISTS", "EXPLORER")
+                    val showSortAction = utilTabId in setOf(
+                        "SONGS", "LIKED", "ALBUMS", "ARTISTS", "ALBUM_ARTISTS", "DATES", "PLAYLISTS", "EXPLORER"
+                    )
                     Box(Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1415,14 +1415,15 @@ fun LibraryScreen(
                             ) + fadeOut(InfinityMotion.fastTween()),
                         ) {
                             Box(
-                                Modifier.height(40.dp).oxytocinQuickActionsGlass(
+                                Modifier.height(44.dp).oxytocinQuickActionsGlass(
                                     shape = CircleShape,
                                     hazeState = headerHazeState,
                                     chromeTint = quickActionsTint,
+                                    sheenVariant = InfinitySurfaceVariant.PILL,
                                 ),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                    modifier = Modifier.align(Alignment.Center).fillMaxHeight().padding(horizontal = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
@@ -1433,6 +1434,7 @@ fun LibraryScreen(
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .clip(CircleShape)
+                                                    .onGloballyPositioned { layoutMenuAnchor = it.boundsInWindow() }
                                                     .infinityPress(interactionSource = viewPillSrc, pressedScale = 0.88f)
                                                     .clickable(
                                                         interactionSource = viewPillSrc,
@@ -1447,7 +1449,7 @@ fun LibraryScreen(
                                                 Icon(
                                                     imageVector = MaterialSymbolIcon(LibraryGridScale.symbolName(headerGridScale), filled = true),
                                                     contentDescription = stringResource(R.string.cd_toggle_view_type),
-                                                    tint = headerTitleColor,
+                                                    tint = headerTitleColor.hdrControlForeground(libraryHdr),
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -1462,6 +1464,7 @@ fun LibraryScreen(
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .clip(CircleShape)
+                                                    .onGloballyPositioned { sortMenuAnchor = it.boundsInWindow() }
                                                     .infinityPress(interactionSource = sortPillSrc, pressedScale = 0.88f)
                                                     .clickable(
                                                         interactionSource = sortPillSrc,
@@ -1476,7 +1479,7 @@ fun LibraryScreen(
                                                 Icon(
                                                     imageVector = RhythmIcons.Sort,
                                                     contentDescription = "Sort",
-                                                    tint = headerTitleColor,
+                                                    tint = headerTitleColor.hdrControlForeground(libraryHdr),
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -1503,7 +1506,7 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = RhythmIcons.Settings,
                                             contentDescription = context.getString(R.string.home_settings_cd),
-                                            tint = headerTitleColor,
+                                            tint = headerTitleColor.hdrControlForeground(libraryHdr),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -1617,7 +1620,8 @@ fun LibraryScreen(
                         scrollCurrentTabToPlayingOrTop()
                     }
                 }
-                CompositionLocalProvider(LocalInfinityHazeState provides if (immersiveCover) headerHazeState else null) {
+                // The shared immersive blur is already behind both surfaces.
+                CompositionLocalProvider(LocalInfinityHazeState provides null) {
                     InfinitySegmentedRail(
                         items = segmentItems,
                         selected = selectedTabIndex,
@@ -1626,7 +1630,8 @@ fun LibraryScreen(
                                 selectedTabIndex = index
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        containerTint = libraryGlassTint,
                     )
                 }
             }
@@ -1641,9 +1646,9 @@ fun LibraryScreen(
                     .onGloballyPositioned { libraryListTop = it.positionInRoot().y }
                     .padding(horizontal = 10.dp)
                     .clip(listShape)
-                    .oxytocinLibraryCornerLight(listShape),
+                    .oxytocinGlassSheen(shape = listShape, variant = InfinitySurfaceVariant.CARD),
                 shape = listShape,
-                color = libraryPalette.fillCard.copy(alpha = if (immersiveCover) 0.18f else 0.38f),
+                color = libraryGlassTint.hdrControlSurface(libraryHdr),
                 shadowElevation = 0.dp,
             ) {
                 PullToRefreshBox(
@@ -2405,7 +2410,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderViewMenu = false },
         modifier = popoverPosition,
-        anchor = libraryOptionsAnchor,
+        anchor = layoutMenuAnchor ?: libraryOptionsAnchor,
         quickActionsTint = quickActionsTint,
     ) {
         if (headerGridScale != null) {
@@ -2455,7 +2460,7 @@ fun LibraryScreen(
         hazeState = libraryPopupHaze,
         onDismiss = { showHeaderSortMenu = false },
         modifier = popoverPosition,
-        anchor = libraryOptionsAnchor,
+        anchor = sortMenuAnchor ?: libraryOptionsAnchor,
         quickActionsTint = quickActionsTint,
     ) {
         when (utilTabId) {
@@ -2471,7 +2476,7 @@ fun LibraryScreen(
                     "DATE_CREATED" -> if (a) LibraryPlaylistSortOrder.DATE_CREATED_ASC else LibraryPlaylistSortOrder.DATE_CREATED_DESC
                     else -> if (a) LibraryPlaylistSortOrder.SONG_COUNT_ASC else LibraryPlaylistSortOrder.SONG_COUNT_DESC
                 }
-                RhythmSortMenuContent(
+                OxytocinLibrarySortMenu(
                     selectedKey = cKey,
                     isAscending = isA,
                     options = listOf(
@@ -2480,19 +2485,15 @@ fun LibraryScreen(
                         RhythmSortOption("SONG_COUNT", context.getString(R.string.sort_song_count), RhythmIcons.MusicNote),
                     ),
                     onKeySelected = { key ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         appSettings.setPlaylistSortOrder(resolvePl(key, isA).name)
                     },
                     onDirectionToggled = { a ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         appSettings.setPlaylistSortOrder(resolvePl(cKey, a).name)
                     },
                 )
             }
             "EXPLORER" -> {
-                RhythmSortMenuContent(
+                OxytocinLibrarySortMenu(
                     selectedKey = explorerSortOrder.key,
                     isAscending = explorerSortOrder.ascending,
                     options = listOf(
@@ -2503,15 +2504,29 @@ fun LibraryScreen(
                         RhythmSortOption("TRACK_NUMBER", context.getString(R.string.sort_track_number), MaterialSymbolIcon("format_list_numbered")),
                     ),
                     onKeySelected = { key ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(key, explorerSortOrder.ascending).name)
                     },
                     onDirectionToggled = { a ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         appSettings.setExplorerSortOrder(ExplorerSortOrder.fromKey(explorerSortOrder.key, a).name)
                     },
+                )
+            }
+            "ARTISTS", "ALBUM_ARTISTS" -> {
+                val currentKey = artistSortOption.name.substringBeforeLast('_')
+                val isAscending = artistSortOption.name.endsWith("_ASC")
+                fun setArtistSort(key: String, ascending: Boolean) {
+                    artistSortOption = ArtistSortOption.valueOf("${key}_${if (ascending) "ASC" else "DESC"}")
+                }
+                OxytocinLibrarySortMenu(
+                    selectedKey = currentKey,
+                    isAscending = isAscending,
+                    options = listOf(
+                        RhythmSortOption("NAME", context.getString(R.string.sort_name), RhythmIcons.SortByAlpha),
+                        RhythmSortOption("TRACK_COUNT", context.getString(R.string.sort_song_count), RhythmIcons.MusicNote),
+                        RhythmSortOption("ALBUM_COUNT", context.getString(R.string.library_sort_album_count), RhythmIcons.Album),
+                    ),
+                    onKeySelected = { setArtistSort(it, isAscending) },
+                    onDirectionToggled = { setArtistSort(currentKey, it) },
                 )
             }
             else -> {
@@ -2519,7 +2534,8 @@ fun LibraryScreen(
                     MusicViewModel.SortOrder.TITLE_ASC, MusicViewModel.SortOrder.TITLE_DESC -> "TITLE"
                     MusicViewModel.SortOrder.ARTIST_ASC, MusicViewModel.SortOrder.ARTIST_DESC -> "ARTIST"
                     MusicViewModel.SortOrder.ARTIST_YEAR_ASC, MusicViewModel.SortOrder.ARTIST_YEAR_DESC -> "ARTIST_YEAR"
-                    MusicViewModel.SortOrder.ALBUM_ASC, MusicViewModel.SortOrder.ALBUM_DESC -> "ALBUM"
+                    MusicViewModel.SortOrder.ALBUM_ASC, MusicViewModel.SortOrder.ALBUM_DESC ->
+                        if (utilTabId == "ALBUMS") "TITLE" else "ALBUM"
                     MusicViewModel.SortOrder.YEAR_ASC, MusicViewModel.SortOrder.YEAR_DESC -> "YEAR"
                     MusicViewModel.SortOrder.DATE_ADDED_ASC, MusicViewModel.SortOrder.DATE_ADDED_DESC -> "DATE_ADDED"
                     MusicViewModel.SortOrder.DATE_MODIFIED_ASC, MusicViewModel.SortOrder.DATE_MODIFIED_DESC -> "DATE_MODIFIED"
@@ -2544,19 +2560,15 @@ fun LibraryScreen(
                     RhythmSortOption("DATE_ADDED", context.getString(R.string.library_sort_date_added), RhythmIcons.DateRange),
                     RhythmSortOption("DATE_MODIFIED", context.getString(R.string.library_sort_date_modified), MaterialSymbolIcon("edit_calendar", filled = true)),
                 ).filter { !(utilTabId == "ALBUMS" && it.key == "ALBUM") }
-                RhythmSortMenuContent(
+                OxytocinLibrarySortMenu(
                     selectedKey = currentKey,
                     isAscending = isAscending,
                     options = sortOptions,
                     onKeySelected = { key ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         val next = resolveOrder(key, isAscending)
                         if (sortOrder != next) musicViewModel.setSortOrder(next)
                     },
                     onDirectionToggled = { a ->
-                        showHeaderSortMenu = false
-                        headerToolsExpanded = false
                         val next = resolveOrder(currentKey, a)
                         if (sortOrder != next) musicViewModel.setSortOrder(next)
                     },
@@ -2762,6 +2774,41 @@ fun LibraryScreen(
                 }
             },
             shape = RoundedCornerShape(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun OxytocinLibrarySortMenu(
+    selectedKey: String,
+    isAscending: Boolean,
+    options: List<RhythmSortOption>,
+    onKeySelected: (String) -> Unit,
+    onDirectionToggled: (Boolean) -> Unit,
+) {
+    val palette = InfinityTokens.palette()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.library_sort_by),
+            modifier = Modifier.padding(start = 14.dp, top = 4.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.foreground,
+        )
+        InfinitySegmentedRail(
+            items = listOf(
+                InfinitySegmentItem(true, stringResource(R.string.sort_order_ascending)),
+                InfinitySegmentItem(false, stringResource(R.string.sort_order_descending)),
+            ),
+            selected = isAscending,
+            onSelect = onDirectionToggled,
+            modifier = Modifier.fillMaxWidth(),
+            fullWidth = true,
+            compact = true,
+        )
+        RhythmSortOptionList(
+            selectedKey = selectedKey,
+            options = options,
+            onKeySelected = onKeySelected,
         )
     }
 }
@@ -5257,13 +5304,7 @@ fun SingleCardArtistsContent(
 
     LaunchedEffect(artists, currentSortOption) {
         sortedArtists = withContext(Dispatchers.Default) {
-            val baseList = artists.distinctBy { it.id }
-            when (currentSortOption) {
-                ArtistSortOption.NAME_ASC -> baseList.sortedBy { it.name.lowercase() }
-                ArtistSortOption.NAME_DESC -> baseList.sortedByDescending { it.name.lowercase() }
-                ArtistSortOption.TRACK_COUNT_DESC -> baseList.sortedByDescending { it.numberOfTracks }
-                ArtistSortOption.ALBUM_COUNT_DESC -> baseList.sortedByDescending { it.numberOfAlbums }
-            }
+            sortLibraryArtists(artists, currentSortOption)
         }
         isLoading = false
     }
@@ -5540,8 +5581,22 @@ private fun ArtistSectionHeader(
 enum class ArtistSortOption(val label: String) {
     NAME_ASC("Name (A-Z)"),
     NAME_DESC("Name (Z-A)"),
+    TRACK_COUNT_ASC("Songs (Low to High)"),
     TRACK_COUNT_DESC("Songs (High to Low)"),
+    ALBUM_COUNT_ASC("Albums (Low to High)"),
     ALBUM_COUNT_DESC("Albums (High to Low)")
+}
+
+private fun sortLibraryArtists(artists: List<Artist>, order: ArtistSortOption): List<Artist> {
+    val unique = artists.distinctBy { it.id }
+    return when (order) {
+        ArtistSortOption.NAME_ASC -> unique.sortedBy { it.name.lowercase() }
+        ArtistSortOption.NAME_DESC -> unique.sortedByDescending { it.name.lowercase() }
+        ArtistSortOption.TRACK_COUNT_ASC -> unique.sortedBy { it.numberOfTracks }
+        ArtistSortOption.TRACK_COUNT_DESC -> unique.sortedByDescending { it.numberOfTracks }
+        ArtistSortOption.ALBUM_COUNT_ASC -> unique.sortedBy { it.numberOfAlbums }
+        ArtistSortOption.ALBUM_COUNT_DESC -> unique.sortedByDescending { it.numberOfAlbums }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -551,6 +551,8 @@ fun ExpressiveMiniPlayer(
                     shape = CircleShape
                 )
 
+                OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
+
                 if (useTabletLayout) {
                     Row(
                         modifier = Modifier

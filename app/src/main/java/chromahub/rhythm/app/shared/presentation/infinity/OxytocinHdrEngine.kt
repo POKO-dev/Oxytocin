@@ -12,6 +12,7 @@ import android.view.Display
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import java.util.Locale
 
@@ -103,6 +104,20 @@ data class OxytocinHdrConfig(
 }
 
 val LocalOxytocinHdrConfig = compositionLocalOf { OxytocinHdrConfig() }
+
+/** Raise bright UI content while keeping dark text legible on light surfaces. */
+internal fun Color.hdrControlForeground(config: OxytocinHdrConfig): Color {
+    if (!config.uiHdrActive || this == Color.Unspecified || alpha <= 0f || luminance() < 0.33f) return this
+    val gain = 1f + (config.effectiveSpecularGain - 1f) * 0.9f
+    return toOxytocinHdrColor(gain, config)
+}
+
+/** Lift a UI face without changing its glass tint, opacity, or edge lighting. */
+internal fun Color.hdrControlSurface(config: OxytocinHdrConfig): Color {
+    if (!config.uiHdrActive || this == Color.Unspecified || alpha <= 0f) return this
+    val gain = 1f + (config.effectiveSpecularGain - 1f) * 0.48f
+    return toOxytocinHdrColor(gain, config)
+}
 
 /**
  * Safely promotes a Compose [Color] into wide-gamut 12-bit color spaces and/or super-white

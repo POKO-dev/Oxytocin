@@ -162,7 +162,8 @@ private fun FrostedPopoverPanel(
             .then(glass)) {
             CompositionLocalProvider(
                 LocalInfinityHazeState provides null,
-                LocalContentColor provides InfinityTokens.palette().foreground,
+                LocalContentColor provides InfinityTokens.palette().foreground
+                    .hdrControlForeground(LocalOxytocinHdrConfig.current),
                 LocalTabTitleReveal provides reveal,
             ) {
                 Box(Modifier.heightIn(max = maxHeight)

@@ -110,12 +110,13 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         
         add(SearchableSettingItem(
             id = "mini_player_glow",
-            title = "Mini-player Glow",
-            description = "Add a beat-reactive light inside the lower edge of the mini-player",
+            title = context.getString(R.string.settings_mini_player_glow),
+            description = context.getString(R.string.settings_mini_player_glow_desc),
             keywords = listOf("mini player", "glow", "light", "hdr"),
             icon = MaterialSymbolIcon("flare"),
-            route = SettingsRoutes.PLAYER_CUSTOMIZATION,
-            parentScreen = "Now Playing",
+            route = SettingsRoutes.MINIPLAYER_CUSTOMIZATION,
+            parentScreen = "Mini-Player & Dock",
+            settingKey = "mini_player_glow",
         ))
         add(SearchableSettingItem(
             id = "button_glow",

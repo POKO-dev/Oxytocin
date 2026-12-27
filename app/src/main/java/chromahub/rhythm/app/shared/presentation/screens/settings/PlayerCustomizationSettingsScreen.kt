@@ -200,7 +200,6 @@ fun PlayerCustomizationSettingsScreen(
     val playerSeekIntervalSeconds by appSettings.playerSeekIntervalSeconds.collectAsState()
     val playerTextAlignment by appSettings.playerTextAlignment.collectAsState()
     val playerArtworkCornerRadius by appSettings.playerArtworkCornerRadius.collectAsState()
-    val miniPlayerGlow by appSettings.miniPlayerGlow.collectAsState()
     val playerShowAudioQualityBadges by appSettings.playerShowAudioQualityBadges.collectAsState()
     val expressiveQualityBadgeAlwaysVisible by appSettings.expressiveQualityBadgeAlwaysVisible.collectAsState()
     val expressiveShapesEnabled by appSettings.expressiveShapesEnabled.collectAsState()
@@ -419,17 +418,6 @@ fun PlayerCustomizationSettingsScreen(
                                 toggleState = playerShowAudioQualityBadges,
                                 onToggleChange = { appSettings.setPlayerShowAudioQualityBadges(it) }
                             )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("flare"),
-                                title = "Mini-player Glow",
-                                description = "Add a beat-reactive light inside the lower edge of the mini-player",
-                                toggleState = miniPlayerGlow,
-                                onToggleChange = appSettings::setMiniPlayerGlow,
-                            ),
                         ),
                         toMaterial3SettingsItem(
                             context = context,

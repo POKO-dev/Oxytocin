@@ -172,6 +172,7 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
     val appSettings = AppSettings.getInstance(context)
     val haptics = LocalHapticFeedback.current
 
+    val miniPlayerGlow by appSettings.miniPlayerGlow.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
     val miniPlayerAlwaysShowTablet by appSettings.miniPlayerAlwaysShowTablet.collectAsState()
     val miniPlayerSwipeGestures by appSettings.miniPlayerSwipeGestures.collectAsState()
@@ -184,7 +185,7 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
 
     CollapsibleHeaderScreen(
         settingsBackdrop = true,
-        title = "Mini-Player & Navigation",
+        title = "Mini-Player & Dock",
         showBackButton = true,
         onBackClick = onBackClick
     ) { modifier ->
@@ -199,6 +200,18 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
                 Material3SettingsGroup(
                     title = "Mini-Player",
                     items = listOf(
+                        toMaterial3SettingsItem(
+                            context = context,
+                            hapticFeedback = haptics,
+                            item = SettingItem(
+                                icon = MaterialSymbolIcon("flare"),
+                                title = context.getString(R.string.settings_mini_player_glow),
+                                description = context.getString(R.string.settings_mini_player_glow_desc),
+                                toggleState = miniPlayerGlow,
+                                onToggleChange = appSettings::setMiniPlayerGlow,
+                                settingKey = "mini_player_glow",
+                            ),
+                        ),
                         toMaterial3SettingsItem(
                             context = context,
                             hapticFeedback = haptics,

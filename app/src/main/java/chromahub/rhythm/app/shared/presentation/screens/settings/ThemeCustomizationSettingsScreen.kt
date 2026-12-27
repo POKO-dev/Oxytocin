@@ -560,8 +560,13 @@ fun ThemeCustomizationSettingsScreen(
                                         item = SettingItem(
                                             icon = MaterialSymbolIcon("flare"),
                                             title = "Button Glow",
-                                            description = "Add a soft edge light to controls in the selected texture scope",
+                                            description = if (enhancedTexturesScope == "ENTIRE_APP") {
+                                                "Add a soft edge light to buttons"
+                                            } else {
+                                                "Available with the Whole App texture scope"
+                                            },
                                             toggleState = buttonGlow,
+                                            enabled = enhancedTexturesScope == "ENTIRE_APP",
                                             onToggleChange = appSettings::setButtonGlow,
                                         ),
                                     )

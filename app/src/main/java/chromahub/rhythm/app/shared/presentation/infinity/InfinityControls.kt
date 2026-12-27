@@ -711,6 +711,7 @@ fun <K> InfinitySegmentedRail(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     fullWidth: Boolean = false,
+    containerTint: Color? = null,
 ) {
     if (items.isEmpty()) return
     val palette = InfinityTokens.palette()
@@ -771,6 +772,7 @@ fun <K> InfinitySegmentedRail(
     InfinitySurface(
         variant = InfinitySurfaceVariant.BAR,
         shape = CircleShape,
+        customTint = containerTint,
         borderWidth = 0.dp,
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
@@ -924,6 +926,7 @@ fun <K> InfinitySegmentedRail(
                         animationSpec = InfinityMotion.fastTween(),
                         label = "inf_seg_label_tint",
                     )
+                    val displayTint = textColor.hdrControlForeground(LocalOxytocinHdrConfig.current)
                     val src = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -951,13 +954,13 @@ fun <K> InfinitySegmentedRail(
                             InfinityGlyph(
                                 icon = item.icon,
                                 contentDescription = null,
-                                tint = textColor,
+                                tint = displayTint,
                                 modifier = Modifier.size(if (compact) 15.dp else 18.dp),
                             )
                         }
                         Text(
                             text = item.label,
-                            color = textColor,
+                            color = displayTint,
                             fontSize = if (compact) 13.sp else 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
