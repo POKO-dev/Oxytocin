@@ -36,11 +36,11 @@ class ThemeSchemeTest {
 
         val darkDefaultStandard = getCustomColorScheme("Default", darkTheme = true, themeIntensity = "STANDARD")
         val darkDefaultVivid = getCustomColorScheme("Default", darkTheme = true, themeIntensity = "VIVID")
-        assertNotEquals(darkDefaultStandard.primaryContainer.toArgb(), darkDefaultVivid.primaryContainer.toArgb())
+        assertEquals(darkDefaultStandard.primaryContainer.toArgb(), darkDefaultVivid.primaryContainer.toArgb())
 
         val lightDefaultStandard = getCustomColorScheme("Default", darkTheme = false, themeIntensity = "STANDARD")
         val lightDefaultVivid = getCustomColorScheme("Default", darkTheme = false, themeIntensity = "VIVID")
-        assertNotEquals(lightDefaultStandard.primary.toArgb(), lightDefaultVivid.primary.toArgb())
+        assertEquals(lightDefaultStandard.primary.toArgb(), lightDefaultVivid.primary.toArgb())
 
         val darkCrimsonStandard = getCustomColorScheme("Crimson", darkTheme = true, themeIntensity = "STANDARD")
         val darkCrimsonVivid = getCustomColorScheme("Crimson", darkTheme = true, themeIntensity = "VIVID")

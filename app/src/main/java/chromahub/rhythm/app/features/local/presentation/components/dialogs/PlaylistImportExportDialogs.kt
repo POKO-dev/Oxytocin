@@ -5,6 +5,9 @@
 
 package chromahub.rhythm.app.shared.presentation.components.dialogs
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
@@ -55,8 +58,8 @@ fun AppRestartDialog(
     message: String? = null
 ) {
     val context = LocalContext.current
-    
-    AlertDialog(
+
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -88,7 +91,7 @@ fun AppRestartDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = {
                         onRestart()
                         onDismiss()
@@ -106,7 +109,7 @@ fun AppRestartDialog(
                     Text(context.getString(R.string.restart_now))
                 }
 
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = {
                         onContinue()
                         onDismiss()
@@ -142,7 +145,7 @@ fun PlaylistExportDialog(
     val context = LocalContext.current
     var selectedFormat by remember { mutableStateOf(PlaylistImportExportUtils.PlaylistExportFormat.JSON) }
     var showLocationOptions by remember { mutableStateOf(false) }
-    
+
     val directoryPickerLauncher = rememberLauncherForActivityResult<Uri?, Uri?>(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -151,8 +154,8 @@ fun PlaylistExportDialog(
             onDismiss()
         }
     }
-    
-    AlertDialog(
+
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -176,9 +179,9 @@ fun PlaylistExportDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 PlaylistImportExportUtils.PlaylistExportFormat.values().forEach { format ->
                     Row(
                         modifier = Modifier
@@ -195,9 +198,9 @@ fun PlaylistExportDialog(
                             selected = selectedFormat == format,
                             onClick = null
                         )
-                        
+
                         Spacer(modifier = Modifier.width(12.dp))
-                        
+
                         Column {
                             Text(
                                 text = format.displayName,
@@ -217,7 +220,7 @@ fun PlaylistExportDialog(
         confirmButton = {
             if (showLocationOptions) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             onExport(selectedFormat)
                             onDismiss()
@@ -231,8 +234,8 @@ fun PlaylistExportDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.settings_carousel_default))
                     }
-                    
-                    Button(
+
+                    InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                         onClick = {
                             directoryPickerLauncher.launch(null)
                         }
@@ -247,7 +250,7 @@ fun PlaylistExportDialog(
                     }
                 }
             } else {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = { showLocationOptions = true }
                 ) {
                     Icon(
@@ -261,7 +264,7 @@ fun PlaylistExportDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = { 
+            InfinityPillButton(onClick = {
                 if (showLocationOptions) {
                     showLocationOptions = false
                 } else {
@@ -296,7 +299,7 @@ fun BulkPlaylistExportDialog(
     var selectedFormat by remember { mutableStateOf(PlaylistImportExportUtils.PlaylistExportFormat.JSON) }
     var includeDefaultPlaylists by remember { mutableStateOf(false) }
     var showLocationOptions by remember { mutableStateOf(false) }
-    
+
     val directoryPickerLauncher = rememberLauncherForActivityResult<Uri?, Uri?>(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -305,8 +308,8 @@ fun BulkPlaylistExportDialog(
             onDismiss()
         }
     }
-    
-    AlertDialog(
+
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -331,10 +334,10 @@ fun BulkPlaylistExportDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    
+
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-                
+
                 items(PlaylistImportExportUtils.PlaylistExportFormat.values()) { format ->
                     Row(
                         modifier = Modifier
@@ -351,9 +354,9 @@ fun BulkPlaylistExportDialog(
                             selected = selectedFormat == format,
                             onClick = null
                         )
-                        
+
                         Spacer(modifier = Modifier.width(12.dp))
-                        
+
                         Column {
                             Text(
                                 text = format.displayName,
@@ -368,10 +371,10 @@ fun BulkPlaylistExportDialog(
                         }
                     }
                 }
-                
+
                 item {
                     Spacer(modifier = Modifier.height(16.dp))
-                    
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -383,9 +386,9 @@ fun BulkPlaylistExportDialog(
                                 includeDefaultPlaylists = it
                             }
                         )
-                        
+
                         Spacer(modifier = Modifier.width(8.dp))
-                        
+
                         Text(
                             text = context.getString(R.string.include_default_playlists),
                             style = MaterialTheme.typography.bodyMedium
@@ -397,7 +400,7 @@ fun BulkPlaylistExportDialog(
         confirmButton = {
             if (showLocationOptions) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             onExport(selectedFormat, includeDefaultPlaylists)
                             onDismiss()
@@ -411,8 +414,8 @@ fun BulkPlaylistExportDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.settings_carousel_default))
                     }
-                    
-                    Button(
+
+                    InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                         onClick = {
                             directoryPickerLauncher.launch(null)
                         }
@@ -427,7 +430,7 @@ fun BulkPlaylistExportDialog(
                     }
                 }
             } else {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = { showLocationOptions = true }
                 ) {
                     Icon(
@@ -441,7 +444,7 @@ fun BulkPlaylistExportDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            InfinityPillButton(onClick = onDismiss) {
                 Icon(
                     imageVector = RhythmIcons.Close,
                     contentDescription = null,
@@ -464,7 +467,7 @@ fun PlaylistImportDialog(
     onImport: (Uri, (Result<String>) -> Unit, (() -> Unit)?) -> Unit
 ) {
     val context = LocalContext.current
-    
+
     val filePickerLauncher = rememberLauncherForActivityResult<Array<String>, Uri?>(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -474,8 +477,8 @@ fun PlaylistImportDialog(
         }
         onDismiss()
     }
-    
-    AlertDialog(
+
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -499,9 +502,9 @@ fun PlaylistImportDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -515,9 +518,9 @@ fun PlaylistImportDialog(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         PlaylistImportExportUtils.PlaylistExportFormat.values().forEach { format ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
@@ -540,7 +543,7 @@ fun PlaylistImportDialog(
             }
         },
         confirmButton = {
-            Button(
+            InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                 onClick = {
                     filePickerLauncher.launch(arrayOf(
                         "application/json",
@@ -561,7 +564,7 @@ fun PlaylistImportDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            InfinityPillButton(onClick = onDismiss) {
                 Icon(
                     imageVector = RhythmIcons.Close,
                     contentDescription = null,
@@ -604,9 +607,9 @@ fun PlaylistOperationProgressDialog(
                     modifier = Modifier.size(60.dp),
                     isExpressive = true
                 )
-                
+
                 Spacer(modifier = Modifier.height(24.dp))
-                
+
                 Text(
                     text = operation,
                     style = MaterialTheme.typography.headlineSmall,
@@ -614,18 +617,18 @@ fun PlaylistOperationProgressDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                
+
                 Spacer(modifier = Modifier.height(8.dp))
-                
+
                 Text(
                     text = context.getString(R.string.may_take_moments),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 // Animated dots indicator
                 val infiniteTransition = rememberInfiniteTransition(label = "dots")
                 val dotCount by infiniteTransition.animateValue(
@@ -638,7 +641,7 @@ fun PlaylistOperationProgressDialog(
                     ),
                     label = "dots"
                 )
-                
+
                 Text(
                     text = "•".repeat(dotCount + 1),
                     style = MaterialTheme.typography.titleLarge,
@@ -661,7 +664,7 @@ fun PlaylistOperationResultDialog(
     isError: Boolean,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -685,7 +688,7 @@ fun PlaylistOperationResultDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = onDismiss) {
                 Icon(
                     imageVector = if (isError) RhythmIcons.Close else RhythmIcons.CheckCircle,
                     contentDescription = null,

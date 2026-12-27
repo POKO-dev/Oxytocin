@@ -151,16 +151,20 @@ fun Color.toOxytocinHdrColor(
             this
         }
 
-        val safeGain = gain.coerceIn(1f, 3.0f)
-        if (config.enabled && safeGain > 1.001f) {
-            val ext = baseColor.convert(ColorSpaces.ExtendedSrgb)
+        val maxHeadroom = if (config.contentHdrActive) 3.5f else 1.6f
+        val headroom = config.peakHeadroom.coerceIn(1f, maxHeadroom)
+        // Apply exposure in linear light so increasing luminance preserves the original RGB balance.
+        val exposure = (gain.coerceAtLeast(1f) * gain.coerceAtLeast(1f)).coerceAtMost(headroom)
+        if (config.enabled && exposure > 1.001f) {
+            val linearSpace = ColorSpaces.LinearExtendedSrgb
+            val linear = baseColor.convert(linearSpace)
             Color(
-                red = (ext.red * safeGain).coerceIn(-0.5f, 4.0f),
-                green = (ext.green * safeGain).coerceIn(-0.5f, 4.0f),
-                blue = (ext.blue * safeGain).coerceIn(-0.5f, 4.0f),
+                red = (linear.red * exposure).coerceIn(linearSpace.getMinValue(0), linearSpace.getMaxValue(0)),
+                green = (linear.green * exposure).coerceIn(linearSpace.getMinValue(1), linearSpace.getMaxValue(1)),
+                blue = (linear.blue * exposure).coerceIn(linearSpace.getMinValue(2), linearSpace.getMaxValue(2)),
                 alpha = alpha,
-                colorSpace = ColorSpaces.ExtendedSrgb,
-            )
+                colorSpace = linearSpace,
+            ).convert(ColorSpaces.ExtendedSrgb)
         } else {
             baseColor
         }

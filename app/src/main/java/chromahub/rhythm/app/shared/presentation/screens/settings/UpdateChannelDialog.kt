@@ -7,6 +7,13 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,6 +67,7 @@ fun UpdateChannelDialog(
     haptic: HapticFeedback
 ) {
     val updateChannel by appSettings.updateChannel.collectAsState()
+    val palette = InfinityTokens.palette()
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -70,11 +78,9 @@ fun UpdateChannelDialog(
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.primary)
-        },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+        containerColor = palette.fallbackSheet,
+        contentColor = palette.foreground,
     ) {
         StandardBottomSheetHeader(
             title = context.getString(R.string.updates_channel_title),
@@ -86,6 +92,7 @@ fun UpdateChannelDialog(
 
         AdaptiveSheetScrollContainer(
             scrollState = scrollState,
+            enableBlend = false,
             modifier = Modifier.fillMaxWidth()
         ) { endPadding ->
             Column(
@@ -109,21 +116,15 @@ fun UpdateChannelDialog(
                         else -> MaterialSymbolIcon("verified", filled = true)
                     }
 
-                    Card(
-                        onClick = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setUpdateChannel(channel)
-                            onDismiss()
-                        },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            }
-                        ),
-                        shape = if (isSelected) ActiveItemShape else groupedBottomSheetItemShape(index, channels.size),
+                    Box(
                         modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isSelected) palette.fillControl else Color.Transparent)
+                            .clickable {
+                                HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                appSettings.setUpdateChannel(channel)
+                                onDismiss()
+                            }
                     ) {
                         Row(
                             modifier = Modifier
@@ -134,11 +135,7 @@ fun UpdateChannelDialog(
                             Icon(
                                 imageVector = channelIcon,
                                 contentDescription = null,
-                                tint = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = palette.foreground,
                                 modifier = Modifier.size(if (isSelected) 30.dp else 26.dp)
                             )
 
@@ -149,20 +146,12 @@ fun UpdateChannelDialog(
                                     text = channel.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
+                                    color = palette.foreground
                                 )
                                 Text(
                                     text = description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                    color = palette.mutedForeground
                                 )
                             }
 
@@ -170,7 +159,7 @@ fun UpdateChannelDialog(
                                 Icon(
                                     imageVector = RhythmIcons.CheckCircle,
                                     contentDescription = stringResource(R.string.streaming_selected),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = palette.foreground,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }

@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -98,23 +99,13 @@ fun AudioRoutingDialog(
                     val (title, description, icon) = info
                     val isSelected = routingMode == mode
 
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             appSettings.setAudioRoutingMode(mode)
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                palette.accent.copy(alpha = 0.16f)
-                            else
-                                palette.fillCard
-                        ),
-                        border = BorderStroke(
-                            width = if (isSelected) 1.dp else 0.5.dp,
-                            color = if (isSelected) palette.accent.copy(alpha = 0.45f) else palette.borderSubtle
-                        ),
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier

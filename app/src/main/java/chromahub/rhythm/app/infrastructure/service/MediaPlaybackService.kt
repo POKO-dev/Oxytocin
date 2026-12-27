@@ -431,6 +431,11 @@ class MediaPlaybackService : MediaLibraryService(), Player.Listener {
     // Status broadcaster for Tasker, KWGT, and other automation apps
     private lateinit var statusBroadcaster: chromahub.rhythm.app.utils.StatusBroadcaster
     private var statusBarLyricController: StatusBarLyricController? = null
+    private var statusBarLyricsSuspended = false
+
+    internal fun onMainWindowResumed() {
+        statusBarLyricsSuspended = false
+    }
     private var discordPresenceController: chromahub.rhythm.app.infrastructure.network.presence.DiscordPresenceController? = null
 
     private class ServiceAudioDeviceCallback(
@@ -677,6 +682,21 @@ class MediaPlaybackService : MediaLibraryService(), Player.Listener {
         // Initialize status broadcaster for Tasker/KWGT
         statusBroadcaster = chromahub.rhythm.app.utils.StatusBroadcaster(applicationContext)
         statusBarLyricController = StatusBarLyricController(applicationContext, CHANNEL_ID)
+        serviceScope.launch {
+            appSettings.uiPrefs.statusBarTickerEnabled.collect { enabled ->
+                if (!enabled) statusBarLyricController?.clear()
+            }
+        }
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                appSettings.sleepTimerNotificationsEnabled,
+                appSettings.liveUpdateSleepTimerEnabled,
+            ) { notificationsEnabled, liveEnabled -> notificationsEnabled && liveEnabled }
+                .drop(1)
+                .collect { liveEnabled ->
+                    if (!liveEnabled) cancelSleepTimerProgressNotification()
+                }
+        }
         discordPresenceController = chromahub.rhythm.app.infrastructure.network.presence.DiscordPresenceFactory.create(applicationContext)
 
         // Register BroadcastReceiver for favorite changes
@@ -2833,6 +2853,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
     }
 
     override fun onDestroy() {
+        statusBarLyricController?.clear()
         instanceForWidgetAndLyricsOnly = null
         Log.d(TAG, "Service being destroyed")
 
@@ -3020,7 +3041,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
                         }
                         statusBarLyricController?.updateLyric(
                             line = lyricLine,
-                            enabled = appSettings.uiPrefs.statusBarTickerEnabled.value,
+                            enabled = appSettings.uiPrefs.statusBarTickerEnabled.value && !statusBarLyricsSuspended,
                             isPlaying = player.isPlaying,
                             hyperOsFocusEnabled = appSettings.hyperOsFocusLyricsEnabled.value,
                             trackSubtitle = activeTrackLabel,
@@ -4138,7 +4159,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
         }
 
         val notification = NotificationCompat.Builder(this, SLEEP_TIMER_CHANNEL_ID)
-            .setSmallIcon(chromahub.rhythm.app.R.drawable.ic_notification)
+            .setSmallIcon(chromahub.rhythm.app.R.drawable.ic_notif_timer)
             .setContentTitle(title)
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -4889,6 +4910,8 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
      * Implements the "stop playback on app close" setting.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        statusBarLyricsSuspended = true
+        statusBarLyricController?.clear()
         val shouldStopPlayback = appSettings.stopPlaybackOnAppClose.value
         
         Log.d(TAG, "onTaskRemoved called - stopPlaybackOnAppClose: $shouldStopPlayback")

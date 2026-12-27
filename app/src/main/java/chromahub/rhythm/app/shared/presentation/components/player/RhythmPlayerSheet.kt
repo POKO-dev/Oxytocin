@@ -314,7 +314,7 @@ fun RhythmPlayerSheet(
             } else {
                 baseHeightModifier
                     .graphicsLayer {
-                        clip = true
+                        clip = keepFullLayoutHeight
                         shape = sheetShape
                     }
                     .drawBehind {

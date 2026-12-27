@@ -5,6 +5,9 @@
 
 package chromahub.rhythm.app.shared.presentation.navigation
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
@@ -59,7 +62,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -143,10 +145,10 @@ fun RhythmNavigation(
     val context = LocalContext.current
     val appSettings = remember { AppSettings.getInstance(context) }
     val appMode by appSettings.appMode.collectAsState()
-    
+
     // Create a NavHostController that can be passed to both local and streaming navigation
     val rootNavController = rememberNavController()
-    
+
     // Navigate to settings when triggered
     LaunchedEffect(navigateToSettingsTrigger) {
         if (navigateToSettingsTrigger) {
@@ -156,14 +158,14 @@ fun RhythmNavigation(
             onSettingsNavigationComplete?.invoke()
         }
     }
-    
+
     // Settings navigation callback that works for both modes
     val navigateToSettings: () -> Unit = {
         rootNavController.navigate("settings") {
             launchSingleTop = true
         }
     }
-    
+
     val defaultMiniPlayerPadding = WindowInsets.navigationBars
         .only(WindowInsetsSides.Bottom)
         .asPaddingValues()
@@ -973,7 +975,7 @@ private fun RhythmGuardWarningHost(
     val showZeroVolumeDialog by musicViewModel.showZeroVolumePauseDialog.collectAsState()
     val useSystemVolumeForDialog by appSettings.useSystemVolume.collectAsState()
     if (showZeroVolumeDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { musicViewModel.dismissZeroVolumePauseDialog() },
             icon = {
                 Icon(
@@ -996,7 +998,7 @@ private fun RhythmGuardWarningHost(
                 )
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = {
                         // Restore volume to a safe audible level (30%)
                         val restoreVolume = 0.30f
@@ -1017,7 +1019,7 @@ private fun RhythmGuardWarningHost(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { musicViewModel.dismissZeroVolumePauseDialog() }
                 ) {
                     Text(text = context.getString(R.string.action_ok))
@@ -1029,9 +1031,9 @@ private fun RhythmGuardWarningHost(
 
     val volumeState = volumeDialogState
     if (volumeState != null) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { volumeDialogState = null },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
+
             iconContentColor = MaterialTheme.colorScheme.primary,
             titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             textContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1080,7 +1082,7 @@ private fun RhythmGuardWarningHost(
                 }
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = {
                         setSystemMusicVolumeFraction(context, volumeState.suggestedVolume)
                         musicViewModel.setVolume(volumeState.suggestedVolume)
@@ -1102,7 +1104,7 @@ private fun RhythmGuardWarningHost(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { volumeDialogState = null }) {
+                InfinityPillButton(onClick = { volumeDialogState = null }) {
                     Icon(
                         imageVector = RhythmIcons.SettingsFilled,
                         contentDescription = null,
@@ -1117,7 +1119,7 @@ private fun RhythmGuardWarningHost(
 
     val firstBreakState = showFirstBreakDialogState
     if (firstBreakState != null) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = {
                 // Do not dismiss on outside click
             },
@@ -1149,7 +1151,7 @@ private fun RhythmGuardWarningHost(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                         onClick = {
                             appSettings.setRhythmGuardFirstBreakSeen(true)
                             showFirstBreakDialogState = null
@@ -1188,7 +1190,7 @@ private fun RhythmGuardWarningHost(
                         Text(text = context.getString(R.string.settings_rhythm_guard_first_break_dialog_start))
                     }
 
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = {
                             appSettings.setRhythmGuardMode(AppSettings.RHYTHM_GUARD_MODE_OFF)
                             appSettings.setRhythmGuardFirstBreakSeen(true)
@@ -1213,7 +1215,7 @@ private fun RhythmGuardWarningHost(
 
         val formattedBreakDuration = rhythmGuardFormatDurationFromMinutes(breakResumeMinutes.coerceIn(1, 180))
 
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = {
                 showBreakDurationPicker = false
                 showDelayDurationPicker = false
@@ -1302,7 +1304,7 @@ private fun RhythmGuardWarningHost(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                         onClick = { startTimeoutBreak(breakResumeMinutes) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1317,7 +1319,7 @@ private fun RhythmGuardWarningHost(
                         Text(context.getString(R.string.settings_rhythm_guard_break_dialog_pause_only))
                     }
 
-                    OutlinedButton(
+                    InfinityPillButton(
                         onClick = { showDelayDurationPicker = true },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1854,7 +1856,7 @@ private fun RhythmGuardTimePickerDialog(
         is24Hour = true
     )
 
-    AlertDialog(
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -1867,7 +1869,7 @@ private fun RhythmGuardTimePickerDialog(
             TimePicker(state = timePickerState)
         },
         confirmButton = {
-            Button(
+            InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                 onClick = {
                     val selectedMinutes = (timePickerState.hour * 60 + timePickerState.minute)
                         .coerceAtLeast(1)
@@ -1878,7 +1880,7 @@ private fun RhythmGuardTimePickerDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            InfinityPillButton(onClick = onDismiss) {
                 Text(context.getString(R.string.bottomsheet_cancel))
             }
         }
@@ -1955,17 +1957,17 @@ fun ModeSelectorScreen(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         Text(
             text = stringResource(R.string.rhythmnavigation_switch_between_local_music),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        
+
         Spacer(modifier = Modifier.height(48.dp))
-        
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1979,7 +1981,7 @@ fun ModeSelectorScreen(
                 onClick = { onModeSelected(AppMode.LOCAL) },
                 modifier = Modifier.weight(1f)
             )
-            
+
             // Streaming Mode Card
             ModeCard(
                 title = stringResource(R.string.rhythmnavigation_streaming),
@@ -2051,9 +2053,9 @@ private fun ModeCard(
                     )
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(16.dp))
-            
+
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -2064,9 +2066,9 @@ private fun ModeCard(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
-            
+
             Spacer(modifier = Modifier.height(4.dp))
-            
+
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
@@ -2076,9 +2078,9 @@ private fun ModeCard(
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 }
             )
-            
+
             Spacer(modifier = Modifier.height(12.dp))
-            
+
             // Selection indicator
             AnimatedVisibility(
                 visible = isSelected,
@@ -2155,7 +2157,7 @@ fun CompactModeSwitcher(
                     }
                 }
             }
-            
+
             // Streaming indicator
             Surface(
                 shape = RoundedCornerShape(12.dp),

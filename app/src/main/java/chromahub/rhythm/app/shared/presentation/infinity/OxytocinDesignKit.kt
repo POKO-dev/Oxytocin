@@ -22,10 +22,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -374,7 +375,7 @@ object OxytocinIcons {
 
     /**
      * Softly-rounded Oxytocin Home dock icon (symmetric sculpted roof + grounded pill doorway).
-     * Uses true vector [PathOperation.Difference] — never BlendMode.Clear — so it stays razor-sharp
+     * Uses true vector [PathOperation.Difference] so it stays razor-sharp
      * over Haze blurred glass and translucent surfaces on every GPU.
      */
     @Composable
@@ -443,7 +444,7 @@ object OxytocinIcons {
 
     /**
      * Softly-rounded Oxytocin Library dock icon (layered card with crisp centered eighth-note).
-     * Uses true vector [PathOperation.Difference] — zero BlendMode.Clear holes over glass/blur.
+     * Uses true vector [PathOperation.Difference] over glass and blur.
      */
     @Composable
     fun DockLibrary(
@@ -592,6 +593,26 @@ fun OxytocinSpringIconButton(
  * artists, and subtitles. Uses hardware RenderEffect blur on API 31+ and falls
  * back gracefully to silky scale + alpha + slide on older devices.
  */
+internal val LocalTabTitleReveal = compositionLocalOf<State<Float>?> { null }
+
+private fun GraphicsLayerScope.applyTextMotionBlur(progress: Float) {
+    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.08f) {
+        val radius = progress * 5f * density
+        RenderEffect.createBlurEffect(radius, radius * 0.34f, Shader.TileMode.DECAL)
+            .asComposeRenderEffect()
+    } else null
+}
+
+@Composable
+internal fun Modifier.oxytocinTabTitleMotion(): Modifier {
+    val reveal = LocalTabTitleReveal.current ?: return this
+    return graphicsLayer {
+        val unsettled = 1f - reveal.value
+        translationY = unsettled * 3.dp.toPx()
+        applyTextMotionBlur(unsettled)
+    }
+}
+
 @Composable
 fun OxytocinBlurAnimatedText(
     text: String,
@@ -605,6 +626,7 @@ fun OxytocinBlurAnimatedText(
     durationMs: Int = 240,
 ) {
     val blurProgress = remember { Animatable(0f) }
+    val tabReveal = LocalTabTitleReveal.current
     LaunchedEffect(text) {
         blurProgress.snapTo(1f)
         blurProgress.animateTo(
@@ -644,17 +666,7 @@ fun OxytocinBlurAnimatedText(
             transform
         },
         modifier = modifier.graphicsLayer {
-            val bp = blurProgress.value
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bp > 0.08f) {
-                val radiusPx = (bp * 2.0f * density).coerceAtLeast(0.1f)
-                renderEffect = RenderEffect.createBlurEffect(
-                    radiusPx,
-                    radiusPx * 0.4f,
-                    Shader.TileMode.DECAL,
-                ).asComposeRenderEffect()
-            } else {
-                renderEffect = null
-            }
+            applyTextMotionBlur(maxOf(blurProgress.value, 1f - (tabReveal?.value ?: 1f)))
         },
         label = "oxytocin_blur_text",
     ) { value ->
@@ -837,8 +849,8 @@ fun OxytocinAudioQualityBadge(
     onClick: (() -> Unit)? = null,
     heightPadVertical: Dp = 5.dp,
     heightPadHorizontal: Dp = 11.dp,
-    backdropTint: Color? = null,
-    borderColor: Color? = null,
+    quickActionsTint: Color? = null,
+    hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     if (qualityInfo == null) return
     val resolved = remember(qualityInfo) { resolveQualityPresentation(qualityInfo) }
@@ -848,8 +860,6 @@ fun OxytocinAudioQualityBadge(
     } else {
         Modifier
     }
-    val resolvedBg = backdropTint ?: resolved.bgTint
-    val resolvedBorder = borderColor
     val hdr = LocalOxytocinHdrConfig.current
     val resolvedAccent = if (hdr.uiHdrActive && hdr.hdrLyricsAndBadges) {
         resolved.accent.toOxytocinHdrColor(gain = 1.25f + 0.35f * hdr.glowIntensity, config = hdr)
@@ -857,14 +867,17 @@ fun OxytocinAudioQualityBadge(
 
     Row(
         modifier = modifier
-            .clip(shape)
-            .background(resolvedBg, shape)
-            .oxytocinGlassSheen(shape = shape, subtle = true)
             .then(
-                if (resolvedBorder != null && resolvedBorder.alpha > 0f) {
-                    Modifier.border(BorderStroke(0.5.dp, resolvedBorder), shape)
+                if (quickActionsTint != null) {
+                    Modifier.oxytocinQuickActionsGlass(
+                        shape = shape,
+                        hazeState = hazeState,
+                        chromeTint = quickActionsTint,
+                        textureTarget = InfinityTextureTarget.BOTTOM_BAR,
+                    )
                 } else {
-                    Modifier
+                    Modifier.clip(shape).background(resolved.bgTint, shape)
+                        .oxytocinGlassSheen(shape = shape, subtle = true)
                 }
             )
             .then(clickableModifier)
@@ -880,23 +893,14 @@ fun OxytocinAudioQualityBadge(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = resolved.dolbySubLabel ?: "DOLBY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                    fontSize = 10.5.sp,
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = resolvedAccent,
                 maxLines = 1,
             )
         } else {
             Text(
                 text = resolved.primaryLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.35.sp,
-                    fontSize = 10.5.sp,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = resolvedAccent,
                 maxLines = 1,
             )

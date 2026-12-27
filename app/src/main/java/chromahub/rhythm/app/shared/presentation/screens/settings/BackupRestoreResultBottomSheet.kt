@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -206,24 +207,8 @@ fun BackupRestoreResultBottomSheet(
                     .padding(start = 24.dp, end = 24.dp + endPadding, bottom = 20.dp)
                     .navigationBarsPadding()
             ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (state.isError) {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                            }
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (state.isError) {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                            }
-                        )
                     ) {
                         Row(
                             modifier = Modifier

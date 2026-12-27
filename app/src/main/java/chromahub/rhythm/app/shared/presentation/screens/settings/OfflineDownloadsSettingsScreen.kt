@@ -102,6 +102,7 @@ fun OfflineDownloadsSettingsScreen(onBackClick: () -> Unit) {
         )
 
         CollapsibleHeaderScreen(
+        settingsBackdrop = true,
             title = "Offline & Downloads",
             showBackButton = true,
             onBackClick = onBackClick,

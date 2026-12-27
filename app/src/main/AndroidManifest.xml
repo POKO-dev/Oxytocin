@@ -74,6 +74,9 @@
         android:largeHeap="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="36">
+        <receiver
+            android:name=".infrastructure.service.OfflineDownloadStopReceiver"
+            android:exported="false" />
         
         <!--
             Required for Macrobenchmark / Perfetto to measure frameDurationCpuMs.

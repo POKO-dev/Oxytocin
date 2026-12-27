@@ -7,6 +7,10 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
+
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -57,6 +61,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
@@ -88,6 +94,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -242,76 +249,17 @@ fun ThemeCustomizationSettingsScreen(
     val darkMode by appSettings.darkMode.collectAsState()
     val amoledTheme by appSettings.amoledTheme.collectAsState()
     val sakuraPinkTheme by appSettings.sakuraPinkTheme.collectAsState()
-    val useDynamicColors by appSettings.useDynamicColors.collectAsState()
-    val customColorScheme by appSettings.customColorScheme.collectAsState()
-    val colorSource by appSettings.colorSource.collectAsState()
-    val extractedAlbumColors by appSettings.extractedAlbumColors.collectAsState()
-    val expressiveColors by appSettings.expressiveColors.collectAsState()
-    val themeIntensity by appSettings.themeIntensity.collectAsState()
-    val floatingNavigationBar by appSettings.floatingNavigationBar.collectAsState()
-    val bottomNavIconOnly by appSettings.bottomNavIconOnly.collectAsState()
-    val floatingNavSearchLeft by appSettings.floatingNavSearchLeft.collectAsState()
     val infinityClarity by appSettings.infinityClarity.collectAsState()
     val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
+    val buttonGlow by appSettings.buttonGlow.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
-
-    val uiPrefs = remember(appSettings) { appSettings.uiPrefs }
-    val rhythmThemesMode by uiPrefs.rhythmThemesMode.collectAsState()
-    val rhythmThemesSelectedId by uiPrefs.rhythmThemesSelectedId.collectAsState()
-    val today = remember { LocalDate.now() }
-    val resolvedRhythmThemeMode = RhythmThemeSelectionMode.fromStorage(rhythmThemesMode)
-    val activeRhythmThemePack = remember(resolvedRhythmThemeMode, rhythmThemesSelectedId, today) {
-        RhythmThemeRegistry.resolvePack(
-            today = today,
-            mode = resolvedRhythmThemeMode,
-            manualPackId = rhythmThemesSelectedId
-        )
-    }
-    val nextUpcomingRhythmPack = remember(today) {
-        RhythmThemeRegistry.findNextUpcomingPack(today)
-    }
-    val rhythmThemesStatusDesc = when (resolvedRhythmThemeMode) {
-        RhythmThemeSelectionMode.OFF -> stringResource(R.string.exp_rhythm_themes_status_off)
-        RhythmThemeSelectionMode.MANUAL -> {
-            val packTitle = activeRhythmThemePack?.let { stringResource(it.titleRes) }
-                ?: stringResource(R.string.rhythm_theme_doom_title)
-            stringResource(R.string.exp_rhythm_themes_status_manual, packTitle)
-        }
-        RhythmThemeSelectionMode.AUTO -> {
-            if (activeRhythmThemePack != null) {
-                stringResource(
-                    R.string.exp_rhythm_themes_status_auto_active,
-                    stringResource(activeRhythmThemePack.titleRes)
-                )
-            } else if (nextUpcomingRhythmPack != null) {
-                stringResource(
-                    R.string.exp_rhythm_themes_status_auto_waiting,
-                    stringResource(nextUpcomingRhythmPack.titleRes),
-                    nextUpcomingRhythmPack.scheduleLabel
-                )
-            } else {
-                stringResource(R.string.exp_rhythm_themes_mode_auto)
-            }
-        }
-    }
 
     // Font states
     val fontSource by appSettings.fontSource.collectAsState()
     val customFontPath by appSettings.customFontPath.collectAsState()
     val customFontFamily by appSettings.customFontFamily.collectAsState()
-
-    // Color source state - initialize based on saved setting
-    var selectedColorSource by remember(colorSource) {
-        mutableStateOf(
-            when (colorSource) {
-                "ALBUM_ART" -> ColorSource.ALBUM_ART
-                "MONET" -> ColorSource.MONET
-                "CUSTOM" -> ColorSource.CUSTOM
-                else -> ColorSource.CUSTOM
-            }
-        )
-    }
 
     // Font source state - initialize based on saved setting
     var selectedFontSource by remember(fontSource) {
@@ -359,12 +307,6 @@ fun ThemeCustomizationSettingsScreen(
         }
     }
 
-    // Color schemes - dynamic Material 3 preset schemes
-    val isCurrentDarkTheme = if (useSystemTheme) isSystemInDarkTheme() else darkMode
-    val colorSchemes = remember(context, isCurrentDarkTheme, themeIntensity) {
-        getPresetColorSchemeOptions(context, isCurrentDarkTheme, themeIntensity)
-    }
-
     // Font options - Plus Jakarta Sans is default, Inter, Geom and others stay selectable
     val fontOptions = remember(context) {
         listOf(
@@ -408,103 +350,19 @@ fun ThemeCustomizationSettingsScreen(
     val currentFont by appSettings.customFont.collectAsState()
 
     // Dialog states
-    var showColorSourceDialog by remember { mutableStateOf(false) }
-    var showThemeIntensityDialog by remember { mutableStateOf(false) }
     var showFontSourceDialog by remember { mutableStateOf(false) }
     var showFontSelectionDialog by remember { mutableStateOf(false) }
-    var navigateToExpressiveShapes by remember { mutableStateOf(false) }
     
     // Restart dialog states
     var showRestartDialog by remember { mutableStateOf(false) }
     var restartDialogMessage by remember { mutableStateOf("") }
     
-    // Handle navigation to Expressive Shapes screen with proper animation
-    AnimatedContent(
-        targetState = navigateToExpressiveShapes,
-        transitionSpec = {
-            if (targetState) {
-                // Slide in from right when navigating to Expressive Shapes
-                slideInHorizontally(
-                    initialOffsetX = { it },
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) + fadeIn(
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        delayMillis = 50
-                    )
-                ) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) togetherWith
-                slideOutHorizontally(
-                    targetOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 250)
-                ) + scaleOut(
-                    targetScale = 0.95f,
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                )
-            } else {
-                // Slide in from left when going back to Theme
-                slideInHorizontally(
-                    initialOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) + fadeIn(
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        delayMillis = 50
-                    )
-                ) + scaleIn(
-                    initialScale = 0.95f,
-                    animationSpec = tween(
-                        durationMillis = 400,
-                        easing = EaseOutCubic
-                    )
-                ) togetherWith
-                slideOutHorizontally(
-                    targetOffsetX = { it },
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 250)
-                ) + scaleOut(
-                    targetScale = 0.92f,
-                    animationSpec = tween(
-                        durationMillis = 350,
-                        easing = EaseInCubic
-                    )
-                )
-            }
-        },
-        label = "theme_to_shapes_navigation",
-        contentKey = { it }
-    ) { isNavigatingToShapes ->
-        if (isNavigatingToShapes) {
-            ExpressiveShapesSettingsScreen(onBackClick = { navigateToExpressiveShapes = false })
-        } else {
-            CollapsibleHeaderScreen(
-                title = context.getString(R.string.settings_theme),
-                showBackButton = true,
-                onBackClick = onBackClick
-            ) { modifier ->
+    CollapsibleHeaderScreen(
+        settingsBackdrop = true,
+        title = context.getString(R.string.settings_theme),
+        showBackButton = true,
+        onBackClick = onBackClick,
+    ) { modifier ->
         val settingGroups = listOf(
             SettingGroup(
                 title = context.getString(R.string.settings_display_mode),
@@ -537,39 +395,6 @@ fun ThemeCustomizationSettingsScreen(
                         toggleState = sakuraPinkTheme,
                         onToggleChange = { appSettings.setSakuraPinkTheme(it) },
                         settingKey = "sakura_pink_theme"
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("colorize"),
-                        context.getString(R.string.settings_color_source),
-                        when (selectedColorSource) {
-                            ColorSource.ALBUM_ART -> context.getString(R.string.settings_color_source_album)
-                            ColorSource.MONET -> context.getString(R.string.settings_color_source_monet)
-                            ColorSource.CUSTOM -> context.getString(R.string.settings_color_source_custom, customColorScheme)
-                        },
-                        onClick = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            showColorSourceDialog = true
-                        }
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("tune"),
-                        context.getString(R.string.settings_theme_intensity),
-                        when (themeIntensity.uppercase()) {
-                            "VIVID" -> context.getString(R.string.theme_intensity_vivid)
-                            "MEDIUM" -> context.getString(R.string.theme_intensity_medium)
-                            else -> context.getString(R.string.theme_intensity_standard)
-                        },
-                        onClick = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            showThemeIntensityDialog = true
-                        }
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("layers"),
-                        context.getString(R.string.settings_expressive_colors),
-                        context.getString(R.string.settings_expressive_colors_desc),
-                        toggleState = expressiveColors,
-                        onToggleChange = { appSettings.setExpressiveColors(it) }
                     )
                 )
             ),
@@ -628,16 +453,23 @@ fun ThemeCustomizationSettingsScreen(
                     SettingItem(
                         MaterialSymbolIcon("blur_on"),
                         "Live backdrop blur",
-                        "Real-time translucent frost behind floating bars, dock, and sheets",
+                        "Blur the content behind floating controls",
                         toggleState = infinityBlurEnabled,
                         onToggleChange = { appSettings.setInfinityBlurEnabled(it) }
                     ),
                     SettingItem(
                         MaterialSymbolIcon("auto_awesome"),
                         "Enhanced Textures",
-                        "Refractive glass highlights, richer vibrancy & elastic rubber physics",
+                        "Add subtle texture and shine to surfaces",
                         toggleState = enhancedTexturesEnabled,
                         onToggleChange = { appSettings.setEnhancedTexturesEnabled(it) }
+                    ),
+                    SettingItem(
+                        MaterialSymbolIcon("blur_linear"),
+                        "Scroll edge blur",
+                        "Soften the edge of lists as you scroll",
+                        toggleState = progressiveScrollBlur,
+                        onToggleChange = { appSettings.setProgressiveScrollBlur(it) },
                     )
                 )
             )
@@ -647,10 +479,9 @@ fun ThemeCustomizationSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
-            items(settingGroups, key = { "setting_${it.title}_${settingGroups.indexOf(it)}" }) { group ->
+            items(settingGroups.sortedBy { if (it.title == "Surfaces & Textures") 0 else 1 }, key = { "setting_${it.title}_${settingGroups.indexOf(it)}" }) { group ->
                 Spacer(modifier = Modifier.height(24.dp))
 
                 val materialItems = when (group.title) {
@@ -664,19 +495,18 @@ fun ThemeCustomizationSettingsScreen(
                                         Column {
                                             Text(context.getString(R.string.settings_theme_mode_desc))
                                             Spacer(modifier = Modifier.height(12.dp))
-                                            ExpressiveButtonGroup(
+                                            InfinitySegmentedRail(
                                                 items = listOf(
-                                                    context.getString(R.string.settings_theme_system),
-                                                    context.getString(R.string.settings_theme_light),
-                                                    context.getString(R.string.settings_theme_dark)
+                                                    InfinitySegmentItem(0, context.getString(R.string.settings_theme_system)),
+                                                    InfinitySegmentItem(1, context.getString(R.string.settings_theme_light)),
+                                                    InfinitySegmentItem(2, context.getString(R.string.settings_theme_dark)),
                                                 ),
-                                                selectedIndex = when {
+                                                selected = when {
                                                     useSystemTheme -> 0
                                                     !darkMode -> 1
                                                     else -> 2
                                                 },
-                                                onItemClick = { index ->
-                                                    HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                                onSelect = { index ->
                                                     when (index) {
                                                         0 -> {
                                                             appSettings.setUseSystemTheme(true)
@@ -693,7 +523,8 @@ fun ThemeCustomizationSettingsScreen(
                                                         }
                                                     }
                                                 },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth(),
+                                                fullWidth = true,
                                             )
                                         }
                                     }
@@ -710,47 +541,85 @@ fun ThemeCustomizationSettingsScreen(
                                 )
                             }
 
-                            group.items.firstOrNull { it.settingKey == "rhythm_themes" }?.let { item ->
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        item = item,
-                                        hapticFeedback = haptic
-                                    )
-                                )
-                            }
+
                         }
                     }
 
                     "Surfaces & Textures" -> {
                         buildList {
                             addAll(
-                                group.items.map { item ->
+                                group.items.sortedBy { item -> if (item.title == "Enhanced Textures") 0 else 1 }.map { item ->
                                     toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
                                 }
                             )
                             if (enhancedTexturesEnabled) {
                                 add(
+                                    toMaterial3SettingsItem(
+                                        context = context,
+                                        hapticFeedback = haptic,
+                                        item = SettingItem(
+                                            icon = MaterialSymbolIcon("flare"),
+                                            title = "Button Glow",
+                                            description = if (enhancedTexturesScope == "ENTIRE_APP") {
+                                                "Add a soft edge light to buttons"
+                                            } else {
+                                                "Available with the Whole App texture scope"
+                                            },
+                                            toggleState = buttonGlow,
+                                            enabled = enhancedTexturesScope == "ENTIRE_APP",
+                                            onToggleChange = appSettings::setButtonGlow,
+                                        ),
+                                    )
+                                )
+                                add(
                                     Material3SettingsItem(
                                         icon = MaterialSymbolIcon("layers"),
                                         title = { Text("Texture Scope") },
                                         description = {
-                                            Column {
-                                                Text(
-                                                    text = "Choose where glass highlights & extra vibrancy apply",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                ExpressiveButtonGroup(
-                                                    items = listOf("Entire App", "Bottom Bar Only"),
-                                                    selectedIndex = if (enhancedTexturesScope == "BOTTOM_BAR") 1 else 0,
-                                                    onItemClick = { index ->
-                                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                                                        appSettings.setEnhancedTexturesScope(if (index == 1) "BOTTOM_BAR" else "ENTIRE_APP")
-                                                    },
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
+                                            val palette = InfinityTokens.palette()
+                                            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                                                listOf(
+                                                    "ENTIRE_APP" to "Whole App",
+                                                    "BOTTOM_BAR" to "Bottom Bar and Quality Badge",
+                                                ).forEach { (scope, label) ->
+                                                    val selected = scope == enhancedTexturesScope
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 48.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .selectable(
+                                                                selected = selected,
+                                                                role = Role.RadioButton,
+                                                                onClick = {
+                                                                    if (!selected) {
+                                                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                                                        appSettings.setEnhancedTexturesScope(scope)
+                                                                    }
+                                                                },
+                                                            )
+                                                            .padding(vertical = 8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Text(
+                                                            text = label,
+                                                            modifier = Modifier.weight(1f),
+                                                            color = if (selected) palette.foreground else palette.mutedForeground,
+                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        )
+                                                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                                                            if (selected) {
+                                                                Icon(
+                                                                    icon = RhythmIcons.Check,
+                                                                    contentDescription = null,
+                                                                    tint = palette.foreground,
+                                                                    size = 18.dp,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     )
@@ -782,73 +651,8 @@ fun ThemeCustomizationSettingsScreen(
                     }
 
                     context.getString(R.string.settings_color_customization) -> {
-                        buildList {
-                            // Sakura Pink toggle + Color Source
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    item = group.items[0],
-                                    hapticFeedback = haptic
-                                )
-                            )
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    item = group.items[1],
-                                    hapticFeedback = haptic
-                                )
-                            )
-                            // Inline color scheme picker
-                            add(
-                                Material3SettingsItem(
-                                    icon = MaterialSymbolIcon("palette"),
-                                    title = { Text(context.getString(R.string.settings_color_schemes)) },
-                                    description = {
-                                        Column {
-                                            if (selectedColorSource == ColorSource.CUSTOM && !sakuraPinkTheme) {
-                                                Text(
-                                                    text = context.getString(R.string.settings_color_schemes_desc),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(bottom = 12.dp)
-                                                )
-                                                ColorSchemePaletteRow(
-                                                    schemes = colorSchemes,
-                                                    currentScheme = customColorScheme,
-                                                    onSchemeSelected = { scheme ->
-                                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                                                        appSettings.setCustomColorScheme(scheme)
-                                                    }
-                                                )
-                                            } else if (sakuraPinkTheme) {
-                                                Text(
-                                                    text = "Sakura Pink Theme is active. Turn it off above to use another scheme.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = context.getString(R.string.settings_custom_only),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                )
-                            )
-                            group.items.drop(2).forEach { item ->
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        item = item,
-                                        hapticFeedback = haptic
-                                    )
-                                )
-                            }
-                        }
+                        listOf(toMaterial3SettingsItem(context = context, item = group.items.first(), hapticFeedback = haptic))
                     }
-
                     else -> {
                         group.items.map { item ->
                             toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
@@ -863,54 +667,7 @@ fun ThemeCustomizationSettingsScreen(
                 )
             }
 
-            // Tips Card
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                InfinitySurface(
-                    variant = InfinitySurfaceVariant.CARD,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon("lightbulb", filled = true),
-                                tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = context.getString(R.string.theme_good_to_know),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityTokens.palette().foreground
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        ThemeTipItem(
-                            icon = RhythmIcons.Palette,
-                            text = context.getString(R.string.theme_tip_album_art)
-                        )
-                        ThemeTipItem(
-                            icon = MaterialSymbolIcon("wallpaper", filled = true),
-                            text = context.getString(R.string.theme_tip_material_you)
-                        )
-                        ThemeTipItem(
-                            icon = MaterialSymbolIcon("font_download", filled = true),
-                            text = context.getString(R.string.theme_tip_custom_fonts)
-                        )
-                    }
-                }
-            }
         }
-        }  // End of CollapsibleHeaderScreen else block
-        }  // End of AnimatedContent
     }
 
     // App Restart Dialog for theme changes
@@ -928,26 +685,6 @@ fun ThemeCustomizationSettingsScreen(
             message = restartDialogMessage
         )
     }
-
-    // Dialogs
-    ColorSourceDialog(
-        showDialog = showColorSourceDialog,
-        onDismiss = { showColorSourceDialog = false },
-        selectedColorSource = selectedColorSource,
-        onColorSourceSelected = { selectedColorSource = it },
-        appSettings = appSettings,
-        context = context,
-        haptic = haptic
-    )
-
-    ThemeIntensityDialog(
-        showDialog = showThemeIntensityDialog,
-        onDismiss = { showThemeIntensityDialog = false },
-        currentIntensity = themeIntensity,
-        onIntensitySelected = { appSettings.setThemeIntensity(it) },
-        context = context,
-        haptic = haptic
-    )
 
     FontSourceDialog(
         showDialog = showFontSourceDialog,
@@ -1163,8 +900,8 @@ fun FontCard(
     onSelect: () -> Unit
 ) {
     val palette = InfinityTokens.palette()
-    val containerColor = if (isSelected) palette.accent.copy(alpha = 0.16f) else palette.fillCard
-    val titleColor = if (isSelected) palette.accent else palette.foreground
+    val containerColor = if (isSelected) palette.fillControl else Color.Transparent
+    val titleColor = palette.foreground
     val subtitleColor = palette.mutedForeground
 
     Surface(
@@ -1201,7 +938,7 @@ fun FontCard(
                     Icon(
                         imageVector = RhythmIcons.CheckCircle,
                         contentDescription = stringResource(R.string.streaming_selected),
-                        tint = palette.accent,
+                        tint = palette.foreground,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -1209,23 +946,12 @@ fun FontCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Font preview line on clean borderless tonal well
-            Surface(
-                color = if (isSelected)
-                    palette.accent.copy(alpha = 0.10f)
-                else
-                    palette.fillControl,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_quick_brown_fox),
-                    fontFamily = getFontFamilyByName(option.name),
-                    style = getFontPreviewStyle(option.name),
-                    color = palette.foreground,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                )
-            }
+            Text(
+                text = stringResource(R.string.settings_quick_brown_fox),
+                fontFamily = getFontFamilyByName(option.name),
+                style = getFontPreviewStyle(option.name),
+                color = palette.mutedForeground,
+            )
         }
     }
 }
@@ -1312,20 +1038,14 @@ fun ThemeIntensityDialog(
             ) {
                 intensities.forEachIndexed { index, (key, title, desc) ->
                     val isSelected = currentIntensity.equals(key, ignoreCase = true)
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             onIntensitySelected(key)
                             onDismiss()
                         },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = groupedBottomSheetItemShape(index, intensities.size),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier

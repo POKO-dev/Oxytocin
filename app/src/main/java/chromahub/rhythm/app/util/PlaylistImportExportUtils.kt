@@ -23,7 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 // Marker exception used to signal a Rhythm backup file was selected in the single-playlist import flow
-class RhythmBackupDetectedException(val backupJson: String) : Exception("Rhythm backup file detected")
+class RhythmBackupDetectedException(val backupJson: String) : Exception("Backup file detected")
 
 /**
  * Utility class for importing and exporting playlists in various formats
@@ -127,7 +127,7 @@ object PlaylistImportExportUtils {
         @SerializedName("dateModified") val dateModified: Long,
         @SerializedName("songs") val songs: List<PlaylistSongEntry>,
         @SerializedName("exportedAt") val exportedAt: Long = System.currentTimeMillis(),
-        @SerializedName("exportedBy") val exportedBy: String = "Rhythm Music Player"
+        @SerializedName("exportedBy") val exportedBy: String = "Oxytocin"
     )
     
     data class PlaylistSongEntry(
@@ -196,7 +196,7 @@ object PlaylistImportExportUtils {
         userSelectedDirectoryUri: Uri? = null
     ): Result<File> {
         return try {
-            val fileName = "RhythmPlaylists_${getCurrentTimestamp()}.zip"
+            val fileName = "OxytocinPlaylists_${getCurrentTimestamp()}.zip"
             
             // Use user-selected directory if provided, otherwise use default
             val zipFile = if (userSelectedDirectoryUri != null) {
@@ -248,7 +248,7 @@ object PlaylistImportExportUtils {
     ): Result<List<Playlist>> {
         return try {
             val backupMap = GsonUtils.gson.fromJson(backupJson, Map::class.java)
-                ?: return Result.failure(IllegalArgumentException("Invalid Rhythm backup JSON"))
+                ?: return Result.failure(IllegalArgumentException("Invalid backup JSON"))
 
             val playlistsData = backupMap["playlists_data"] as? String
                 ?: return Result.failure(IllegalArgumentException("No playlist data found in backup"))

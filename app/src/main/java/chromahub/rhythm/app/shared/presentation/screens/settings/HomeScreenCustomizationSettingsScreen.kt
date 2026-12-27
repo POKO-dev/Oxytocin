@@ -9,6 +9,7 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -203,6 +204,7 @@ fun HomeScreenCustomizationSettingsScreen(onBackClick: () -> Unit) {
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_home_screen),
         showBackButton = true,
         onBackClick = {
@@ -221,7 +223,6 @@ fun HomeScreenCustomizationSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             // ==================== HEADER CUSTOMIZATION ====================
@@ -729,12 +730,8 @@ fun HomeScreenCustomizationSettingsScreen(onBackClick: () -> Unit) {
             // Quick Tips Card
             item(key = "tips_card", contentType = "tips") {
                 Spacer(modifier = Modifier.height(24.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -825,11 +822,8 @@ fun CarouselStyleSelector(
         Triple(1, context.getString(R.string.carousel_style_hero), context.getString(R.string.carousel_style_hero_desc))
     )
 
-    Card(
+    OxytocinSettingsPanel(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -877,23 +871,13 @@ fun CarouselStyleSelector(
                 styles.forEach { (style, title, description) ->
                     val isSelected = selectedStyle == style
 
-                    Card(
+                    OxytocinSettingsPanel(
+                        selected = isSelected,
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                             onStyleSelected(style)
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        border = if (isSelected)
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                        else
-                            null
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -944,13 +928,10 @@ fun HomeSettingsSliderCard(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    Card(
+    OxytocinSettingsPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier

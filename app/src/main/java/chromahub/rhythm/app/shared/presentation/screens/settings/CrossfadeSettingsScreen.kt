@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -26,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -81,22 +80,15 @@ fun CrossfadeSettingsScreen(
     val isBitPerfect = audioRoutingMode == "app"
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_crossfade),
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (crossfade && !isOffloadEnforced && !isBitPerfect) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +154,6 @@ fun CrossfadeSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "crossfade_controls") {
@@ -191,13 +182,10 @@ fun CrossfadeSettingsScreen(
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.settings_crossfade_duration_help))
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    val crossfadeSliderState = rememberSyncedSliderState(
+                                    chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                         value = crossfadeDuration,
+                                        valueRange = 0.5f..12f,
                                         steps = 22,
-                                        valueRange = 0.5f..12f
-                                    )
-                                    Slider(
-                                        state = crossfadeSliderState,
                                         onValueChange = {
                                             HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                             appSettings.setCrossfadeDuration(it)

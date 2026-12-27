@@ -10,6 +10,10 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -176,6 +180,7 @@ fun CrashLogHistorySettingsScreen(onBackClick: () -> Unit, appSettings: AppSetti
     var selectedLog: String? by remember { mutableStateOf(null) }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_crash_log),
         showBackButton = true,
         onBackClick = {
@@ -194,10 +199,8 @@ fun CrashLogHistorySettingsScreen(onBackClick: () -> Unit, appSettings: AppSetti
 
             if (crashLogHistory.isEmpty()) {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    OxytocinSettingsPanel(
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -273,7 +276,7 @@ fun CrashLogHistorySettingsScreen(onBackClick: () -> Unit, appSettings: AppSetti
 
     // Log detail dialog
     if (showLogDetailDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showLogDetailDialog = false },
             icon = {
                 Icon(
@@ -295,7 +298,7 @@ fun CrashLogHistorySettingsScreen(onBackClick: () -> Unit, appSettings: AppSetti
                 )
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText(context.getString(R.string.crashlog_clip_label), selectedLog)
@@ -314,7 +317,7 @@ fun CrashLogHistorySettingsScreen(onBackClick: () -> Unit, appSettings: AppSetti
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showLogDetailDialog = false }) {
+                InfinityPillButton(onClick = { showLogDetailDialog = false }) {
                     Icon(
                         imageVector = RhythmIcons.Close,
                         contentDescription = null,

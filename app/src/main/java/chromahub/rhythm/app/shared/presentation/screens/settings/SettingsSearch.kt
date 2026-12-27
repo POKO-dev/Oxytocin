@@ -6,6 +6,7 @@
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -45,8 +46,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -105,9 +104,29 @@ data class SearchableSettingItem(
  * Builds the complete search index for all settings in the app
  */
 fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
+    val hiddenIds = setOf("auto_focus_search", "theme_color_source", "theme_expressive_colors", "theme_intensity", "theme_color_schemes")
     return buildList {
         // ======================== MAIN SETTINGS SCREEN ========================
         
+        add(SearchableSettingItem(
+            id = "mini_player_glow",
+            title = context.getString(R.string.settings_mini_player_glow),
+            description = context.getString(R.string.settings_mini_player_glow_desc),
+            keywords = listOf("mini player", "glow", "light", "hdr"),
+            icon = MaterialSymbolIcon("flare"),
+            route = SettingsRoutes.MINIPLAYER_CUSTOMIZATION,
+            parentScreen = "Mini-Player & Dock",
+            settingKey = "mini_player_glow",
+        ))
+        add(SearchableSettingItem(
+            id = "button_glow",
+            title = "Button Glow",
+            description = "Add a soft edge light to controls with Enhanced Textures",
+            keywords = listOf("enhanced textures", "glow", "light", "hdr", "buttons"),
+            icon = MaterialSymbolIcon("flare"),
+            route = SettingsRoutes.THEME_CUSTOMIZATION,
+            parentScreen = "Theme",
+        ))
         // Look & Feel Section
         add(SearchableSettingItem(
             id = "sakura_pink_theme",
@@ -562,16 +581,6 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             route = null,
             parentScreen = context.getString(R.string.settings_section_user_interface),
             settingKey = "hapticFeedback"
-        ))
-        add(SearchableSettingItem(
-            id = "settings_suggestions",
-            title = context.getString(R.string.settingssearch_settings_suggestions),
-            description = context.getString(R.string.settings_search_suggestions_desc),
-            keywords = listOf("suggestions", "tips", "recommendations", "contextual", "settings"),
-            icon = MaterialSymbolIcon("lightbulb"),
-            route = null,
-            parentScreen = context.getString(R.string.settings_section_user_interface),
-            settingKey = "showSettingsSuggestions"
         ))
         add(SearchableSettingItem(
             id = "gestures",
@@ -1081,6 +1090,87 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             icon = RhythmIcons.Library,
             route = SettingsRoutes.LIBRARY_SETTINGS,
             parentScreen = context.getString(R.string.settings_section_library_content)
+        ))
+        add(SearchableSettingItem(
+            id = "progressive_scroll_blur",
+            title = "Scroll edge blur",
+            description = "Soften the edge of lists as you scroll",
+            keywords = listOf("scroll", "blur", "edge"),
+            icon = MaterialSymbolIcon("blur_linear"),
+            route = SettingsRoutes.THEME_CUSTOMIZATION,
+            parentScreen = context.getString(R.string.settings_theme),
+        ))
+        add(SearchableSettingItem(
+            id = "library_fast_scrollbar",
+            title = context.getString(R.string.settings_library_fast_scrollbar),
+            description = context.getString(R.string.settings_library_fast_scrollbar_desc),
+            keywords = listOf("library", "fast scroll", "scrollbar"),
+            icon = MaterialSymbolIcon("drag_handle"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_scroll_to_top",
+            title = context.getString(R.string.settings_library_scroll_to_top),
+            description = context.getString(R.string.settings_library_scroll_to_top_desc),
+            keywords = listOf("library", "scroll", "top"),
+            icon = MaterialSymbolIcon("vertical_align_top"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_smooth_cover_blend",
+            title = context.getString(R.string.settings_library_smooth_cover_blend),
+            description = context.getString(R.string.settings_library_smooth_cover_blend_desc),
+            keywords = listOf("library", "artwork", "cover", "blend", "blur"),
+            icon = MaterialSymbolIcon("blur_on"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_cover_bleed",
+            title = context.getString(R.string.settings_library_cover_bleed),
+            description = context.getString(R.string.settings_library_cover_bleed_desc),
+            keywords = listOf("library", "cover", "artwork", "immersion", "header"),
+            icon = MaterialSymbolIcon("wallpaper"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_all",
+            title = context.getString(R.string.settings_library_hide_header_all),
+            description = "",
+            keywords = listOf("library", "header", "text", "hide", "title", "count", "playtime"),
+            icon = MaterialSymbolIcon("visibility_off"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_title",
+            title = context.getString(R.string.settings_library_hide_header_title),
+            description = "",
+            keywords = listOf("library", "header", "title", "hide"),
+            icon = MaterialSymbolIcon("text_fields"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_count",
+            title = context.getString(R.string.settings_library_hide_header_count),
+            description = "",
+            keywords = listOf("library", "header", "count", "hide", "tracks"),
+            icon = MaterialSymbolIcon("format_list_numbered"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
+        ))
+        add(SearchableSettingItem(
+            id = "library_hide_header_playtime",
+            title = context.getString(R.string.settings_library_hide_header_playtime),
+            description = "",
+            keywords = listOf("library", "header", "duration", "playtime", "hide"),
+            icon = MaterialSymbolIcon("schedule"),
+            route = SettingsRoutes.LIBRARY_SETTINGS,
+            parentScreen = context.getString(R.string.settings_library_settings),
         ))
         add(SearchableSettingItem(
             id = "library_tab_order",
@@ -3004,7 +3094,9 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
         ))
         
         // ======================== EXPRESSIVE SHAPES SCREEN ========================
-                                                                            }
+    }.filterNot { item ->
+        item.id in hiddenIds
+    }
 }
 
 /**
@@ -3047,13 +3139,8 @@ fun SettingsSearchBar(
             }
     }
     
-    Card(
+    OxytocinSettingsPanel(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier

@@ -29,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -159,8 +160,8 @@ class OfflineMediaDownloadManager private constructor(context: Context) {
             var lastEmitMs = 0L
             var lastCompleted = -1
             var wasRunning = false
-            _state.collect { snap ->
-                val enabled = appSettings.liveUpdateOfflineDownloadEnabled.value
+            combine(_state, appSettings.liveUpdateOfflineDownloadEnabled) { snap, enabled -> snap to enabled }
+                .collect { (snap, enabled) ->
                 if (snap.isRunning && enabled) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (!wasRunning || snap.completedCount != lastCompleted && (now - lastEmitMs >= 550L || snap.completedCount >= snap.totalCount)) {

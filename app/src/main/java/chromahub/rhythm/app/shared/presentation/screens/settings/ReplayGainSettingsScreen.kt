@@ -8,6 +8,7 @@
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,21 +68,15 @@ fun ReplayGainSettingsScreen(
     val isOffloadEnforced = batterySaverEnabled && (batterySaverMode == "auto" || (batterySaverMode == "manual" && batterySaverEnableOffload))
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.replay_gain),
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (replayGain && !isOffloadEnforced)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    else
-                        MaterialTheme.colorScheme.surfaceContainer
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -141,7 +136,6 @@ fun ReplayGainSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "replay_gain_controls") {

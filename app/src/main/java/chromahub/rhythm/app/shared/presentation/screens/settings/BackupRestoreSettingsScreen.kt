@@ -9,6 +9,10 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -231,7 +235,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
         val lines = mutableListOf<String>()
         if (sections.includeGeneralSettings) lines += "• General app settings"
         if (sections.includeLibraryData) lines += "• Playlists, favorites, and folder lists"
-        if (sections.includeStatsAndRhythmGuard) lines += "• Listening stats and Rhythm Guard data"
+        if (sections.includeStatsAndRhythmGuard) lines += "• Listening stats and hearing safety data"
         return lines.joinToString("\n")
     }
 
@@ -518,7 +522,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            
+
             item {
                 Column(
                     modifier = Modifier
@@ -589,7 +593,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
 
                     if (hasBackup && backupLocation != null && !isBusy) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
@@ -704,12 +708,8 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
 
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -789,7 +789,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
             }
             backupLocationLauncher.launch(intent)
         }
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showBackupPassphraseDialog = false },
             title = { Text(stringResource(R.string.backup_encrypt_title)) },
             text = {
@@ -807,12 +807,12 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(onClick = { launchCreateBackup(backupPassphraseState.text.toString()) }) {
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = { launchCreateBackup(backupPassphraseState.text.toString()) }) {
                     Text(if (backupPassphraseState.text.isNotBlank()) "Encrypt & Save" else "Save Plaintext")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { launchCreateBackup(null) }) {
+                InfinityPillButton(onClick = { launchCreateBackup(null) }) {
                     Text(stringResource(R.string.backup_skip_encryption))
                 }
             }
@@ -854,7 +854,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
 
     if (showRestorePassphraseDialog && pendingEncryptedPayload != null) {
         val restorePassphraseState = rememberTextFieldState()
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = {
                 showRestorePassphraseDialog = false
                 pendingEncryptedPayload = null
@@ -875,10 +875,10 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                     enabled = restorePassphraseState.text.isNotBlank(),
                     onClick = {
-                        val payload = pendingEncryptedPayload ?: return@Button
+                        val payload = pendingEncryptedPayload ?: return@InfinityPillButton
                         val passphrase = restorePassphraseState.text.toString()
                         showRestorePassphraseDialog = false
                         pendingEncryptedPayload = null
@@ -889,7 +889,7 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(
+                InfinityPillButton(
                     onClick = {
                         showRestorePassphraseDialog = false
                         pendingEncryptedPayload = null

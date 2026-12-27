@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -32,12 +33,29 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
+/** The glass treatment used by the player's Full-Screen quick actions panel. */
+@Composable
+internal fun Modifier.oxytocinQuickActionsGlass(
+    shape: Shape,
+    hazeState: HazeState?,
+    chromeTint: Color,
+    textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
+    sheenVariant: InfinitySurfaceVariant = InfinitySurfaceVariant.SHEET,
+): Modifier = infinitySurfaceModifier(
+    variant = InfinitySurfaceVariant.SHEET,
+    shape = shape,
+    hazeState = hazeState,
+    customTint = chromeTint.copy(alpha = 0.58f),
+    textureTarget = textureTarget,
+    sheenVariant = sheenVariant,
+)
+
 /**
  * Curvature-wrapping optical studio light catch for Enhanced Textures (OFF by default).
  * Uses `drawOutline` with a smooth 4-stop ease-out gradient fading to `topLight.copy(alpha = 0f)`
  * (matching ColorSpace in HDR and SDR so `LinearGradient` never crashes on wide-gamut panels).
  *
- * - Bottom bar, mini-player & Search circle (`BOTTOM_BAR`): wraps continuously around the rounded
+ * - Dock controls and player quality badge (`BOTTOM_BAR`): wraps continuously around the rounded
  *   pill/circle shoulders and dissolves cleanly before reaching the vertical sides or bottom.
  * - Cards & sheets outside the bottom bar: subtle architectural diagonal sheen + whisper-soft
  *   curved top-corner bevel (distinct from the bright dock glass).
@@ -55,15 +73,9 @@ fun Modifier.oxytocinGlassSheen(
     if (!enhancedEnabled || (enhancedScope != "ENTIRE_APP" && textureTarget != InfinityTextureTarget.BOTTOM_BAR)) {
         return this
     }
+    val buttonGlow = textureTarget != InfinityTextureTarget.BOTTOM_BAR && LocalButtonGlow.current
     val palette = InfinityTokens.palette()
-    val hdr = LocalOxytocinHdrConfig.current
-    val specGain = hdr.effectiveSpecularGain
-    val rawTopLight = palette.topHighlight
-    val topLight = if (hdr.uiHdrActive) {
-        rawTopLight.toOxytocinHdrColor(gain = specGain, config = hdr)
-    } else {
-        rawTopLight
-    }
+    val topLight = palette.topHighlight
     val topTransparent = topLight.copy(alpha = 0f)
 
     return this
@@ -80,7 +92,7 @@ fun Modifier.oxytocinGlassSheen(
 
             when {
                 isBottomDock -> {
-                    // Bottom bar, mini-player & Search circle — continuous curved shoulder wrap
+                    // Dock controls and player quality badge — continuous curved shoulder wrap
                     val strokePx = if (isCircular) {
                         2.3.dp.toPx()
                     } else {
@@ -166,6 +178,21 @@ fun Modifier.oxytocinGlassSheen(
                     )
                 }
             }
+            if (buttonGlow && !isCardOrSheet) {
+                val light = palette.accent
+                val peak = if (palette.isDark) 0.40f else 0.28f
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.radialGradient(
+                        0f to light.copy(alpha = peak),
+                        0.45f to light.copy(alpha = peak * 0.48f),
+                        1f to light.copy(alpha = 0f),
+                        center = Offset(size.width * 0.19f, size.height * 0.08f),
+                        radius = minOf(size.width * 0.76f, 86.dp.toPx()),
+                    ),
+                    style = Stroke(width = 5.dp.toPx()),
+                )
+            }
         }
 }
 
@@ -185,21 +212,23 @@ fun Modifier.infinitySurfaceModifier(
     borderWidth: Dp = 0.dp,
     strongBorder: Boolean = false,
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
+    sheenVariant: InfinitySurfaceVariant = variant,
 ): Modifier {
     val palette = InfinityTokens.palette(clarity = clarity)
+    val hazeWindow = LocalInfinityHazeWindow.current
+    val sameWindow = hazeWindow == null || hazeWindow === LocalView.current.rootView
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
     val enhancedScope = LocalEnhancedTexturesScope.current
     val applyEnhancedTexture = enhancedEnabled && (
         enhancedScope == "ENTIRE_APP" || textureTarget == InfinityTextureTarget.BOTTOM_BAR
     )
 
-    val rawFillTint = customTint ?: when (variant) {
+    val fillTint = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fillBar
         InfinitySurfaceVariant.SHEET -> palette.fillSheet
         InfinitySurfaceVariant.CONTROL, InfinitySurfaceVariant.LENS -> palette.fillControl
         InfinitySurfaceVariant.CARD -> palette.fillCard
     }
-    val fillTint = rawFillTint
     val fallbackFill = customTint ?: when (variant) {
         InfinitySurfaceVariant.BAR, InfinitySurfaceVariant.PILL -> palette.fallbackBar
         InfinitySurfaceVariant.SHEET -> palette.fallbackSheet
@@ -213,7 +242,7 @@ fun Modifier.infinitySurfaceModifier(
     val base = this
         .clip(shape)
         .then(
-            if (hazeState != null && blurEnabled) {
+            if (hazeState != null && blurEnabled && sameWindow) {
                 val style = remember(fillTint, fallbackFill, scaledBlurRadius, noiseAmt) {
                     HazeBlurStyle {
                         blurEnabled(true)
@@ -234,7 +263,7 @@ fun Modifier.infinitySurfaceModifier(
         )
 
     return base
-        .oxytocinGlassSheen(shape = shape, textureTarget = textureTarget, variant = variant)
+        .oxytocinGlassSheen(shape = shape, textureTarget = textureTarget, variant = sheenVariant)
         .then(
             if (borderWidth > 0.dp) {
                 Modifier.border(BorderStroke(borderWidth, borderColor), shape)

@@ -4,6 +4,8 @@
  */
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 
 import android.net.Uri
@@ -342,7 +344,7 @@ fun EditAlbumSheet(
                                                     if (apiService != null) {
                                                         val searchQuery = "${albumTitle.trim()} ${albumArtist.trim()}"
                                                         var imageUrl: String? = null
-                                                        
+
                                                         // Try searching with Album filter first
                                                         val albumSearchRequest = YTMusicSearchRequest(
                                                             context = YTMusicContext(YTMusicClient()),
@@ -353,7 +355,7 @@ fun EditAlbumSheet(
                                                         if (albumResponse.isSuccessful) {
                                                             imageUrl = albumResponse.body()?.extractAlbumImageUrl()
                                                         }
-                                                        
+
                                                         // Fallback to Song filter if album filter yielded nothing
                                                         if (imageUrl.isNullOrEmpty()) {
                                                             val songSearchRequest = YTMusicSearchRequest(
@@ -762,7 +764,7 @@ fun EditAlbumSheet(
                                                     if (apiService != null) {
                                                         val searchQuery = "${albumTitle.trim()} ${albumArtist.trim()}"
                                                         var imageUrl: String? = null
-                                                        
+
                                                         // Try searching with Album filter first
                                                         val albumSearchRequest = YTMusicSearchRequest(
                                                             context = YTMusicContext(YTMusicClient()),
@@ -773,7 +775,7 @@ fun EditAlbumSheet(
                                                         if (albumResponse.isSuccessful) {
                                                             imageUrl = albumResponse.body()?.extractAlbumImageUrl()
                                                         }
-                                                        
+
                                                         // Fallback to Song filter if album filter yielded nothing
                                                         if (imageUrl.isNullOrEmpty()) {
                                                             val songSearchRequest = YTMusicSearchRequest(
@@ -917,7 +919,7 @@ fun EditAlbumSheet(
     }
 
     if (showWarningDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showWarningDialog = false },
             title = {
                 Row(
@@ -967,7 +969,7 @@ fun EditAlbumSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { 
                         showWarningDialog = false
                     }

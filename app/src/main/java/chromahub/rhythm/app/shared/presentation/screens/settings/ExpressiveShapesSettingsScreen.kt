@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -340,21 +341,15 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
     }
     
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_expressive_shapes),
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (expressiveShapesEnabled)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    else
-                        MaterialTheme.colorScheme.surfaceContainer
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +389,6 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -453,7 +447,8 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
                     ) {
                         items(presets.filter { it.id != "CUSTOM" }) { preset ->
                             val isSelected = preset.id == currentPreset
-                            Card(
+                            OxytocinSettingsPanel(
+                                selected = isSelected,
                                 onClick = {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                     appSettings.applyExpressiveShapePreset(preset.id)
@@ -461,13 +456,6 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
                                 modifier = Modifier
                                     .width(100.dp)
                                     .height(90.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected)
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -511,17 +499,12 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                             appSettings.randomizeExpressiveShapes()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -595,12 +578,8 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
             
             // Info/Tip Card about M3 Expressive
             item(key = "expressive_info_card") {
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -741,7 +720,7 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
                                 label = "shape_container_color"
                             )
 
-                            Card(
+                            OxytocinSettingsPanel(
                                 onClick = {
                                     HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                     isPressed = true
@@ -763,11 +742,6 @@ fun ExpressiveShapesSettingsScreen(onBackClick: () -> Unit) {
                                         scaleX = scale
                                         scaleY = scale
                                     },
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = containerColor
-                                ),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     // Shape Preview

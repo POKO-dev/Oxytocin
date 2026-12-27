@@ -5,6 +5,8 @@
 
 package chromahub.rhythm.app.shared.presentation.components.dialogs
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -69,7 +70,7 @@ fun CreatePlaylistDialog(
     var isError by remember { mutableStateOf(false) }
     var addSong by remember { mutableStateOf(song != null) }
 
-    AlertDialog(
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -108,10 +109,10 @@ fun CreatePlaylistDialog(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
-                
+
                 if (song != null) {
                     Spacer(modifier = Modifier.height(16.dp))
-                    
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -122,7 +123,7 @@ fun CreatePlaylistDialog(
                                 addSong = it
                             }
                         )
-                        
+
                         Text(
                             text = context.getString(R.string.dialog_add_song_to_playlist, song.title),
                             style = MaterialTheme.typography.bodyMedium
@@ -158,7 +159,7 @@ fun CreatePlaylistDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            InfinityPillButton(onClick = onDismiss) {
                 Icon(
                     imageVector = RhythmIcons.Close,
                     contentDescription = null,
@@ -244,7 +245,7 @@ private fun QueueOptionsAlertDialog(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    AlertDialog(
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -282,7 +283,7 @@ private fun QueueOptionsAlertDialog(
         },
         confirmButton = {},
         dismissButton = {
-            OutlinedButton(
+            InfinityPillButton(
                 onClick = {
                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                     onDismiss()
@@ -298,7 +299,7 @@ private fun QueueOptionsAlertDialog(
             }
         },
         shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+
     )
 }
 

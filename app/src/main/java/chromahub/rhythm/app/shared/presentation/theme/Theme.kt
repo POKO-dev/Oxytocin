@@ -39,6 +39,7 @@ import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityColors
 import chromahub.rhythm.app.shared.presentation.infinity.LocalEnhancedTexturesEnabled
+import chromahub.rhythm.app.shared.presentation.infinity.LocalButtonGlow
 import chromahub.rhythm.app.shared.presentation.infinity.LocalEnhancedTexturesScope
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityClarity
@@ -464,79 +465,20 @@ fun RhythmTheme(
         }
     }
     
-    val isSakuraActive = sakuraPinkTheme || (colorSource == "CUSTOM" && customColorScheme == "Sakura")
+    val isSakuraActive = sakuraPinkTheme
 
     val colorScheme = remember(
         darkTheme, amoledTheme, dynamicColor, customColorScheme,
         colorSource, extractedAlbumColorsJson, expressiveColors, themeIntensity,
         isSakuraActive, activeDynamicTheme, activeDoomVariantIndex
     ) {
-        val rawBaseScheme = when {
-            // Explicit Sakura Pink toggle overrides with handcrafted pastel sakura/rose-plum palette
-            isSakuraActive -> {
-                if (darkTheme) InfinitySakuraDarkScheme else InfinitySakuraLightScheme
-            }
-            // Album art colors take highest priority when available
-            colorSource == "ALBUM_ART" && extractedAlbumColorsJson != null -> {
-                getAlbumArtColorScheme(extractedAlbumColorsJson, darkTheme, themeIntensity)
-            }
-            // Dynamic Material You colors
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            // Custom preset color schemes & default scheme
-            else -> getCustomColorScheme(customColorScheme, darkTheme, themeIntensity)
+        // Keep app colors consistent even when an older installation saved a legacy theme.
+        val expressiveScheme = when {
+            isSakuraActive && darkTheme -> InfinitySakuraDarkScheme
+            isSakuraActive -> InfinitySakuraLightScheme
+            darkTheme -> InfinityObsidianDarkScheme
+            else -> InfinityFrostLightScheme
         }
-
-        val baseScheme = if (activeDynamicTheme != null && activeDynamicTheme.isTakeoverActive) {
-            val resolvedPack = if (activeDynamicTheme.pack.id == RhythmThemeRegistry.ID_DOOM) {
-                val variant = RhythmThemeEffectTrigger.currentDoomVariant()
-                activeDynamicTheme.pack.copy(
-                    seedColor = variant.seedColor,
-                    paletteStyle = variant.paletteStyle,
-                    tintStrength = variant.tintStrength
-                )
-            } else {
-                activeDynamicTheme.pack
-            }
-            RhythmThemeColorMutator.applyThemePack(
-                baseScheme = rawBaseScheme,
-                pack = resolvedPack,
-                blendMode = activeDynamicTheme.blendMode,
-                darkTheme = darkTheme,
-                themeIntensity = themeIntensity
-            )
-        } else {
-            rawBaseScheme
-        }
-
-    // Apply Expressive Color Set (skip overriding Sakura Pink's handcrafted surfaces)
-        val expressiveScheme = if (expressiveColors && !isSakuraActive) {
-            if (darkTheme) {
-                baseScheme.copy(
-                    background = baseScheme.surfaceContainerLowest,
-                    surface = baseScheme.surfaceContainerLowest,
-                    surfaceContainerLowest = baseScheme.surfaceContainerLowest,
-                    surfaceContainerLow = baseScheme.surfaceContainerLow,
-                    surfaceContainer = baseScheme.surfaceContainer,
-                    surfaceContainerHigh = baseScheme.surfaceContainerHigh,
-                    surfaceContainerHighest = baseScheme.surfaceContainerHighest
-                )
-            } else {
-                baseScheme.copy(
-                    background = baseScheme.surfaceContainerLow,
-                    surface = baseScheme.surfaceContainerLow,
-                    surfaceContainerLowest = Color.White,
-                    surfaceContainerLow = baseScheme.surfaceContainerLow,
-                    surfaceContainer = Color.White,
-                    surfaceContainerHigh = baseScheme.surfaceContainerHigh,
-                    surfaceContainerHighest = baseScheme.surfaceContainerHighest
-                )
-            }
-        } else {
-            baseScheme
-        }
-
         // Apply AMOLED theme modifications if enabled and in dark mode
         if (amoledTheme && darkTheme) {
             expressiveScheme.copy(
@@ -590,6 +532,7 @@ fun RhythmTheme(
     val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
     val batterySaverEnabled by appSettings.batterySaverEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
+    val buttonGlow by appSettings.buttonGlow.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
     val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
     val hdrScope by appSettings.hdrScope.collectAsState()
@@ -629,11 +572,12 @@ fun RhythmTheme(
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     CompositionLocalProvider(
-        LocalRhythmDynamicTheme provides activeDynamicTheme,
+        LocalRhythmDynamicTheme provides null,
         LocalInfinityClarity provides infinityClarity,
         LocalInfinityBlurEnabled provides (infinityBlurEnabled && !batterySaverEnabled),
         LocalSakuraPinkTheme provides isSakuraActive,
         LocalEnhancedTexturesEnabled provides enhancedTexturesEnabled,
+        LocalButtonGlow provides buttonGlow,
         LocalEnhancedTexturesScope provides enhancedTexturesScope,
         LocalOxytocinHdrConfig provides hdrConfig,
     ) {

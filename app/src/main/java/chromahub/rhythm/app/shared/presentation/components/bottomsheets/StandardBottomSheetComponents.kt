@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,6 +86,7 @@ fun StandardBottomSheetHeader(
             ) {
                 Text(
                     text = title,
+                    modifier = Modifier.oxytocinTabTitleMotion(),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.4).sp,
@@ -94,7 +96,7 @@ fun StandardBottomSheetHeader(
                 )
                 if (subtitle.isNotEmpty()) {
                     Text(
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = 4.dp).oxytocinTabTitleMotion(),
                         style = MaterialTheme.typography.bodyMedium,
                         text = subtitle,
                         color = palette.mutedForeground,

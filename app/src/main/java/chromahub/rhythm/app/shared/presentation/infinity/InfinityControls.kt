@@ -5,6 +5,13 @@
 
 package chromahub.rhythm.app.shared.presentation.infinity
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -704,6 +711,7 @@ fun <K> InfinitySegmentedRail(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     fullWidth: Boolean = false,
+    containerTint: Color? = null,
 ) {
     if (items.isEmpty()) return
     val palette = InfinityTokens.palette()
@@ -764,6 +772,7 @@ fun <K> InfinitySegmentedRail(
     InfinitySurface(
         variant = InfinitySurfaceVariant.BAR,
         shape = CircleShape,
+        customTint = containerTint,
         borderWidth = 0.dp,
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
@@ -1252,6 +1261,7 @@ fun InfinitySlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     onValueChangeFinished: (() -> Unit)? = null,
     enabled: Boolean = true,
+    steps: Int = 0,
 ) {
     val palette = InfinityTokens.palette()
     val view = LocalView.current
@@ -1259,6 +1269,8 @@ fun InfinitySlider(
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
 
     val trackHeight by animateDpAsState(
         targetValue = if (isDragging) 6.dp else 4.dp,
@@ -1272,26 +1284,42 @@ fun InfinitySlider(
     )
 
     fun updateFromX(x: Float) {
-        val nextFrac = (x / trackWidthPx).coerceIn(0f, 1f)
+        val rawFraction = (x / trackWidthPx).coerceIn(0f, 1f)
+        val nextFrac = if (steps > 0) {
+            (rawFraction * (steps + 1)).roundToInt() / (steps + 1).toFloat()
+        } else rawFraction
         val nextVal = valueRange.start + nextFrac * span
-        onValueChange(nextVal)
+        latestOnValueChange(nextVal)
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange, steps.coerceAtLeast(0))
+                if (!enabled) disabled()
+                setProgress { requested ->
+                    if (!enabled) false else {
+                        val raw = ((requested - valueRange.start) / span).coerceIn(0f, 1f)
+                        val snapped = if (steps > 0) (raw * (steps + 1)).roundToInt() / (steps + 1).toFloat() else raw
+                        latestOnValueChange(valueRange.start + snapped * span)
+                        latestOnFinished?.invoke()
+                        true
+                    }
+                }
+            }
             .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(enabled, valueRange) {
+            .pointerInput(enabled, valueRange, steps) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
                     performInfinityHaptic(view, InfinityHapticKind.TICK)
                     updateFromX(offset.x)
-                    onValueChangeFinished?.invoke()
+                    latestOnFinished?.invoke()
                 }
             }
-            .pointerInput(enabled, valueRange) {
+            .pointerInput(enabled, valueRange, steps) {
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
@@ -1305,11 +1333,11 @@ fun InfinitySlider(
                     },
                     onDragEnd = {
                         isDragging = false
-                        onValueChangeFinished?.invoke()
+                        latestOnFinished?.invoke()
                     },
                     onDragCancel = {
                         isDragging = false
-                        onValueChangeFinished?.invoke()
+                        latestOnFinished?.invoke()
                     },
                 )
             },
@@ -1336,8 +1364,8 @@ fun InfinitySlider(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            palette.primary.copy(alpha = 0.85f),
-                            palette.primary,
+                            palette.foreground.copy(alpha = 0.72f),
+                            palette.foreground.copy(alpha = 0.92f),
                         )
                     ),
                     CircleShape,

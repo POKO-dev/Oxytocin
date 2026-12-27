@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -27,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -90,22 +89,15 @@ fun RhythmHapticsSettingsScreen(
     )
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_rhythm_haptics),
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (enabled && !isBitPerfect) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +150,6 @@ fun RhythmHapticsSettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             item(key = "rhythm_haptics_controls") {
@@ -210,13 +201,10 @@ fun RhythmHapticsSettingsScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Text(stringResource(R.string.settings_rhythm_haptics_strength_desc))
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        val strengthSliderState = rememberSyncedSliderState(
+                                        chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                             value = intensity.coerceIn(0.1f, 1.0f),
                                             steps = 8,
-                                            valueRange = 0.1f..1.0f
-                                        )
-                                        Slider(
-                                            state = strengthSliderState,
+                                            valueRange = 0.1f..1.0f,
                                             onValueChange = {
                                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                                                 playbackPrefs.setMusicHapticsIntensity(it)

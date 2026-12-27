@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -204,6 +205,21 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
     val filterNonMusicAudio by appSettings.filterNonMusicAudio.collectAsState()
     val filterLossyAudio by appSettings.filterLossyAudio.collectAsState()
 
+    // A settings change must invalidate the repository cache before refreshing.
+    // Skip the initial observation so opening this screen does not start a scan.
+    var observedScanSettings by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        blacklistedSongs, blacklistedFolders, whitelistedSongs, whitelistedFolders,
+        mediaScanMode, includeHiddenWhitelistedMedia, minimumDuration,
+        filterNonMusicAudio, filterLossyAudio,
+    ) {
+        if (observedScanSettings) {
+            musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "media_scan_settings_changed")
+        } else {
+            observedScanSettings = true
+        }
+    }
+
     // Mode state
     var currentMode by remember {
         mutableStateOf(mediaScanMode)
@@ -320,7 +336,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     onToggleChange = { enabled ->
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         appSettings.setFilterNonMusicAudio(enabled)
-                        musicViewModel.refreshLibrary(showMediaScanLoader = false)
                     }
                 ),
                 SettingItem(
@@ -331,7 +346,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     onToggleChange = { enabled ->
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                         appSettings.setFilterLossyAudio(enabled)
-                        musicViewModel.refreshLibrary(showMediaScanLoader = false)
                     }
                 )
             )
@@ -446,6 +460,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
     )
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_media_scan),
         showBackButton = true,
         onBackClick = onBackClick
@@ -461,7 +476,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -478,11 +492,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
                     )
                     
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             ExpressiveButtonGroup(
@@ -549,7 +560,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             description = context.getString(R.string.settings_scan_library_now_desc),
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
-                                musicViewModel.refreshLibrary(showMediaScanLoader = false)
+                                musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "manual_scan")
                                 Toast.makeText(
                                     context,
                                     context.getString(R.string.library_manual_scan_started),
@@ -612,12 +623,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
             // Quick Tips Card
             item {
                 Spacer(modifier = Modifier.height(24.dp))
-                Card(
+                OxytocinSettingsPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp)
@@ -700,12 +707,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.weight(1f)
+                        OxytocinSettingsPanel(
+                            modifier = Modifier.weight(1f),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -735,12 +738,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             }
                         }
 
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.weight(1f)
+                        OxytocinSettingsPanel(
+                            modifier = Modifier.weight(1f),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -773,14 +772,10 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
 
                     // Songs list
                     filteredSongDetails.forEach { song ->
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -858,7 +853,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                     // Clear button at bottom
                     if (filteredSongDetails.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedButton(
+                        chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton(
+                            tone = chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone.DANGER,
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 if (currentMode == MediaScanMode.BLACKLIST) {
@@ -868,8 +864,6 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                                 }
                                 showSongsBottomSheet = false
                             },
-                            border = BorderStroke(2.dp, if (currentMode == MediaScanMode.BLACKLIST)
-                                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
@@ -1167,12 +1161,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             // Top Card: Slider
-                            Card(
+                            OxytocinSettingsPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1180,13 +1170,10 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                                         .padding(horizontal = 20.dp, vertical = 20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    val mediaScanSliderState = rememberSyncedSliderState(
+                                    chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
                                         value = currentSeconds,
                                         steps = 59,
-                                        valueRange = 0f..300f
-                                    )
-                                    Slider(
-                                        state = mediaScanSliderState,
+                                        valueRange = 0f..300f,
                                         onValueChange = { value ->
                                             val stepped = kotlin.math.round(value / 5f) * 5f
                                             if (stepped != currentSeconds) {
@@ -1221,12 +1208,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             }
 
                             // Bottom Card: Preset buttons using RhythmGroupedButton
-                            Card(
+                            OxytocinSettingsPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1299,12 +1282,8 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // Tip Card
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
-                            )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1354,11 +1333,7 @@ fun MediaScanSettingsScreen(onBackClick: () -> Unit) {
                             onClick = {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 val newDuration = (currentSeconds * 1000L).toLong()
-                                val changed = appSettings.minimumDuration.value != newDuration
                                 appSettings.setMinimumDuration(newDuration)
-                                if (changed) {
-                                    musicViewModel.refreshLibrary(showMediaScanLoader = false)
-                                }
                                 showDurationBottomSheet = false
                             },
                             weight = 1f,

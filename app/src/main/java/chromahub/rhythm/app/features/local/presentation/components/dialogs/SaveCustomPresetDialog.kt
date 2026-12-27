@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.components.dialogs
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -78,7 +78,7 @@ fun SaveCustomPresetDialog(
         }
     }
 
-    AlertDialog(
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -218,6 +218,6 @@ fun SaveCustomPresetDialog(
             }
         },
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+
     )
 }

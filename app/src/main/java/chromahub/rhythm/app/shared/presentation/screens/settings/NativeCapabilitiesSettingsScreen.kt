@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -27,8 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -332,6 +331,7 @@ fun NativeCapabilitiesSettingsScreen(
     }
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = stringResource(R.string.settings_category_native_capabilities_title),
         showBackButton = true,
         onBackClick = onBackClick
@@ -343,7 +343,6 @@ fun NativeCapabilitiesSettingsScreen(
             ),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -449,10 +448,8 @@ private fun NativeConnectedCard(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    Card(
+    OxytocinSettingsPanel(
         modifier = modifier,
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
             modifier = Modifier

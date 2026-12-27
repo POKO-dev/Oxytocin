@@ -75,6 +75,11 @@ import chromahub.rhythm.app.shared.presentation.components.common.MediaScanningL
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
+import chromahub.rhythm.app.shared.data.model.AppSettings
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinCatMood
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import kotlinx.coroutines.delay
 import android.util.Log
 import kotlin.math.PI
@@ -93,6 +98,8 @@ fun MediaScanLoader(
     onScanComplete: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val catsEnabled by remember(context) { AppSettings.getInstance(context).cuteCatsEnabled }.collectAsState()
+    val palette = InfinityTokens.palette()
     val songs by musicViewModel.filteredSongs.collectAsState()
     val albums by musicViewModel.filteredAlbums.collectAsState()
     val artists by musicViewModel.filteredArtists.collectAsState()
@@ -227,13 +234,6 @@ fun MediaScanLoader(
         }
     }
     
-    // Trigger initial media scan
-    LaunchedEffect(Unit) {
-        currentStep = "Starting media scan..."
-        delay(500)
-        musicViewModel.refreshLibrary()
-    }
-    
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -261,12 +261,14 @@ fun MediaScanLoader(
                         .padding(bottom = 48.dp)
                         // .scale(breathingScale)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                        contentDescription = null,
-                        modifier = Modifier.size(76.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    if (catsEnabled) {
+                        Image(
+                            painter = painterResource(id = OxytocinCatMood.DETECTIVE.drawableRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(76.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
                     Text(
                         text = context.getString(R.string.common_rhythm),
                         style = MaterialTheme.typography.displaySmall.copy(
@@ -277,15 +279,14 @@ fun MediaScanLoader(
                 }
                 
                 // Progress card
-                Card(
+                InfinitySurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    variant = InfinitySurfaceVariant.CARD,
+                    hazeState = null,
+                    customTint = palette.fallbackCard,
                 ) {
                     Column(
                         modifier = Modifier.padding(32.dp),

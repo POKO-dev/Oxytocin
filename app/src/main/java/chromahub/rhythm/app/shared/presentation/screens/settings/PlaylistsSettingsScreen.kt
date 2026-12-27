@@ -7,6 +7,9 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
+import chromahub.rhythm.app.shared.presentation.components.dialogs.OxytocinConfirmDialog
+
 
 
 
@@ -301,6 +304,7 @@ fun PlaylistsSettingsScreen(
     )
 
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_playlists),
         showBackButton = true,
         onBackClick = {
@@ -319,7 +323,6 @@ fun PlaylistsSettingsScreen(
             state = lazyListState,
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -330,17 +333,8 @@ fun PlaylistsSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(
-                            topStart = 24.dp,
-                            bottomStart = 24.dp,
-                            topEnd = 6.dp,
-                            bottomEnd = 6.dp
-                        ),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -354,12 +348,8 @@ fun PlaylistsSettingsScreen(
                             )
                         }
                     }
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -373,17 +363,8 @@ fun PlaylistsSettingsScreen(
                             )
                         }
                     }
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(
-                            topStart = 6.dp,
-                            bottomStart = 6.dp,
-                            topEnd = 24.dp,
-                            bottomEnd = 24.dp
-                        ),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                        )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -525,64 +506,18 @@ fun PlaylistsSettingsScreen(
     }
 
     if (showCleanupConfirmDialog) {
-        val emptyCount = emptyPlaylists.size
-        AlertDialog(
-            onDismissRequest = { showCleanupConfirmDialog = false },
-            icon = {
-                Icon(
-                    imageVector = RhythmIcons.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp)
-                )
+        OxytocinConfirmDialog(
+            title = context.getString(R.string.dialog_cleanup_empty_playlists_title),
+            message = pluralStringResource(R.plurals.dialog_cleanup_empty_playlists_message, emptyPlaylists.size, emptyPlaylists.size),
+            confirmLabel = context.getString(R.string.dialog_delete),
+            destructive = true,
+            onDismiss = { showCleanupConfirmDialog = false },
+            onConfirm = {
+                emptyPlaylists.forEach { musicViewModel.deletePlaylist(it.id) }
+                showCleanupConfirmDialog = false
             },
-            title = {
-                Text(
-                    text = context.getString(R.string.dialog_cleanup_empty_playlists_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(pluralStringResource(R.plurals.dialog_cleanup_empty_playlists_message, emptyCount, emptyCount))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        emptyPlaylists.forEach { playlist ->
-                            musicViewModel.deletePlaylist(playlist.id)
-                        }
-                        showCleanupConfirmDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Icon(
-                        imageVector = RhythmIcons.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(context.getString(R.string.dialog_delete))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showCleanupConfirmDialog = false }) {
-                    Icon(
-                        imageVector = RhythmIcons.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(context.getString(R.string.dialog_cancel))
-                }
-            },
-            shape = RoundedCornerShape(24.dp)
         )
     }
-
     // App Restart Dialog for default playlists toggle
     if (showRestartDialog) {
         AppRestartDialog(
@@ -599,56 +534,13 @@ fun PlaylistsSettingsScreen(
     }
 
     playlistToDelete?.let { playlist ->
-        AlertDialog(
-            onDismissRequest = { playlistToDelete = null },
-            icon = {
-                Icon(
-                    imageVector = RhythmIcons.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = context.getString(R.string.dialog_delete_playlist_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = { Text(context.getString(R.string.dialog_delete_playlist_message, playlist.name)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        musicViewModel.deletePlaylist(playlist.id)
-                        playlistToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Icon(
-                        imageVector = RhythmIcons.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(context.getString(R.string.dialog_delete))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { playlistToDelete = null }) {
-                    Icon(
-                        imageVector = RhythmIcons.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(context.getString(R.string.dialog_cancel))
-                }
-            },
-            shape = RoundedCornerShape(24.dp)
+        OxytocinConfirmDialog(
+            title = context.getString(R.string.dialog_delete_playlist_title),
+            message = context.getString(R.string.dialog_delete_playlist_message, playlist.name),
+            confirmLabel = context.getString(R.string.dialog_delete),
+            destructive = true,
+            onDismiss = { playlistToDelete = null },
+            onConfirm = { musicViewModel.deletePlaylist(playlist.id); playlistToDelete = null },
         )
     }
 }

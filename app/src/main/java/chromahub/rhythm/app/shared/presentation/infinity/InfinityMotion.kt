@@ -33,6 +33,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -188,9 +189,7 @@ fun Modifier.infinityPress(
     }
 }
 
-/**
- * Unified app-wide 120fps physics-driven glide/fade motion (single transition owner, zero jitter).
- */
+/** Navigation motion used by the app's destination transitions. */
 object OxytocinNavMotion {
     private val SmoothCurve = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
     private const val ENTER_MS = 260
@@ -237,6 +236,14 @@ object OxytocinNavMotion {
                 (w * 0.05f * sign).toInt()
             }
     }
+}
+
+/** Text settles alongside the platform-managed dialog or sheet entrance. */
+@Composable
+internal fun OxytocinOverlayTextMotion(content: @Composable () -> Unit) {
+    val reveal = remember { Animatable(0.12f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, InfinityMotion.baseTween()) }
+    CompositionLocalProvider(LocalTabTitleReveal provides reveal.asState(), content = content)
 }
 
 /**

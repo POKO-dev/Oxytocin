@@ -499,6 +499,10 @@ class AppUpdaterViewModel(
     }
 
     private fun calculateVersionCode(versionString: String): Int {
+        // A tag does not provide an Android versionCode. In particular, lettered
+        // stabilization builds cannot be inferred from the old numeric scheme.
+        // Keep it unknown rather than reporting a false downgrade warning.
+        if (VersionComparator.parse(versionString).revision > 0) return 0
         val cleaned = versionString.trim().removePrefix("v").removePrefix("V")
         val extracted = Regex("""(\d+\.\d+(?:\.\d+){0,2})""").find(cleaned)?.groupValues?.get(1)
         val versionBase = extracted ?: cleaned.split(" ")[0].split("-")[0].split("_")[0]
@@ -1677,6 +1681,17 @@ class AppUpdaterViewModel(
                 _downloadedFile.value = null
                 _error.value = "Downloaded file is corrupted. Please try downloading again."
                 clearDownloadState()
+                return
+            }
+
+            @Suppress("DEPRECATION")
+            val archivePackage = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName
+            if (archivePackage != context.packageName) {
+                _error.value = if (archivePackage == null) {
+                    "The downloaded file is not a readable app package."
+                } else {
+                    "This update belongs to a different app and cannot update this installation."
+                }
                 return
             }
 

@@ -394,6 +394,8 @@
     <string name="library_no_songs">No songs yet</string>
     <string name="library_unknown_year">Unknown Year</string>
     <string name="library_start_collection">Start building your music collection</string>
+    <string name="library_sort_by">Sort by</string>
+    <string name="library_sort_album_count">Album count</string>
     <string name="library_sort_artists">Sort Artists By</string>
     <string name="library_storage_locations">Storage Locations</string>
     <string name="library_pinned_folders">Pinned Folders</string>
@@ -726,8 +728,8 @@
 <string name="licenses_title">Open Source Licenses</string>
     <string name="licenses_desc">Built with amazing open source projects</string>
     <string name="licenses_attribution">This app is licensed under GPL. Libraries are licensed under Apache or compatible licenses</string>
-<string name="library_tab_order_title">Library Tab Order</string>
-    <string name="library_tab_order_desc">Reorder and toggle visibility</string>
+<string name="library_tab_order_title">Library tabs</string>
+    <string name="library_tab_order_desc">Touch and hold to reorder, or hide tabs you don’t use.</string>
 <string name="playback_lyrics_priority_desc">Lyrics sources, behavior, and display options</string>
     <string name="playback_settings">Playback Settings</string>
     <string name="lyrics_editor_title">Lyrics Editor</string>
@@ -980,8 +982,8 @@
     <string name="bottomsheet_no_device">No device connected</string>
     <string name="bottomsheet_all_discs">All Discs</string>
     <string name="bottomsheet_disc_option">Disc %1$d</string>
-<string name="bottomsheet_home_section_order">Home Section Order</string>
-    <string name="bottomsheet_reorder_toggle_visibility">Reorder and toggle visibility</string>
+<string name="bottomsheet_home_section_order">Home sections</string>
+    <string name="bottomsheet_reorder_toggle_visibility">Touch and hold to reorder, or hide sections you don’t use.</string>
 <string name="bottomsheet_active_device">Active</string>
 
 <string name="bottomsheet_export_eq">Share or save your EQ settings</string>
@@ -1503,6 +1505,8 @@
 <string name="settings_miniplayer_header">MiniPlayer</string>
     <string name="settings_show_progress">Show Progress</string>
     <string name="settings_show_progress_desc">Display progress indicator</string>
+    <string name="settings_mini_player_glow">Mini-player Glow</string>
+    <string name="settings_mini_player_glow_desc">Light the inside bottom edge of the mini-player in time with the music</string>
     <string name="settings_show_artwork">Show Artwork</string>
     <string name="settings_show_artwork_desc">Display album artwork</string>
     <string name="settings_show_time">Show Time</string>
@@ -1642,9 +1646,24 @@
     <string name="settings_shape_mini_player">Mini Player Shape</string>
     <string name="settings_shape_mini_player_desc">Mini player shape</string>
 
-    <string name="settings_library_settings">Library Experience</string>
-    <string name="settings_library_settings_desc">Organization and artwork behavior</string>
+    <string name="settings_library_settings">Library</string>
+    <string name="settings_library_settings_desc">Artwork, tabs, and scrolling</string>
     <string name="settings_library_group_organization">Organization</string>
+    <string name="settings_library_group_header_artwork">Header artwork</string>
+    <string name="settings_library_group_header_text">Header text</string>
+    <string name="settings_library_group_scrolling">Scrolling</string>
+    <string name="settings_library_smooth_cover_blend">Smooth cover blend</string>
+    <string name="settings_library_smooth_cover_blend_desc">Soften the lower edge of the cover when backdrop blur is on</string>
+    <string name="settings_library_cover_bleed">Immersive cover bleed</string>
+    <string name="settings_library_cover_bleed_desc">Extend the cover behind the tabs and top of the list</string>
+    <string name="settings_library_hide_header_all">Hide all header text</string>
+    <string name="settings_library_hide_header_title">Hide Library title</string>
+    <string name="settings_library_hide_header_count">Hide item count</string>
+    <string name="settings_library_hide_header_playtime">Hide total playtime</string>
+    <string name="settings_library_fast_scrollbar">Fast scrollbar</string>
+    <string name="settings_library_fast_scrollbar_desc">Drag to move through long lists</string>
+    <string name="settings_library_scroll_to_top">Scroll to top</string>
+    <string name="settings_library_scroll_to_top_desc">Show a shortcut back to the top of the list</string>
     <string name="settings_library_combine_discs">Combine Discs</string>
     <string name="settings_library_combine_discs_desc">Merge multi-disc albums into one continuous sort</string>
     <string name="settings_show_library_bottom_bar_always">Always Show Bottom Bar</string>

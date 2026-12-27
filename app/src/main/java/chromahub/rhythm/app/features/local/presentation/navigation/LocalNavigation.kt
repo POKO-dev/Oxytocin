@@ -5,16 +5,23 @@
 
 package chromahub.rhythm.app.features.local.presentation.navigation
 
+import androidx.compose.ui.zIndex
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.core.domain.library.LibraryTabPolicy
 import chromahub.rhythm.app.core.domain.library.UnifiedLibraryMerger
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityDockItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityFloatingDock
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeWindow
+import androidx.compose.ui.platform.LocalView
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import dev.chrisbanes.haze.hazeSource
@@ -69,7 +76,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -118,6 +124,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import chromahub.rhythm.app.shared.presentation.infinity.LocalTabTitleReveal
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -145,6 +152,9 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation.navArgument
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AddToPlaylistBottomSheet
 
@@ -209,7 +219,9 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.animateColorAsState
@@ -217,7 +229,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -230,7 +241,6 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.EaseOutQuint
 import androidx.compose.animation.core.EaseInBack
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -288,7 +298,7 @@ sealed class Screen(val route: String) {
             return "album/${Uri.encode(safeId)}?albumName=${Uri.encode(albumName)}"
         }
     }
-    
+
     // Tuner Settings Subroutes
     object TunerNotifications : Screen("tuner_notifications_settings")
     object TunerLabs : Screen("tuner_labs_settings")
@@ -334,7 +344,7 @@ sealed class Screen(val route: String) {
     val TunerAudioEngine = TunerExternalCapabilities
     object TunerDecoderExtensions : Screen(SettingsRoutes.DECODER_EXTENSIONS)
     val TunerFallbackEngines = TunerDecoderExtensions
-    
+
     // Stats Screen
     object RhythmStats : Screen("rhythm_stats")
     object ReRhythm : Screen("rerhythm")
@@ -491,10 +501,10 @@ fun LocalNavigation(
     val updatesEnabled by appSettings.updatesEnabled.collectAsState()
     val latestVersion by updaterViewModel.latestVersion.collectAsState()
     var showUpdateBottomSheet by remember { mutableStateOf(false) }
-    
+
     // Track the version we've shown to avoid re-showing for the same version
     var lastShownVersion by remember { mutableStateOf<String?>(null) }
-    
+
     // Monitor for updates and show bottom sheet automatically
     LaunchedEffect(updateAvailable, updatesEnabled, latestVersion) {
         if (updateAvailable && updatesEnabled) {
@@ -534,7 +544,7 @@ fun LocalNavigation(
     // Theme state
     val useSystemTheme by themeViewModel.useSystemTheme.collectAsState()
     val darkMode by themeViewModel.darkMode.collectAsState()
-    
+
     // Library tab order settings - used to determine first visible tab
     val appMode by appSettings.appMode.collectAsState()
     val isStreamingMode = appMode == "STREAMING"
@@ -563,7 +573,7 @@ fun LocalNavigation(
         )
         libraryTabFromId(landingTabId)
     }
-    
+
     // Default landing screen
     val defaultScreen by appSettings.defaultScreen.collectAsState()
     val floatingNavigationBar by appSettings.floatingNavigationBar.collectAsState()
@@ -727,7 +737,7 @@ fun LocalNavigation(
                 effectiveAnchorRoute == Screen.Settings.route
         }
     }
-    
+
     val systemNavBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val miniPlayerBottomPadding by animateDpAsState(
         targetValue = if (!isTablet) {
@@ -779,14 +789,20 @@ fun LocalNavigation(
     val coroutineScope = rememberCoroutineScope()
     val miniPlayerPaddingValues = PaddingValues(bottom = miniPlayerBottomPadding.coerceAtLeast(0.dp))
     val hazeState = rememberHazeState()
+    val hazeWindow = LocalView.current.rootView
 
     CompositionLocalProvider(
         LocalMiniPlayerPadding provides miniPlayerPaddingValues,
         LocalInfinityHazeState provides hazeState,
+        LocalInfinityHazeWindow provides hazeWindow,
     ) {
         SongShareHost(
             lyricsResolver = { song -> viewModel.fetchLyricsForPreviewSong(song) }
         ) {
+        val updateVisible = showUpdateBottomSheet && currentRoute != Screen.TunerUpdates.route
+        val updateHazeState = rememberHazeState()
+        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (updateVisible) Modifier.hazeSource(state = updateHazeState) else Modifier)) {
         if (isTablet) {
             val showDockedRail = showNavBar && !floatingNavigationBar
             val tabletContainerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -980,22 +996,18 @@ fun LocalNavigation(
             )
         }
         }
-    }
-    
-    // Global Update Bottom Sheet - shows automatically when update is available
-    val isOnUpdatesScreen = currentRoute == Screen.TunerUpdates.route
-    if (showUpdateBottomSheet && !isOnUpdatesScreen) {
         UpdateBottomSheet(
             updaterViewModel = updaterViewModel,
+            visible = updateVisible,
+            hazeState = updateHazeState,
             onDismiss = { showUpdateBottomSheet = false },
-            onUpdateClick = { immediate ->
+            onUpdateClick = {
                 showUpdateBottomSheet = false
-                // Navigate to update settings
-                navController.navigate(Screen.TunerUpdates.route) {
-                    launchSingleTop = true
-                }
-            }
+                navController.navigate(Screen.TunerUpdates.route) { launchSingleTop = true }
+            },
         )
+        }
+        }
     }
 }
 
@@ -1820,103 +1832,200 @@ private fun LocalNavigationContent(
                 .fillMaxSize()
                 .then(if (localHaze != null) Modifier.hazeSource(state = localHaze) else Modifier)
         ) {
-            // Main content
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                modifier = Modifier
-                    .fillMaxSize(),
-                predictivePopEnterTransition = { swipeEdge ->
-                    when {
-                        targetState.destination.route == Screen.Player.route -> {
-                            EnterTransition.None
-                        }
-                        targetState.destination.route?.startsWith("home") == true &&
-                            initialState.destination.route?.startsWith("library") == true -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = true)
-                        }
-                        targetState.destination.route?.startsWith("library") == true &&
-                            initialState.destination.route?.startsWith("home") == true -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = false)
-                        }
-                        else -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
-                        }
-                    }
-                },
-                predictivePopExitTransition = { swipeEdge ->
-                    when {
-                        initialState.destination.route == Screen.Player.route -> {
-                            ExitTransition.None
-                        }
-                        initialState.destination.route?.startsWith("library") == true &&
-                            targetState.destination.route?.startsWith("home") == true -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalExit(toRight = true)
-                        }
-                        initialState.destination.route?.startsWith("home") == true &&
-                            targetState.destination.route?.startsWith("library") == true -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalExit(toRight = false)
-                        }
-                        else -> {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
-                        }
+            val libraryPattern = Screen.Library.route
+            val tabStateHolder = rememberSaveableStateHolder()
+            val currentEntry by navController.currentBackStackEntryAsState()
+            var initialTab by rememberSaveable { mutableStateOf(firstVisibleLibraryTab) }
+            if (currentEntry?.destination?.route == libraryPattern) {
+                val requestedTab = currentEntry?.arguments?.getString("tab")
+                LaunchedEffect(requestedTab) {
+                    if (requestedTab != null) initialTab = libraryTabFromId(requestedTab)
+                }
+            }
+            val showingHome = effectiveAnchorRoute == Screen.Home.route
+            val showingLibrary = effectiveAnchorRoute == libraryPattern
+            if (showingHome || showingLibrary) {
+                tabStateHolder.SaveableStateProvider("home") {
+                    PersistentLocalTab(visible = showingHome, active = currentRoute == Screen.Home.route, direction = -1) {
+                        HomeScreen(
+                                musicViewModel = viewModel,
+                                songs = displaySongs,
+                                albums = displayAlbums,
+                                artists = displayArtists,
+                                recentlyPlayed = recentlyPlayed,
+                                currentSong = currentSong,
+                                isPlaying = isPlaying,
+                                onSongClick = { song ->
+                                    if (unifiedLibraryEnabled) {
+                                        val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
+                                        val idx = displaySongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                                        viewModel.playQueue(
+                                            songs = displaySongs,
+                                            enableShuffle = keepShuffle,
+                                            startIndex = idx,
+                                            pinStartIndex = keepShuffle
+                                        )
+                                    } else {
+                                        onPlaySong(song)
+                                    }
+                                },
+                                onAlbumClick = { album ->
+                                    if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds)) {
+                                        navController.navigate(StreamingRoutes.album(album.id, album.title)) {
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        navController.navigate(Screen.AlbumDetail.createRoute(album.id, album.title))
+                                    }
+                                },
+                                onArtistClick = { artist ->
+                                    if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds)) {
+                                        navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        onPlayArtist(artist)
+                                    }
+                                },
+                                onPlayPause = onPlayPause,
+                                onPlayerClick = {
+                                    navController.navigate(Screen.Player.route)
+                                },
+                                onViewAllSongs = {
+                                    // Navigate to songs screen
+                                    navController.navigate(Screen.Library.createRoute(LibraryTab.SONGS)) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onViewAllAlbums = {
+                                    navController.navigate(Screen.Library.createRoute(LibraryTab.ALBUMS)) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onViewAllArtists = {
+                                    navController.navigate(Screen.Library.createRoute(LibraryTab.ARTISTS)) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onSkipNext = onSkipNext,
+                                onSearchClick = {
+                                    navigateToTopLevel(Screen.Search.route)
+                                },
+                                onSettingsClick = {
+                                    // Navigate to the settings screen
+                                    navigateToTopLevel(Screen.Settings.route)
+                                },
+                                onNavigateToLibrary = {
+                                    // Navigate to library with playlists tab selected
+                                    navController.navigate(Screen.Library.createRoute(LibraryTab.PLAYLISTS)) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onNavigateToPlaylist = { playlistId ->
+                                    // Navigate to the specified playlist
+                                    // For "favorites", we'll use the ID "1" which is the favorites playlist
+                                    val id = if (playlistId == "favorites") "1" else playlistId
+                                    navController.navigate(Screen.PlaylistDetail.createRoute(id))
+                                },
+                                onAddToQueue = { song ->
+                                    viewModel.addSongToQueue(song)
+                                },
+                                onAddSongToPlaylist = { song, playlistId ->
+                                    viewModel.addSongToPlaylist(song, playlistId) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onNavigateToStats = {
+                                    navigateToTopLevel(Screen.RhythmStats.route)
+                                },
+                                onNavigateToRhythmGuard = {
+                                    navController.navigate(Screen.TunerRhythmGuard.route)
+                                },
+                                onNavigateToReRhythm = {
+                                    navController.navigate(Screen.ReRhythm.route)
+                                },
+                                onNavigateToArtist = { artist ->
+                                    if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds)) {
+                                        navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
+                                    }
+                                },
+                                isStreamingMode = isStreamingMode,
+                                unifiedLibraryEnabled = unifiedLibraryEnabled,
+                                streamingSongIds = streamingSongIds,
+                                streamingViewModel = streamingMusicViewModel,
+                                streamingSongs = streamingMappedSongs,
+                                streamingAlbums = streamingMappedAlbums,
+                                streamingArtists = streamingMappedArtists,
+                                streamingPlaylists = streamingMappedPlaylists,
+                                streamingRecentlyPlayed = recentlyPlayed,
+                                streamingServiceName = streamingServiceName,
+                                streamingServiceConnected = streamingServiceConnected,
+                                streamingIsLoading = streamingIsLoading,
+                                streamingError = streamingError,
+                                onConfigureService = { serviceId ->
+                                    val target = StreamingServiceOptions.defaults
+                                        .firstOrNull { it.id.equals(serviceId, ignoreCase = true) }
+                                        ?.id
+                                        ?: streamingServiceId
+                                    navController.navigate(StreamingRoutes.serviceSetup(target)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onSwitchToLocalMode = {
+                                    appSettings.setAppMode("LOCAL")
+                                    viewModel.restartApp()
+                                },
+                                onStreamingNavigateToArtist = { artist ->
+                                    navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onStreamingNavigateToAlbum = { album ->
+                                    navController.navigate(StreamingRoutes.album(album.id, album.title)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onStreamingNavigateToPlaylist = { playlist ->
+                                    navController.navigate(StreamingRoutes.playlist(playlist.id)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onStreamingPlayQueue = { queue, startIndex, shuffle ->
+                                    streamingMusicViewModel.playQueue(queue, startIndex, shuffle)
+                                },
+                                onStreamingShuffleQueue = { queue ->
+                                    streamingMusicViewModel.playQueue(queue, 0, true)
+                                }
+                            )
                     }
                 }
-            ) {
-                composable(
-                    route = Screen.Home.route,
-                    enterTransition = {
-                        when {
-                            initialState.destination.route?.startsWith("library") == true -> {
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = true)
-                            }
-
-                            else -> {
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
-                            }
-                        }
-                    },
-                    exitTransition = {
-                        when {
-                            targetState.destination.route == Screen.Player.route -> {
-                                ExitTransition.None
-                            }
-                            targetState.destination.route?.startsWith("library") == true -> {
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalExit(toRight = false)
-                            }
-
-                            else -> {
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
-                            }
-                        }
-                    },
-                    popEnterTransition = {
-                        when {
-                            initialState.destination.route == Screen.Player.route -> {
-                                EnterTransition.None
-                            }
-                            initialState.destination.route?.startsWith("library") == true -> {
-                                // Restore horizontal slide animation when popping back from Library
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = true)
-                            }
-
-                            else -> {
-                                // Unified background settle when popping back from other screens
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
-                            }
-                        }
-                    },
-                    popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
-                    }
-                ) {
-                    chromahub.rhythm.app.shared.presentation.infinity.OxytocinScreenBlurReveal(revealKey = currentRoute) {
-                    HomeScreen(
-                            musicViewModel = viewModel,
+                tabStateHolder.SaveableStateProvider("library") {
+                    PersistentLocalTab(visible = showingLibrary, active = currentRoute == libraryPattern, direction = 1) {
+                        LibraryScreen(
                             songs = displaySongs,
                             albums = displayAlbums,
+                            playlists = displayPlaylists,
                             artists = displayArtists,
-                            recentlyPlayed = recentlyPlayed,
                             currentSong = currentSong,
                             isPlaying = isPlaying,
                             onSongClick = { song ->
@@ -1929,103 +2038,48 @@ private fun LocalNavigationContent(
                                         startIndex = idx,
                                         pinStartIndex = keepShuffle
                                     )
+                                } else if (isStreamingMode) {
+                                    val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
+                                    if (respectAlbumOnPlay) {
+                                        val index = streamingMappedSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                                        playStreamingMappedQueue(streamingMappedSongs, index, keepShuffle)
+                                    } else {
+                                        playStreamingMappedQueue(listOf(song), 0, keepShuffle)
+                                    }
                                 } else {
                                     onPlaySong(song)
                                 }
                             },
+                            onPlayPause = onPlayPause,
+                            onSettingsClick = {
+                                navController.navigate(Screen.Settings.route)
+                            },
+                            onPlayerClick = {
+                                navController.navigate(Screen.Player.route)
+                            },
+                            onPlaylistClick = { playlist ->
+                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingPlaylist(playlist, streamingPlaylistIds))) {
+                                    navController.navigate(StreamingRoutes.playlist(playlist.id)) {
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    navController.navigate(Screen.PlaylistDetail.createRoute(playlist.id))
+                                }
+                            },
+                            onAddPlaylist = {
+                                // This is now handled internally with the dialog
+                            },
                             onAlbumClick = { album ->
-                                if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds)) {
+                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
                                     navController.navigate(StreamingRoutes.album(album.id, album.title)) {
                                         launchSingleTop = true
                                     }
                                 } else {
-                                    navController.navigate(Screen.AlbumDetail.createRoute(album.id, album.title))
+                                    onPlayAlbum(album)
                                 }
                             },
                             onArtistClick = { artist ->
-                                if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds)) {
-                                    navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
-                                        launchSingleTop = true
-                                    }
-                                } else {
-                                    onPlayArtist(artist)
-                                }
-                            },
-                            onPlayPause = onPlayPause,
-                            onPlayerClick = {
-                                navController.navigate(Screen.Player.route)
-                            },
-                            onViewAllSongs = {
-                                // Navigate to songs screen
-                                navController.navigate(Screen.Library.createRoute(LibraryTab.SONGS)) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onViewAllAlbums = {
-                                navController.navigate(Screen.Library.createRoute(LibraryTab.ALBUMS)) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onViewAllArtists = {
-                                navController.navigate(Screen.Library.createRoute(LibraryTab.ARTISTS)) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onSkipNext = onSkipNext,
-                            onSearchClick = {
-                                navigateToTopLevel(Screen.Search.route)
-                            },
-                            onSettingsClick = {
-                                // Navigate to the settings screen
-                                navigateToTopLevel(Screen.Settings.route)
-                            },
-                            onNavigateToLibrary = {
-                                // Navigate to library with playlists tab selected
-                                navController.navigate(Screen.Library.createRoute(LibraryTab.PLAYLISTS)) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onNavigateToPlaylist = { playlistId ->
-                                // Navigate to the specified playlist
-                                // For "favorites", we'll use the ID "1" which is the favorites playlist
-                                val id = if (playlistId == "favorites") "1" else playlistId
-                                navController.navigate(Screen.PlaylistDetail.createRoute(id))
-                            },
-                            onAddToQueue = { song ->
-                                viewModel.addSongToQueue(song)
-                            },
-                            onAddSongToPlaylist = { song, playlistId ->
-                                viewModel.addSongToPlaylist(song, playlistId) { message ->
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onNavigateToStats = {
-                                navigateToTopLevel(Screen.RhythmStats.route)
-                            },
-                            onNavigateToRhythmGuard = {
-                                navController.navigate(Screen.TunerRhythmGuard.route)
-                            },
-                            onNavigateToReRhythm = {
-                                navController.navigate(Screen.ReRhythm.route)
-                            },
-                            onNavigateToArtist = { artist ->
-                                if (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds)) {
+                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds))) {
                                     navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
                                         launchSingleTop = true
                                     }
@@ -2033,15 +2087,145 @@ private fun LocalNavigationContent(
                                     navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
                                 }
                             },
+                            onAlbumShufflePlay = { album ->
+                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
+                                    playStreamingMappedQueue(album.songs, 0, true)
+                                } else {
+                                    onPlayAlbumShuffled(album)
+                                }
+                            },
+                            onPlayQueue = { queue ->
+                                if (isStreamingMode && !unifiedLibraryEnabled) {
+                                    playStreamingMappedQueue(queue, 0, false)
+                                } else {
+                                    viewModel.playSongs(queue)
+                                }
+                            },
+                            onPlayQueueFromIndex = { queue, startIndex ->
+                                val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
+                                if (isStreamingMode && !unifiedLibraryEnabled) {
+                                    playStreamingMappedQueue(queue, startIndex, keepShuffle)
+                                } else {
+                                    viewModel.playQueue(
+                                        songs = queue,
+                                        enableShuffle = keepShuffle,
+                                        startIndex = startIndex,
+                                        pinStartIndex = keepShuffle
+                                    )
+                                }
+                            },
+                            onShuffleQueue = { queue ->
+                                if (isStreamingMode && !unifiedLibraryEnabled) {
+                                    playStreamingMappedQueue(queue, 0, true)
+                                } else {
+                                    viewModel.playShuffled(queue)
+                                }
+                            },
+                            onAlbumBottomSheetClick = { album ->
+                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
+                                    navController.navigate(StreamingRoutes.album(album.id, album.title)) {
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    navController.navigate(Screen.AlbumDetail.createRoute(album.id, album.title))
+                                }
+                            },
+                            onSort = {
+                                // Implement sort functionality
+                                viewModel.sortLibrary()
+                            },
+                            onAddSongToPlaylist = { song, playlistId ->
+                                if (isStreamingMode || playlistId.startsWith("subsonic::") || playlistId.startsWith("jellyfin::")) {
+                                    val resolved = streamingSongById[song.id]
+                                    if (resolved != null) {
+                                        onStreamingAddSongToPlaylist(resolved)
+                                    } else {
+                                        viewModel.addSongToPlaylist(song, playlistId) { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                } else {
+                                    viewModel.addSongToPlaylist(song, playlistId) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onCreatePlaylist = { name ->
+                                if (isStreamingMode) {
+                                    streamingMusicViewModel.createPlaylist(name)
+                                } else {
+                                    viewModel.createPlaylist(name)
+                                }
+                            },
+                            onRefreshClick = {
+                                if (isStreamingMode) {
+                                    streamingMusicViewModel.loadLibrary()
+                                } else if (unifiedLibraryEnabled && streamingServiceConnected) {
+                                    viewModel.refreshLibrary(showMediaScanLoader = false)
+                                    streamingMusicViewModel.loadLibrary()
+                                } else {
+                                    viewModel.refreshLibrary(showMediaScanLoader = false)
+                                }
+                            }, // Added onRefreshClick
+                            sortOrder = sortOrder,
+                            onSkipNext = onSkipNext,
+                            onAddToQueue = { song ->
+                                // Add song to queue
+                                viewModel.addSongToQueue(song)
+                            },
+                            initialTab = initialTab,
+                            locateTrigger = libraryLocateTrigger,
+                            musicViewModel = viewModel, // Pass musicViewModel
+                            onExportAllPlaylists = if (isStreamingMode) null else { format, includeDefault, userDirectoryUri, resultCallback ->
+                                // Export all playlists with optional user-selected directory
+                                viewModel.exportAllPlaylists(
+                                    format,
+                                    includeDefault,
+                                    userDirectoryUri
+                                ) { result ->
+                                    result.fold(
+                                        onSuccess = { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFailure = { error ->
+                                            Toast.makeText(context, context.getString(R.string.backup_export_failed, error.message), Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                    resultCallback(result)
+                                }
+                            },
+                            onImportPlaylist = if (isStreamingMode) null else { uri, resultCallback, onRestartRequired ->
+                                // Import playlist from URI with restart functionality
+                                viewModel.importPlaylist(uri, { result ->
+                                    result.fold(
+                                        onSuccess = { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFailure = { error ->
+                                            Toast.makeText(context, context.getString(R.string.backup_import_failed, error.message), Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                    resultCallback(result)
+                                }, onRestartRequired = {
+                                    // Trigger restart dialog or function
+                                    onRestartRequired?.invoke()
+                                })
+                            },
+                            onRestartApp = {
+                                viewModel.restartApp()
+                            },
+                                onNavigateToArtist = { artist ->
+                                    if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds))) {
+                                        navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
+                                    }
+                                },
                             isStreamingMode = isStreamingMode,
                             unifiedLibraryEnabled = unifiedLibraryEnabled,
                             streamingSongIds = streamingSongIds,
-                            streamingViewModel = streamingMusicViewModel,
-                            streamingSongs = streamingMappedSongs,
-                            streamingAlbums = streamingMappedAlbums,
-                            streamingArtists = streamingMappedArtists,
-                            streamingPlaylists = streamingMappedPlaylists,
-                            streamingRecentlyPlayed = recentlyPlayed,
                             streamingServiceName = streamingServiceName,
                             streamingServiceConnected = streamingServiceConnected,
                             streamingIsLoading = streamingIsLoading,
@@ -2055,56 +2239,133 @@ private fun LocalNavigationContent(
                                     launchSingleTop = true
                                 }
                             },
-                            onSwitchToLocalMode = {
-                                appSettings.setAppMode("LOCAL")
-                                viewModel.restartApp()
-                            },
-                            onStreamingNavigateToArtist = { artist ->
-                                navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
-                                    launchSingleTop = true
+                            onStreamingPlayNext = { song ->
+                                streamingSongById[song.id]?.let { original ->
+                                    streamingMusicViewModel.playNext(original, viewModel)
                                 }
                             },
-                            onStreamingNavigateToAlbum = { album ->
-                                navController.navigate(StreamingRoutes.album(album.id, album.title)) {
-                                    launchSingleTop = true
+                            onStreamingAddToQueue = { song ->
+                                streamingSongById[song.id]?.let { original ->
+                                    streamingMusicViewModel.addSongToQueue(original, viewModel)
                                 }
                             },
-                            onStreamingNavigateToPlaylist = { playlist ->
-                                navController.navigate(StreamingRoutes.playlist(playlist.id)) {
-                                    launchSingleTop = true
+                            onStreamingToggleFavorite = if (isStreamingMode) ({ song ->
+                                streamingSongById[song.id]?.let { original ->
+                                    val isLiked = streamingLikedSongIds.contains(original.id)
+                                    if (isLiked) streamingMusicViewModel.unlikeSong(original)
+                                    else streamingMusicViewModel.likeSong(original)
                                 }
-                            },
-                            onStreamingPlayQueue = { queue, startIndex, shuffle ->
-                                streamingMusicViewModel.playQueue(queue, startIndex, shuffle)
-                            },
-                            onStreamingShuffleQueue = { queue ->
-                                streamingMusicViewModel.playQueue(queue, 0, true)
-                            }
+                            }) else null,
+                            onStreamingSetFavorite = if (isStreamingMode) ({ song, shouldLike ->
+                                streamingSongById[song.id]?.let { original ->
+                                    if (shouldLike) streamingMusicViewModel.likeSong(original)
+                                    else streamingMusicViewModel.unlikeSong(original)
+                                }
+                            }) else null,
+                            streamingFavoriteSongIds = streamingLikedSongIds,
+                            streamingDownloadedSongIds = streamingDownloadedSongIds,
+                            streamingDownloadingSongIds = streamingDownloadingSongIds,
+                            onStreamingToggleDownload = if (isStreamingMode) ({ song ->
+                                if (streamingDownloadedSongIds.contains(song.id)) {
+                                    streamingMusicViewModel.removeDownload(song.id)
+                                } else {
+                                    val orig = streamingSongById[song.id]
+                                    if (orig != null) {
+                                        streamingMusicViewModel.downloadSong(orig)
+                                    } else {
+                                        streamingMusicViewModel.downloadSongById(song.id)
+                                    }
+                                }
+                            }) else null
                         )
                     }
                 }
+            }
+
+            // Detail routes are drawn above the retained tabs.
+            val destinationReveal = remember { Animatable(1f) }
+            LaunchedEffect(currentRoute) {
+                if (currentRoute != Screen.Home.route && currentRoute != libraryPattern && currentRoute != Screen.Player.route) {
+                    destinationReveal.snapTo(0.25f)
+                    destinationReveal.animateTo(1f, InfinityMotion.baseTween())
+                }
+            }
+            CompositionLocalProvider(LocalTabTitleReveal provides destinationReveal.asState()) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier
+                    .fillMaxSize(),
+                enterTransition = { OxytocinNavMotion.screenEnter() },
+                exitTransition = { OxytocinNavMotion.screenExit() },
+                popEnterTransition = { OxytocinNavMotion.popEnter() },
+                popExitTransition = { OxytocinNavMotion.popExit() },
+                predictivePopEnterTransition = { swipeEdge ->
+                    when {
+                        targetState.destination.route == Screen.Player.route -> {
+                            EnterTransition.None
+                        }
+                        targetState.destination.route?.startsWith("home") == true &&
+                            initialState.destination.route?.startsWith("library") == true -> {
+                            OxytocinNavMotion.horizontalEnter(fromLeft = true)
+                        }
+                        targetState.destination.route?.startsWith("library") == true &&
+                            initialState.destination.route?.startsWith("home") == true -> {
+                            OxytocinNavMotion.horizontalEnter(fromLeft = false)
+                        }
+                        else -> {
+                            OxytocinNavMotion.popEnter()
+                        }
+                    }
+                },
+                predictivePopExitTransition = { swipeEdge ->
+                    when {
+                        initialState.destination.route == Screen.Player.route -> {
+                            ExitTransition.None
+                        }
+                        initialState.destination.route?.startsWith("library") == true &&
+                            targetState.destination.route?.startsWith("home") == true -> {
+                            OxytocinNavMotion.horizontalExit(toRight = true)
+                        }
+                        initialState.destination.route?.startsWith("home") == true &&
+                            targetState.destination.route?.startsWith("library") == true -> {
+                            OxytocinNavMotion.horizontalExit(toRight = false)
+                        }
+                        else -> {
+                            OxytocinNavMotion.screenExit()
+                        }
+                    }
+                }
+            ) {
+                composable(
+                    route = Screen.Home.route,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) { Box(Modifier.fillMaxSize()) }
 
                 composable(
                     Screen.Search.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2152,24 +2413,24 @@ private fun LocalNavigationContent(
                 composable(
                     Screen.Settings.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2297,24 +2558,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.Equalizer.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2325,24 +2586,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.TunerViper.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2353,7 +2614,7 @@ private fun LocalNavigationContent(
                 composable(Screen.TunerSleepTimer.route) {
                     // Show sleep timer bottom sheet directly instead of placeholder screen
                     var showBottomSheet by remember { mutableStateOf(true) }
-                    
+
                     if (showBottomSheet) {
                         SleepTimerBottomSheetNew(
                             onDismiss = {
@@ -2486,24 +2747,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.RhythmStats.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2514,24 +2775,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.ReRhythm.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2545,24 +2806,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.Equalizer.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2573,24 +2834,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = Screen.TunerViper.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     SlideUpCornerWrapper {
@@ -2605,24 +2866,24 @@ private fun LocalNavigationContent(
                         navArgument("albumName") { type = NavType.StringType }
                     ),
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val albumId = backStackEntry.arguments?.getString("albumId").orEmpty()
@@ -2879,24 +3140,24 @@ private fun LocalNavigationContent(
                         }
                     ),
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val artistId = backStackEntry.arguments?.getString("artistId").orEmpty()
@@ -3162,20 +3423,16 @@ private fun LocalNavigationContent(
                     route = StreamingRoutes.PlaylistDetail,
                     arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
                     enterTransition = {
-                        fadeIn(animationSpec = tween(350)) +
-                            scaleIn(
-                                initialScale = 0.85f,
-                                animationSpec = tween(400, easing = EaseOutQuint)
-                            )
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
+                        OxytocinNavMotion.screenExit()
                     },
                     popEnterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
+                        OxytocinNavMotion.popEnter()
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val playlistId = backStackEntry.arguments?.getString("playlistId").orEmpty()
@@ -3430,24 +3687,24 @@ private fun LocalNavigationContent(
                     route = StreamingRoutes.ServiceSetup,
                     arguments = listOf(navArgument("serviceId") { type = NavType.StringType }),
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = tween(300))
+                        OxytocinNavMotion.screenExit()
                     }
                 ) { backStackEntry ->
                     val serviceId = backStackEntry.arguments?.getString("serviceId").orEmpty()
@@ -3466,24 +3723,24 @@ private fun LocalNavigationContent(
                 composable(
                     route = StreamingRoutes.GoSettings,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = tween(300))
+                        OxytocinNavMotion.screenExit()
                     }
                 ) {
                     GoSettingsScreen(
@@ -3504,334 +3761,15 @@ private fun LocalNavigationContent(
 
                 composable(
                     route = Screen.Library.route,
-                    arguments = listOf(
-                        navArgument("tab") {
-                            type = NavType.StringType
-                            defaultValue = "songs"
-                        }
-                    ),
-                    enterTransition = {
-                        when (initialState.destination.route) {
-                            Screen.Home.route -> {
-                                // Horizontal slide animation when coming from Home
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = false)
-                            }
-
-                            else -> {
-                                // Default animation for other sources
-                                fadeIn(animationSpec = tween(300))
-                            }
-                        }
-                    },
-                    exitTransition = {
-                        when (targetState.destination.route) {
-                            Screen.Player.route -> {
-                                ExitTransition.None
-                            }
-                            Screen.Home.route -> {
-                                // Horizontal slide animation when going to Home
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalExit(toRight = true)
-                            }
-
-                            else -> {
-                                // Default animation for other destinations
-                                fadeOut(animationSpec = tween(300))
-                            }
-                        }
-                    },
-                    popEnterTransition = {
-                        when (initialState.destination.route) {
-                            Screen.Player.route -> {
-                                EnterTransition.None
-                            }
-                            Screen.Home.route -> {
-                                // Restore horizontal slide animation when popping back from Home
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalEnter(fromLeft = false)
-                            }
-
-                            else -> {
-                                // Simple faster fade animation when popping back from other screens
-                                fadeIn(animationSpec = tween(200))
-                            }
-                        }
-                    },
-                    popExitTransition = {
-                        when (targetState.destination.route) {
-                            Screen.Home.route -> {
-                                // Restore horizontal slide animation when popping back to Home
-                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.horizontalExit(toRight = true)
-                            }
-
-                            else -> {
-                                // Simple faster fade animation when being popped from for other destinations
-                                fadeOut(animationSpec = tween(200))
-                            }
-                        }
-                    }
-                ) {
-                    val tabArg = it.arguments?.getString("tab") ?: "songs"
-                    val initialTab = libraryTabFromId(tabArg)
-
-                    chromahub.rhythm.app.shared.presentation.infinity.OxytocinScreenBlurReveal(revealKey = currentRoute) {
-                    LibraryScreen(
-                        songs = displaySongs,
-                        albums = displayAlbums,
-                        playlists = displayPlaylists,
-                        artists = displayArtists,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        onSongClick = { song ->
-                            if (unifiedLibraryEnabled) {
-                                val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
-                                val idx = displaySongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                viewModel.playQueue(
-                                    songs = displaySongs,
-                                    enableShuffle = keepShuffle,
-                                    startIndex = idx,
-                                    pinStartIndex = keepShuffle
-                                )
-                            } else if (isStreamingMode) {
-                                val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
-                                if (respectAlbumOnPlay) {
-                                    val index = streamingMappedSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    playStreamingMappedQueue(streamingMappedSongs, index, keepShuffle)
-                                } else {
-                                    playStreamingMappedQueue(listOf(song), 0, keepShuffle)
-                                }
-                            } else {
-                                onPlaySong(song)
-                            }
-                        },
-                        onPlayPause = onPlayPause,
-                        onSettingsClick = {
-                            navController.navigate(Screen.Settings.route)
-                        },
-                        onPlayerClick = {
-                            navController.navigate(Screen.Player.route)
-                        },
-                        onPlaylistClick = { playlist ->
-                            if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingPlaylist(playlist, streamingPlaylistIds))) {
-                                navController.navigate(StreamingRoutes.playlist(playlist.id)) {
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                navController.navigate(Screen.PlaylistDetail.createRoute(playlist.id))
-                            }
-                        },
-                        onAddPlaylist = {
-                            // This is now handled internally with the dialog
-                        },
-                        onAlbumClick = { album ->
-                            if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
-                                navController.navigate(StreamingRoutes.album(album.id, album.title)) {
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                onPlayAlbum(album)
-                            }
-                        },
-                        onArtistClick = { artist ->
-                            if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds))) {
-                                navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
-                            }
-                        },
-                        onAlbumShufflePlay = { album ->
-                            if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
-                                playStreamingMappedQueue(album.songs, 0, true)
-                            } else {
-                                onPlayAlbumShuffled(album)
-                            }
-                        },
-                        onPlayQueue = { queue ->
-                            if (isStreamingMode && !unifiedLibraryEnabled) {
-                                playStreamingMappedQueue(queue, 0, false)
-                            } else {
-                                viewModel.playSongs(queue)
-                            }
-                        },
-                        onPlayQueueFromIndex = { queue, startIndex ->
-                            val keepShuffle = appSettings.keepShuffleOnSelection.value && isShuffleEnabled
-                            if (isStreamingMode && !unifiedLibraryEnabled) {
-                                playStreamingMappedQueue(queue, startIndex, keepShuffle)
-                            } else {
-                                viewModel.playQueue(
-                                    songs = queue,
-                                    enableShuffle = keepShuffle,
-                                    startIndex = startIndex,
-                                    pinStartIndex = keepShuffle
-                                )
-                            }
-                        },
-                        onShuffleQueue = { queue ->
-                            if (isStreamingMode && !unifiedLibraryEnabled) {
-                                playStreamingMappedQueue(queue, 0, true)
-                            } else {
-                                viewModel.playShuffled(queue)
-                            }
-                        },
-                        onAlbumBottomSheetClick = { album ->
-                            if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingAlbum(album, streamingAlbumIds, streamingSongIds))) {
-                                navController.navigate(StreamingRoutes.album(album.id, album.title)) {
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                navController.navigate(Screen.AlbumDetail.createRoute(album.id, album.title))
-                            }
-                        },
-                        onSort = {
-                            // Implement sort functionality
-                            viewModel.sortLibrary()
-                        },
-                        onAddSongToPlaylist = { song, playlistId ->
-                            if (isStreamingMode || playlistId.startsWith("subsonic::") || playlistId.startsWith("jellyfin::")) {
-                                val resolved = streamingSongById[song.id]
-                                if (resolved != null) {
-                                    onStreamingAddSongToPlaylist(resolved)
-                                } else {
-                                    viewModel.addSongToPlaylist(song, playlistId) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            } else {
-                                viewModel.addSongToPlaylist(song, playlistId) { message ->
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onCreatePlaylist = { name ->
-                            if (isStreamingMode) {
-                                streamingMusicViewModel.createPlaylist(name)
-                            } else {
-                                viewModel.createPlaylist(name)
-                            }
-                        },
-                        onRefreshClick = {
-                            if (isStreamingMode) {
-                                streamingMusicViewModel.loadLibrary()
-                            } else if (unifiedLibraryEnabled && streamingServiceConnected) {
-                                viewModel.refreshLibrary(showMediaScanLoader = false)
-                                streamingMusicViewModel.loadLibrary()
-                            } else {
-                                viewModel.refreshLibrary(showMediaScanLoader = false)
-                            }
-                        }, // Added onRefreshClick
-                        sortOrder = sortOrder,
-                        onSkipNext = onSkipNext,
-                        onAddToQueue = { song ->
-                            // Add song to queue
-                            viewModel.addSongToQueue(song)
-                        },
-                        initialTab = initialTab,
-                        locateTrigger = libraryLocateTrigger,
-                        musicViewModel = viewModel, // Pass musicViewModel
-                        onExportAllPlaylists = if (isStreamingMode) null else { format, includeDefault, userDirectoryUri, resultCallback ->
-                            // Export all playlists with optional user-selected directory
-                            viewModel.exportAllPlaylists(
-                                format,
-                                includeDefault,
-                                userDirectoryUri
-                            ) { result ->
-                                result.fold(
-                                    onSuccess = { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    },
-                                    onFailure = { error ->
-                                        Toast.makeText(context, context.getString(R.string.backup_export_failed, error.message), Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                resultCallback(result)
-                            }
-                        },
-                        onImportPlaylist = if (isStreamingMode) null else { uri, resultCallback, onRestartRequired ->
-                            // Import playlist from URI with restart functionality
-                            viewModel.importPlaylist(uri, { result ->
-                                result.fold(
-                                    onSuccess = { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    },
-                                    onFailure = { error ->
-                                        Toast.makeText(context, context.getString(R.string.backup_import_failed, error.message), Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                resultCallback(result)
-                            }, onRestartRequired = {
-                                // Trigger restart dialog or function
-                                onRestartRequired?.invoke()
-                            })
-                        },
-                        onRestartApp = {
-                            viewModel.restartApp()
-                        },
-                            onNavigateToArtist = { artist ->
-                                if (isStreamingMode || (unifiedLibraryEnabled && UnifiedLibraryMerger.isStreamingArtist(artist, streamingArtistIds))) {
-                                    navController.navigate(StreamingRoutes.artist(artist.id, artist.name)) {
-                                        launchSingleTop = true
-                                    }
-                                } else {
-                                    navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
-                                }
-                            },
-                        isStreamingMode = isStreamingMode,
-                        unifiedLibraryEnabled = unifiedLibraryEnabled,
-                        streamingSongIds = streamingSongIds,
-                        streamingServiceName = streamingServiceName,
-                        streamingServiceConnected = streamingServiceConnected,
-                        streamingIsLoading = streamingIsLoading,
-                        streamingError = streamingError,
-                        onConfigureService = { serviceId ->
-                            val target = StreamingServiceOptions.defaults
-                                .firstOrNull { it.id.equals(serviceId, ignoreCase = true) }
-                                ?.id
-                                ?: streamingServiceId
-                            navController.navigate(StreamingRoutes.serviceSetup(target)) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onStreamingPlayNext = { song ->
-                            streamingSongById[song.id]?.let { original ->
-                                streamingMusicViewModel.playNext(original, viewModel)
-                            }
-                        },
-                        onStreamingAddToQueue = { song ->
-                            streamingSongById[song.id]?.let { original ->
-                                streamingMusicViewModel.addSongToQueue(original, viewModel)
-                            }
-                        },
-                        onStreamingToggleFavorite = if (isStreamingMode) ({ song ->
-                            streamingSongById[song.id]?.let { original ->
-                                val isLiked = streamingLikedSongIds.contains(original.id)
-                                if (isLiked) streamingMusicViewModel.unlikeSong(original)
-                                else streamingMusicViewModel.likeSong(original)
-                            }
-                        }) else null,
-                        onStreamingSetFavorite = if (isStreamingMode) ({ song, shouldLike ->
-                            streamingSongById[song.id]?.let { original ->
-                                if (shouldLike) streamingMusicViewModel.likeSong(original)
-                                else streamingMusicViewModel.unlikeSong(original)
-                            }
-                        }) else null,
-                        streamingFavoriteSongIds = streamingLikedSongIds,
-                        streamingDownloadedSongIds = streamingDownloadedSongIds,
-                        streamingDownloadingSongIds = streamingDownloadingSongIds,
-                        onStreamingToggleDownload = if (isStreamingMode) ({ song ->
-                            if (streamingDownloadedSongIds.contains(song.id)) {
-                                streamingMusicViewModel.removeDownload(song.id)
-                            } else {
-                                val orig = streamingSongById[song.id]
-                                if (orig != null) {
-                                    streamingMusicViewModel.downloadSong(orig)
-                                } else {
-                                    streamingMusicViewModel.downloadSongById(song.id)
-                                }
-                            }
-                        }) else null
-                    )
-                    }
-                }
+                    arguments = listOf(navArgument("tab") {
+                        type = NavType.StringType
+                        defaultValue = "songs"
+                    }),
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) { Box(Modifier.fillMaxSize()) }
 
                 composable(
                     route = Screen.Player.route,
@@ -3854,20 +3792,16 @@ private fun LocalNavigationContent(
                     ),
                     // Enhanced transitions to match AboutScreen pattern
                     enterTransition = {
-                        fadeIn(animationSpec = tween(350)) +
-                                scaleIn(
-                                    initialScale = 0.85f,
-                                    animationSpec = tween(400, easing = EaseOutQuint)
-                                )
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenExit()
+                        OxytocinNavMotion.screenExit()
                     },
                     popEnterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popEnter()
+                        OxytocinNavMotion.popEnter()
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val playlistId = backStackEntry.arguments?.getString("playlistId") ?: ""
@@ -4012,30 +3946,30 @@ private fun LocalNavigationContent(
                         }
                     ),
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val artistName = backStackEntry.arguments?.getString("artistName") ?: ""
                     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
                     var pendingMetadataEditCompleteCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
-                    
+
                     // Write permission launcher for Android 11+ metadata editing
                     val writePermissionLauncher = rememberLauncherForActivityResult(
                         contract = androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
@@ -4075,7 +4009,7 @@ private fun LocalNavigationContent(
                             android.widget.Toast.makeText(context, R.string.localnavigation_permission_denied_changes_saved, android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
-                    
+
                     // State for bottom sheets
                     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
                     var selectedSongForPlaylist by remember { mutableStateOf<chromahub.rhythm.app.shared.data.model.Song?>(null) }
@@ -4083,7 +4017,7 @@ private fun LocalNavigationContent(
                     var songForCreatePlaylistDialog by remember { mutableStateOf<chromahub.rhythm.app.shared.data.model.Song?>(null) }
                     var showSongInfoSheet by remember { mutableStateOf(false) }
                     var selectedSongForInfo by remember { mutableStateOf<chromahub.rhythm.app.shared.data.model.Song?>(null) }
-                    
+
                     ArtistDetailScreen(
                         viewModel = viewModel,
                         artistName = artistName,
@@ -4138,7 +4072,7 @@ private fun LocalNavigationContent(
                         currentSong = currentSong,
                         isPlaying = isPlaying
                     )
-                    
+
                     // Add to playlist bottom sheet
                     if (showAddToPlaylistSheet && selectedSongForPlaylist != null) {
                         AddToPlaylistBottomSheet(
@@ -4188,7 +4122,7 @@ private fun LocalNavigationContent(
                             }
                         )
                     }
-                    
+
                     // Song info bottom sheet
                     if (showSongInfoSheet && selectedSongForInfo != null) {
                         SongInfoBottomSheet(
@@ -4252,24 +4186,24 @@ private fun LocalNavigationContent(
                         navArgument("albumName") { type = NavType.StringType }
                     ),
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) { backStackEntry ->
                     val albumId = backStackEntry.arguments?.getString("albumId") ?: ""
@@ -4520,24 +4454,24 @@ private fun LocalNavigationContent(
                 composable(
                     Screen.AddToPlaylist.route,
                     enterTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.screenEnter()
+                        OxytocinNavMotion.screenEnter()
                     },
                     exitTransition = {
                         if (targetState.destination.route == Screen.Player.route) {
                             ExitTransition.None
                         } else {
-                            fadeOut(animationSpec = tween(300))
+                            OxytocinNavMotion.screenExit()
                         }
                     },
                     popEnterTransition = {
                         if (initialState.destination.route == Screen.Player.route) {
                             EnterTransition.None
                         } else {
-                            fadeIn(animationSpec = tween(200))
+                            OxytocinNavMotion.popEnter()
                         }
                     },
                     popExitTransition = {
-                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinNavMotion.popExit()
+                        OxytocinNavMotion.popExit()
                     }
                 ) {
                     val songToAdd = viewModel.selectedSongForPlaylist.collectAsState().value
@@ -4567,7 +4501,7 @@ private fun LocalNavigationContent(
 
                             if (availableSongs.isEmpty() && searchQuery.isBlank()) {
                                 // No songs to add and no search query
-                                AlertDialog(
+                                OxytocinAlertDialog(
                                     onDismissRequest = {
                                         viewModel.clearTargetPlaylistForAddingSongs()
                                         navigateBackOrToLanding()
@@ -4583,7 +4517,7 @@ private fun LocalNavigationContent(
                                     title = { Text(stringResource(R.string.playlist_no_songs_available)) },
                                     text = { Text(stringResource(R.string.playlist_all_in_playlist)) },
                                     confirmButton = {
-                                        Button(onClick = {
+                                        InfinityPillButton(tone = InfinityButtonTone.ACCENT, onClick = {
                                             viewModel.clearTargetPlaylistForAddingSongs()
                                             navigateBackOrToLanding()
                                         }) {
@@ -4694,6 +4628,7 @@ private fun LocalNavigationContent(
                     }
                 }
             }
+            }
         }
     }
 
@@ -4783,6 +4718,46 @@ private fun LocalNavigationContent(
                 songForCreatePlaylistDialog.value = null
             }
         )
+    }
+}
+
+internal val LocalLibraryTabActive = compositionLocalOf { true }
+
+@Composable
+private fun PersistentLocalTab(
+    visible: Boolean,
+    active: Boolean,
+    direction: Int,
+    content: @Composable () -> Unit,
+) {
+    val revealState = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (visible) InfinityMotion.travelTween() else InfinityMotion.baseTween(),
+        label = "local_tab_reveal",
+    )
+    CompositionLocalProvider(
+        LocalLibraryTabActive provides active,
+        LocalTabTitleReveal provides revealState,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .zIndex(if (visible) 1f else 0f)
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        if (visible || revealState.value > 0f) placeable.place(0, 0)
+                    }
+                }
+                .graphicsLayer {
+                    val reveal = revealState.value
+                    alpha = reveal
+                    translationX = direction * (1f - reveal) * 23.dp.toPx()
+                    scaleX = 0.986f + 0.014f * reveal
+                    scaleY = scaleX
+                },
+        ) {
+            content()
+        }
     }
 }
 
@@ -5090,6 +5065,10 @@ fun androidx.compose.animation.AnimatedVisibilityScope.SlideUpCornerWrapper(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val titleReveal = transition.animateFloat(
+        label = "destination_title",
+        transitionSpec = { InfinityMotion.baseTween() },
+    ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
     val cornerRadius by transition.animateDp(
         label = "slideUpCornerRadius",
         transitionSpec = {
@@ -5104,7 +5083,7 @@ fun androidx.compose.animation.AnimatedVisibilityScope.SlideUpCornerWrapper(
     val safeCorner = cornerRadius.coerceAtLeast(0.dp)
     val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = safeCorner, topEnd = safeCorner)
-    
+
     androidx.compose.material3.Surface(
         modifier = modifier
             .fillMaxSize()
@@ -5112,6 +5091,6 @@ fun androidx.compose.animation.AnimatedVisibilityScope.SlideUpCornerWrapper(
         shape = shape,
         color = palette.background
     ) {
-        content()
+        CompositionLocalProvider(LocalTabTitleReveal provides titleReveal, content = content)
     }
 }

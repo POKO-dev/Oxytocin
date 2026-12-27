@@ -73,11 +73,12 @@ class StatusBarLyricController(
 
         runCatching {
             val builder = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(R.drawable.ic_notif_lyrics)
                 .setContentTitle(clean)
                 .setContentText(trackSubtitle?.takeIf { it.isNotBlank() } ?: "Now Playing")
                 .setTicker(clean)
                 .setOngoing(true)
+                .setTimeoutAfter(120_000L)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(false)
                 .setCategory(Notification.CATEGORY_STATUS)
@@ -114,7 +115,6 @@ class StatusBarLyricController(
     }
 
     fun clear() {
-        if (lastEmittedLine == null) return
         lastEmittedLine = null
         lastEmitTimeMs = 0L
         try {

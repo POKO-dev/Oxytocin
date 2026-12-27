@@ -231,8 +231,9 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
             val hdrPeakHeadroom by appSettings.hdrPeakHeadroom.collectAsState()
+            val hdrScope by appSettings.hdrScope.collectAsState()
             val twelveBitColorEnabled by appSettings.twelveBitColorEnabled.collectAsState()
-            LaunchedEffect(experimentalHdrEnabled, hdrPeakHeadroom, twelveBitColorEnabled) {
+            LaunchedEffect(experimentalHdrEnabled, hdrPeakHeadroom, hdrScope, twelveBitColorEnabled) {
                 runCatching {
                     window.colorMode = when {
                         experimentalHdrEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
@@ -243,7 +244,11 @@ class MainActivity : AppCompatActivity() {
                             android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
                     }
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                        val targetHeadroom = if (experimentalHdrEnabled) hdrPeakHeadroom.coerceIn(1.2f, 3.5f) else 1.0f
+                        val targetHeadroom = when {
+                            !experimentalHdrEnabled -> 1.0f
+                            hdrScope == "UI_ONLY" -> hdrPeakHeadroom.coerceIn(1.0f, 1.60f)
+                            else -> hdrPeakHeadroom.coerceIn(1.2f, 3.5f)
+                        }
                         val lp = window.attributes
                         lp.desiredHdrHeadroom = targetHeadroom
                         window.attributes = lp
@@ -1147,6 +1152,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        chromahub.rhythm.app.infrastructure.service.MediaPlaybackService
+            .instanceForWidgetAndLyricsOnly?.onMainWindowResumed()
         Log.d(TAG, "MainActivity onResume: refreshing audio devices")
         musicViewModel.refreshAudioDevices()
     }
@@ -1205,7 +1212,7 @@ class MainActivity : AppCompatActivity() {
             OnboardingStep.STREAMING_SERVICE_CHOICE -> "Streaming Service Choice"
             OnboardingStep.STREAMING_SETUP -> "Streaming Setup"
             OnboardingStep.PERMISSIONS -> "Permissions"
-            OnboardingStep.RHYTHM_GUARD -> "Rhythm Guard"
+            OnboardingStep.RHYTHM_GUARD -> "Hearing Safety"
             OnboardingStep.UPDATER -> "Updates"
             OnboardingStep.FULL_TOUR_PROMPT -> "Setup Depth Choice"
             OnboardingStep.PROFILE -> "Setup Profile"
@@ -1219,7 +1226,7 @@ class MainActivity : AppCompatActivity() {
             OnboardingStep.MEDIA_SCAN -> "Media Scan"
             OnboardingStep.WIDGETS -> "Widgets"
             OnboardingStep.INTEGRATIONS -> "Integrations"
-            OnboardingStep.RHYTHM_STATS -> "Rhythm Stats"
+            OnboardingStep.RHYTHM_STATS -> "Listening Stats"
             OnboardingStep.SETUP_FINISHED -> "Setup Finished"
             OnboardingStep.COMPLETE -> "Complete"
         }

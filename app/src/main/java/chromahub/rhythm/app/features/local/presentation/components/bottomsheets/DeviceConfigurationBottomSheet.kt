@@ -7,6 +7,9 @@
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import androidx.compose.foundation.lazy.rememberLazyListState
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
@@ -66,7 +69,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -131,23 +133,23 @@ fun DeviceConfigurationBottomSheet(
     val bottomSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    
+
     // States
     val userDevicesJson by musicViewModel.appSettings.userAudioDevices.collectAsState()
     val activeDeviceId by musicViewModel.appSettings.activeAudioDeviceId.collectAsState()
     val autoEQProfiles by musicViewModel.autoEQProfiles.collectAsState()
     val currentAutoEQProfile by musicViewModel.appSettings.autoEQProfile.collectAsState()
-    
+
     val userDevices = remember(userDevicesJson) {
         UserAudioDevice.fromJson(userDevicesJson)
     }
-    
+
     var showAddDeviceDialog by remember { mutableStateOf(false) }
     var deviceToEdit by remember { mutableStateOf<UserAudioDevice?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf<UserAudioDevice?>(null) }
     var showAutoEQSelector by remember { mutableStateOf(false) }
     var deviceForAutoEQ by remember { mutableStateOf<UserAudioDevice?>(null) }
-    
+
     // Import/Export states
     var showImportDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -157,7 +159,7 @@ fun DeviceConfigurationBottomSheet(
     var importError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    
+
     // File picker launcher
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -171,14 +173,14 @@ fun DeviceConfigurationBottomSheet(
             }
         }
     }
-    
+
     // Load AutoEQ profiles if not loaded
     LaunchedEffect(Unit) {
         if (autoEQProfiles.isEmpty()) {
             musicViewModel.loadAutoEQProfiles()
         }
     }
-    
+
     RhythmAdaptiveModalSheet(
         adaptiveType = SheetAdaptiveType.AUTO_DIALOG,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
@@ -198,7 +200,7 @@ fun DeviceConfigurationBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp)
         ) {
-            
+
             Column {
                 // Current device detection hint
                 val currentLocation = musicViewModel.audioDeviceManager.currentDevice.collectAsState().value
@@ -219,7 +221,7 @@ fun DeviceConfigurationBottomSheet(
                         brand = detectedBrand,
                         autoEQProfileName = null
                     )
-                    
+
                     Card(
                         onClick = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
@@ -277,9 +279,9 @@ fun DeviceConfigurationBottomSheet(
                         }
                     }
                 }
-                    
+
                 Spacer(modifier = Modifier.height(12.dp))
-                
+
                 RhythmGroupedButton(
                     modifier = Modifier.fillMaxWidth(),
                     size = RhythmButtonSize.Large
@@ -317,9 +319,9 @@ fun DeviceConfigurationBottomSheet(
                         text = stringResource(R.string.button_export)
                     )
                 }
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 // Devices List
                 if (userDevices.isEmpty()) {
                     // Empty state matching LibraryScreen
@@ -488,7 +490,7 @@ fun DeviceConfigurationBottomSheet(
             }
         )
     }
-    
+
     // Add/Edit Device Dialog
     if (showAddDeviceDialog) {
         AddEditDeviceDialog(
@@ -504,10 +506,10 @@ fun DeviceConfigurationBottomSheet(
             }
         )
     }
-    
+
     // Delete Confirmation Dialog
     showDeleteConfirmDialog?.let { device ->
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = null },
             icon = {
                 Icon(
@@ -539,7 +541,7 @@ fun DeviceConfigurationBottomSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showDeleteConfirmDialog = null }) {
+                InfinityPillButton(onClick = { showDeleteConfirmDialog = null }) {
                     Icon(
                         imageVector = RhythmIcons.Close,
                         contentDescription = null,
@@ -552,7 +554,7 @@ fun DeviceConfigurationBottomSheet(
             shape = RoundedCornerShape(24.dp)
         )
     }
-    
+
     // AutoEQ Profile Selector for Device
     if (showAutoEQSelector && deviceForAutoEQ != null) {
         AutoEQPresetPickerBottomSheet(
@@ -568,10 +570,10 @@ fun DeviceConfigurationBottomSheet(
                     autoEQProfileName = if (isNone) null else profile.name
                 )
                 musicViewModel.saveUserAudioDevice(updatedDevice)
-                
+
                 // Apply or reset the profile immediately
                 musicViewModel.applyAutoEQProfile(profile)
-                
+
                 // Show feedback
                 val message = if (isNone) {
                     context.getString(R.string.device_configuration_disable_compensation)
@@ -583,13 +585,13 @@ fun DeviceConfigurationBottomSheet(
                     message,
                     Toast.LENGTH_SHORT
                 ).show()
-                
+
                 showAutoEQSelector = false
                 deviceForAutoEQ = null
             }
         )
     }
-    
+
     // Import Dialog
     if (showImportDialog) {
         val importSheetState = rememberBottomSheetState(
@@ -638,7 +640,7 @@ fun DeviceConfigurationBottomSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                
+
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -653,7 +655,7 @@ fun DeviceConfigurationBottomSheet(
                         )
                     }
                 }
-                
+
                 OutlinedTextField(
                     value = importText,
                     onValueChange = { 
@@ -671,7 +673,7 @@ fun DeviceConfigurationBottomSheet(
                     } else null,
                     shape = RoundedCornerShape(16.dp)
                 )
-                
+
                 RhythmGroupedButton(
                     modifier = Modifier.fillMaxWidth(),
                     size = RhythmButtonSize.Medium
@@ -701,7 +703,7 @@ fun DeviceConfigurationBottomSheet(
                         text = stringResource(R.string.text_paste)
                     )
                 }
-                
+
                 FilledTonalButton(
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW, ("https://autoeq.app").toUri())
@@ -732,7 +734,7 @@ fun DeviceConfigurationBottomSheet(
                     RhythmButtonWeighted(
                         onClick = {
                             val parsedProfiles = AutoEQImportExport.autoDetectAndParse(importText, context.getString(R.string.device_configuration_imported_profile))
-                            
+
                             if (parsedProfiles.isNotEmpty()) {
                                 musicViewModel.saveCustomAutoEQProfiles(parsedProfiles)
                                 val profile = parsedProfiles.first()
@@ -762,14 +764,14 @@ fun DeviceConfigurationBottomSheet(
             }
         }
     }
-    
+
     // Export Dialog
     if (showExportDialog) {
         val currentAutoEQProfile = musicViewModel.appSettings.autoEQProfile.collectAsState().value
         val currentPreset = musicViewModel.appSettings.equalizerPreset.collectAsState().value
         val currentBandLevels = musicViewModel.appSettings.equalizerBandLevels.collectAsState().value
         val equalizerEnabled = musicViewModel.appSettings.equalizerEnabled.collectAsState().value
-        
+
         // Try to find profile in database, or create from current settings
         val profileToExport = if (currentAutoEQProfile.isNotEmpty() && currentAutoEQProfile != "None") {
             // Try to find in database
@@ -815,7 +817,7 @@ fun DeviceConfigurationBottomSheet(
                 )
             } else null
         }
-        
+
         val exportSheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -853,13 +855,13 @@ fun DeviceConfigurationBottomSheet(
             ) {
                 if (profileToExport != null) {
                     val exportText = AutoEQImportExport.generateShareableText(profileToExport)
-                    
+
                     Text(
                         text = stringResource(R.string.bottomsheet_export_eq),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    
+
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -883,7 +885,7 @@ fun DeviceConfigurationBottomSheet(
                             )
                         }
                     }
-                    
+
                     RhythmGroupedButton(
                         modifier = Modifier.fillMaxWidth(),
                         size = RhythmButtonSize.Medium
@@ -1027,7 +1029,7 @@ internal fun DeviceCard(
                         modifier = Modifier.size(24.dp)
                     )
                 }
-                
+
                 // Info with marquee support
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1092,7 +1094,7 @@ internal fun DeviceCard(
                         }
                     }
                 }
-                
+
                 // Active Indicator
                 if (isActive) {
                     Box(
@@ -1111,7 +1113,7 @@ internal fun DeviceCard(
                     }
                 }
             }
-            
+
             // Action Buttons
             RhythmGroupedButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -1176,10 +1178,10 @@ internal fun AddEditDeviceDialog(
         )
     }
     var monoAudioEnabled by remember { mutableStateOf(existingDevice?.monoAudioEnabled ?: false) }
-    
+
     val isEditing = existingDevice != null
-    
-    AlertDialog(
+
+    OxytocinAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -1214,7 +1216,7 @@ internal fun AddEditDeviceDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
-                
+
                 OutlinedTextField(
                     value = deviceBrand,
                     onValueChange = { deviceBrand = it },
@@ -1224,14 +1226,14 @@ internal fun AddEditDeviceDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
-                
+
                 Text(
                     text = stringResource(R.string.bottomsheet_device_type),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                
+
                 val deviceTypeRowState = rememberLazyListState()
                 LazyRow(
                     state = deviceTypeRowState,
@@ -1299,7 +1301,7 @@ internal fun AddEditDeviceDialog(
             }
         },
         confirmButton = {
-            Button(
+            InfinityPillButton(tone = InfinityButtonTone.ACCENT,
                 onClick = {
                     if (deviceName.isNotBlank()) {
                         val device = if (isEditing) {
@@ -1332,7 +1334,7 @@ internal fun AddEditDeviceDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
+            InfinityPillButton(onClick = onDismiss) {
                 Icon(
                     imageVector = RhythmIcons.Close,
                     contentDescription = null,

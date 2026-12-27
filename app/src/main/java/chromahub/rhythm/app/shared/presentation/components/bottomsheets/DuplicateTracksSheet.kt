@@ -7,6 +7,8 @@
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -281,7 +282,7 @@ fun DuplicateTracksSheet(
     }
 
     pendingDelete?.let { song ->
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { pendingDelete = null },
             shape = RoundedCornerShape(28.dp),
             title = { Text(stringResource(R.string.duplicate_tracks_delete_title)) },
@@ -298,7 +299,7 @@ fun DuplicateTracksSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                InfinityPillButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.dialog_cancel))
                 }
             }

@@ -33,11 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButton
+import chromahub.rhythm.app.shared.presentation.components.bottomsheets.OxytocinOrderIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -65,14 +63,16 @@ import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.components.common.ButtonGroupStyle
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedButton
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonWeighted
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonSize
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.HapticType
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 
 private fun groupedBottomSheetItemShape(index: Int, totalCount: Int): RoundedCornerShape {
     if (totalCount <= 1) return RoundedCornerShape(24.dp)
@@ -91,6 +91,7 @@ fun HomeSectionOrderBottomSheet(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val palette = InfinityTokens.palette()
     val sectionOrder by appSettings.homeSectionOrder.collectAsState()
     
     // Collect all visibility states
@@ -147,13 +148,9 @@ fun HomeSectionOrderBottomSheet(
         lazyListState = lazyListState,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { 
-            BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = palette.fallbackSheet,
+        contentColor = palette.foreground,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
     ) {
         val totalSectionCards = reorderableList.size + 1
@@ -173,14 +170,11 @@ fun HomeSectionOrderBottomSheet(
             ) {
                 val (discoverName, discoverIcon) = getSectionInfo("DISCOVER")
 
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    shape = groupedBottomSheetItemShape(0, totalSectionCards)
+                        .padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(18.dp))
                 ) {
                     Row(
                         modifier = Modifier
@@ -197,7 +191,7 @@ fun HomeSectionOrderBottomSheet(
                             // Fixed position indicator
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                color = palette.fillControl,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -205,7 +199,7 @@ fun HomeSectionOrderBottomSheet(
                                         text = "1",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        color = palette.mutedForeground.copy(alpha = 0.6f)
                                     )
                                 }
                             }
@@ -213,7 +207,7 @@ fun HomeSectionOrderBottomSheet(
                             Icon(
                                 imageVector = discoverIcon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = palette.mutedForeground,
                                 modifier = Modifier.size(24.dp)
                             )
                             
@@ -222,12 +216,12 @@ fun HomeSectionOrderBottomSheet(
                                     text = discoverName,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = palette.foreground
                                 )
                                 Text(
                                     text = stringResource(R.string.homesectionorderbottomsheet_fixed_position),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = palette.mutedForeground
                                 )
                             }
                         }
@@ -235,7 +229,7 @@ fun HomeSectionOrderBottomSheet(
                         Icon(
                             imageVector = MaterialSymbolIcon("lock", filled = true),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            tint = palette.mutedForeground.copy(alpha = 0.7f),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -247,6 +241,7 @@ fun HomeSectionOrderBottomSheet(
             // Reorderable list using DragDropLazyColumn inside AdaptiveSheetScrollContainer
             AdaptiveSheetScrollContainer(
                 lazyListState = lazyListState,
+                enableBlend = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -263,21 +258,17 @@ fun HomeSectionOrderBottomSheet(
                     newList.add(toIndex, item)
                     reorderableList = newList
                 },
-                itemKey = { it }
+                itemKey = { it },
+                animateItemPlacement = true,
             ) { sectionId, isDragging, index ->
                 val (sectionName, sectionIcon) = getSectionInfo(sectionId)
                 
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isDragging) 
-                            MaterialTheme.colorScheme.secondaryContainer 
-                        else 
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    shape = groupedBottomSheetItemShape(index + 1, totalSectionCards)
+                        .padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (isDragging) palette.fillControl else Color.Transparent)
                 ) {
                     Row(
                         modifier = Modifier
@@ -294,15 +285,15 @@ fun HomeSectionOrderBottomSheet(
                             // Position indicator
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                color = palette.fillControl,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = "${index + 1}",
+                                        text = "${index + 2}",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        color = palette.foreground
                                     )
                                 }
                             }
@@ -311,7 +302,7 @@ fun HomeSectionOrderBottomSheet(
                             Icon(
                                 imageVector = sectionIcon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = palette.mutedForeground,
                                 modifier = Modifier.size(24.dp)
                             )
                             
@@ -320,7 +311,7 @@ fun HomeSectionOrderBottomSheet(
                                 text = sectionName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = palette.foreground,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -333,12 +324,12 @@ fun HomeSectionOrderBottomSheet(
                             val isVisible = visibilityMap[sectionId] ?: true
                             val visibleSectionsCount = visibilityMap.values.count { it }
                             
-                            IconButton(
+                            OxytocinOrderIconButton(
                                 onClick = {
                                     // Prevent hiding the last visible section
                                     if (isVisible && visibleSectionsCount <= 1) {
                                         Toast.makeText(context, R.string.home_section_one_visible, Toast.LENGTH_SHORT).show()
-                                        return@IconButton
+                                        return@OxytocinOrderIconButton
                                     }
                                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                     visibilityMap = visibilityMap.toMutableMap().apply {
@@ -350,7 +341,7 @@ fun HomeSectionOrderBottomSheet(
                                 Icon(
                                     imageVector = if (isVisible) RhythmIcons.Visibility else RhythmIcons.VisibilityOff,
                                     contentDescription = if (isVisible) "Hide section" else "Show section",
-                                    tint = if (isVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    tint = if (isVisible) palette.foreground else palette.mutedForeground,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -359,7 +350,7 @@ fun HomeSectionOrderBottomSheet(
                             Icon(
                                 imageVector = RhythmIcons.DragHandle,
                                 contentDescription = stringResource(R.string.drag_to_reorder),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                tint = palette.mutedForeground.copy(alpha = 0.6f),
                                 modifier = Modifier
                                     .size(24.dp)
                                     .padding(horizontal = 4.dp)
@@ -371,21 +362,16 @@ fun HomeSectionOrderBottomSheet(
         }
         
         // Sticky action buttons at bottom
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 3.dp
-        ) {
-            RhythmGroupedButton(
+        Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
-                size = RhythmButtonSize.Large
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Reset button
-                RhythmButtonWeighted(
+                InfinityPillButton(
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                         val defaultOrder = listOf(
                             "RECENTLY_PLAYED", "ARTISTS", "RHYTHM_GUARD",
                             "NEW_RELEASES", "RECENTLY_ADDED", "RECOMMENDED", "STATS"
@@ -403,16 +389,12 @@ fun HomeSectionOrderBottomSheet(
                         )
                         Toast.makeText(context, R.string.homesectionorderbottomsheet_section_order_and_visibility, Toast.LENGTH_SHORT).show()
                     },
-                    weight = 1f,
-                    isFirst = true,
-                    icon = MaterialSymbolIcon("restart_alt"),
-                    text = context.getString(R.string.bottomsheet_reset)
-                )
+                ) { Text(stringResource(R.string.bottomsheet_reset), maxLines = 1) }
 
                 // Save button
-                RhythmButtonWeighted(
+                InfinityPillButton(
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
 
                         // Save section order (DISCOVER first, then user-ordered sections)
                         val finalOrder = listOf("DISCOVER") + reorderableList
@@ -439,13 +421,8 @@ fun HomeSectionOrderBottomSheet(
                             }
                         }
                     },
-                    weight = 1f,
-                    isLast = true,
-                    icon = RhythmIcons.Check,
-                    text = context.getString(R.string.bottomsheet_save)
-                )
+                ) { Text(stringResource(R.string.bottomsheet_save), maxLines = 1) }
             }
-        }
     }
 }
 }

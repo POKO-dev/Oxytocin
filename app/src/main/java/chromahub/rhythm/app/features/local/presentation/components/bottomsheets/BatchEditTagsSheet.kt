@@ -5,6 +5,8 @@
 
 package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 
@@ -40,7 +42,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import chromahub.rhythm.app.shared.presentation.components.common.InfinityLinearProgressBar
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.widthIn
@@ -537,7 +538,7 @@ fun BatchEditTagsSheet(
                                                             val searchQueryAlbum = if (editAlbum && album.isNotBlank()) album else (previewSong?.album ?: "")
                                                             val searchQuery = "${searchQueryAlbum.trim()} ${searchQueryArtist.trim()}"
                                                             var imageUrl: String? = null
-                                                            
+
                                                             // Try searching with Album filter first
                                                             val albumSearchRequest = YTMusicSearchRequest(
                                                                 context = YTMusicContext(YTMusicClient()),
@@ -548,7 +549,7 @@ fun BatchEditTagsSheet(
                                                             if (albumResponse.isSuccessful) {
                                                                 imageUrl = albumResponse.body()?.extractAlbumImageUrl()
                                                             }
-                                                            
+
                                                             // Fallback to Song filter if album filter yielded nothing
                                                             if (imageUrl.isNullOrEmpty()) {
                                                                 val songSearchRequest = YTMusicSearchRequest(
@@ -698,7 +699,7 @@ fun BatchEditTagsSheet(
     }
 
     if (showWarningDialog) {
-        AlertDialog(
+        OxytocinAlertDialog(
             onDismissRequest = { showWarningDialog = false },
             title = {
                 Row(
@@ -748,7 +749,7 @@ fun BatchEditTagsSheet(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { 
                         showWarningDialog = false
                     }

@@ -131,6 +131,7 @@ fun HyperOsSettingsScreen(onBackClick: () -> Unit) {
         )
 
         CollapsibleHeaderScreen(
+        settingsBackdrop = true,
             title = "System & HyperOS",
             showBackButton = true,
             onBackClick = onBackClick,

@@ -7,6 +7,7 @@ package chromahub.rhythm.app.shared.presentation.components.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -52,10 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,18 +68,15 @@ import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.Song
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
-import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityIconPill
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTextureTarget
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrColor
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
-import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.windowScreenHeightDp
@@ -441,47 +441,13 @@ fun InfinityMiniPlayer(
         },
     ) {
         val cardShape = RoundedCornerShape(28.dp)
-        val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
-        val ambientColors = rememberLivingAmbientPalette(song?.artworkUri)
-        val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-        val rawGlowColor = if (song?.artworkUri != null) ambientColors.accent else palette.accent
-        val glowColor = if (hdr.uiHdrActive) {
-            rawGlowColor.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain, config = hdr)
-        } else {
-            rawGlowColor
-        }
-        val glowSeam = if (hdr.uiHdrActive) {
-            ambientColors.seamRight.toOxytocinHdrColor(gain = hdr.uiAccentHdrGain * 0.9f, config = hdr)
-        } else {
-            ambientColors.seamRight
-        }
-        val glowAlpha = if (isPlaying) (0.10f + bpmPulse * 0.62f) else 0.04f
+        val trackTextAlpha by animateFloatAsState(
+            targetValue = if (!useTabletLayout &&
+                (abs(carouselOffsetX.value) > 16f || abs(carouselOffsetY.value) > 16f)) 0f else 1f,
+            animationSpec = tween(120),
+            label = "miniplayer_track_text_visibility",
+        )
         Box(modifier = cardModifier) {
-            // Soft feathered radial ambient aura behind the mini-player (ColorSpace-safe HDR fade)
-            androidx.compose.foundation.Canvas(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = glowAlpha
-                        clip = false
-                    },
-            ) {
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.55f
-                val rx = size.width * (0.58f + bpmPulse * 0.14f)
-                val ry = size.height * (0.95f + bpmPulse * 0.28f)
-                drawOval(
-                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        0.0f to glowColor.copy(alpha = 0.85f),
-                        0.45f to glowSeam.copy(alpha = 0.36f),
-                        1.0f to glowColor.copy(alpha = 0f),
-                        center = androidx.compose.ui.geometry.Offset(cx, cy),
-                        radius = maxOf(rx, ry),
-                    ),
-                    topLeft = androidx.compose.ui.geometry.Offset(cx - rx, cy - ry),
-                    size = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f),
-                )
-            }
         InfinitySurface(
             modifier = Modifier.fillMaxSize(),
             variant = InfinitySurfaceVariant.BAR,
@@ -489,6 +455,7 @@ fun InfinityMiniPlayer(
             borderWidth = 0.dp,
             textureTarget = InfinityTextureTarget.BOTTOM_BAR,
         ) {
+            OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -523,6 +490,7 @@ fun InfinityMiniPlayer(
                             .weight(1f)
                             .graphicsLayer {
                                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                alpha = trackTextAlpha
                             }
                             .drawWithContent {
                                 drawContent()

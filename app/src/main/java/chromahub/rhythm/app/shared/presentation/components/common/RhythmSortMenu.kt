@@ -1,44 +1,51 @@
 /*
  * SPDX-FileCopyrightText: 2024-2026 Anjishnu Nandi <https://github.com/cromaguy>
+ * SPDX-FileCopyrightText: 2026 POKO-dev
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 package chromahub.rhythm.app.shared.presentation.components.common
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
-import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShape
-import androidx.compose.ui.platform.LocalContext
-import chromahub.rhythm.app.R
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 
-/**
- * Data class representing a sorting option in the custom sort menu.
- */
 data class RhythmSortOption(
     val key: String,
     val label: String,
     val icon: MaterialSymbolIcon? = null
 )
 
-val RhythmSortMenuShape = RoundedCornerShape(
-    topStart = 38.dp,
-    topEnd = 38.dp,
-    bottomStart = 32.dp,
-    bottomEnd = 32.dp
-)
-
-val RhythmSortMenuElevation = 6.dp
+val RhythmSortMenuShape = RoundedCornerShape(22.dp)
+val RhythmSortMenuElevation = 0.dp
 
 @Composable
 fun RhythmSortMenuContent(
@@ -50,82 +57,17 @@ fun RhythmSortMenuContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val directionCardShape = RoundedCornerShape(
-        topStart = 30.dp,
-        topEnd = 30.dp,
-        bottomStart = 30.dp,
-        bottomEnd = 30.dp
-    )
-    val arrowContainerShape = rememberExpressiveShape("COOKIE_7", CircleShape)
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // 1. Order Direction Toggle Card
-        Surface(
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        OxytocinSortRow(
+            label = context.getString(if (isAscending) R.string.sort_order_ascending else R.string.sort_order_descending),
+            icon = if (isAscending) RhythmIcons.ArrowUpward else RhythmIcons.ArrowDownward,
+            selected = false,
             onClick = { onDirectionToggled(!isAscending) },
-            shape = directionCardShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = arrowContainerShape,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isAscending) RhythmIcons.ArrowUpward else RhythmIcons.ArrowDownward,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    }
-                }
-                
-                Spacer(modifier = Modifier.width(14.dp))
-                
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = context.getString(R.string.sort_order_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                    )
-                    Text(
-                        text = if (isAscending) context.getString(R.string.sort_order_ascending) else context.getString(R.string.sort_order_descending),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(2.dp))
-
-        // 2. Sorting Option Cards grouped into a card stack
-        RhythmSortOptionList(
-            selectedKey = selectedKey,
-            options = options,
-            onKeySelected = onKeySelected
         )
+        RhythmSortOptionList(selectedKey = selectedKey, options = options, onKeySelected = onKeySelected)
     }
 }
 
-/**
- * Grouped card stack of selectable options used by Rhythm dropdown menus.
- *
- * Keeps every menu (sort, view scale, etc.) on the same Rhythm shape rhythm:
- * rounded top/bottom edges with tight inner corners between the stacked cards.
- */
 @Composable
 fun RhythmSortOptionList(
     selectedKey: String,
@@ -133,78 +75,55 @@ fun RhythmSortOptionList(
     onKeySelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEachIndexed { index, option ->
-            val isSelected = selectedKey == option.key
-            val itemShape = when {
-                options.size == 1 -> RoundedCornerShape(24.dp)
-                index == 0 -> RoundedCornerShape(
-                    topStart = 24.dp, topEnd = 24.dp,
-                    bottomStart = 6.dp, bottomEnd = 6.dp
-                )
-                index == options.size - 1 -> RoundedCornerShape(
-                    topStart = 6.dp, topEnd = 6.dp,
-                    bottomStart = 24.dp, bottomEnd = 24.dp
-                )
-                else -> RoundedCornerShape(6.dp)
-            }
-
-            Surface(
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEach { option ->
+            OxytocinSortRow(
+                label = option.label,
+                icon = option.icon,
+                selected = option.key == selectedKey,
                 onClick = { onKeySelected(option.key) },
-                shape = itemShape,
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                contentColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                border = if (!isSelected) {
-                    BorderStroke(0.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                } else null,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (option.icon != null) {
-                        Icon(
-                            imageVector = option.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                    }
+            )
+        }
+    }
+}
 
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    RadioButton(
-                        selected = isSelected,
-                        onClick = null, // handled by row surface click
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = MaterialTheme.colorScheme.primary,
-                            unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
-                    )
-                }
-            }
+@Composable
+private fun OxytocinSortRow(
+    label: String,
+    icon: MaterialSymbolIcon?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = InfinityTokens.palette()
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
+    val rowSelected = selected
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) palette.fillControl else androidx.compose.ui.graphics.Color.Transparent)
+            .infinityPress(interactionSource = interaction, pressedScale = 0.98f)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .semantics { this.selected = rowSelected }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = palette.foreground,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(imageVector = RhythmIcons.Check, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(19.dp))
         }
     }
 }

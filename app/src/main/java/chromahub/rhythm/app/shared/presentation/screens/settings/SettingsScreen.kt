@@ -5,8 +5,10 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
@@ -116,6 +118,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +138,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.mutableIntStateOf
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
@@ -260,6 +265,7 @@ fun SettingsScreen(
     val hapticFeedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val appSettings = AppSettings.getInstance(context)
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
     
     // Collect states for toggles
     val updatesEnabled by appSettings.updatesEnabled.collectAsState()
@@ -268,8 +274,6 @@ fun SettingsScreen(
     val showAlphabetBar by appSettings.showAlphabetBar.collectAsState()
     val showScrollToTop by appSettings.showScrollToTop.collectAsState()
     val appMode by appSettings.appMode.collectAsState()
-    val rhythmGuardMode by appSettings.rhythmGuardMode.collectAsState()
-    val showSettingsSuggestions by appSettings.showSettingsSuggestions.collectAsState()
     val showKeyboardOnSearchOpen by appSettings.showKeyboardOnSearchOpen.collectAsState()
     val cuteCatsEnabled by appSettings.cuteCatsEnabled.collectAsState()
     val musicViewModel = rememberMusicViewModel()
@@ -298,22 +302,28 @@ fun SettingsScreen(
     }
     val showCollapsedTitle by remember {
         derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 88
+            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 130
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(settingsPalette.background)) {
-        InfinityAmbientHeaderGlow(
-            modifier = Modifier.fillMaxWidth(),
-            leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
-            rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
-            depth = 320.dp,
-            pulse = { bpmPulse },
-        )
+    val backdropHazeState = rememberHazeState()
+    val settingsScrollHaze = rememberHazeState()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(settingsPalette.background)) {
+            InfinityAmbientHeaderGlow(
+                modifier = Modifier.fillMaxWidth(),
+                leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
+                rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
+                depth = 320.dp,
+                pulse = { bpmPulse },
+            )
+        }
 
+        CompositionLocalProvider(LocalInfinityHazeState provides backdropHazeState) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (progressiveScrollBlur) Modifier.hazeSource(state = settingsScrollHaze) else Modifier)
                 .statusBarsPadding()
         ) {
             // === Compact Glass Top Bar (Back + Collapsed Title + Grid/List Segmented Toggle) ===
@@ -441,6 +451,11 @@ fun SettingsScreen(
                             color = settingsPalette.foreground,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .oxytocinTabTitleMotion()
+                                .graphicsLayer {
+                                    alpha = if (lazyListState.firstVisibleItemIndex > 0) 0f
+                                        else (1f - lazyListState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
+                                }
                                 .padding(top = 6.dp, bottom = 14.dp),
                         )
                     }
@@ -457,19 +472,6 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showSettingsSuggestions) {
-                        item(key = "settings_suggestions") {
-                            SettingsTipsRow(
-                                onNavigateTo = onNavigateTo,
-                                rhythmGuardMode = rhythmGuardMode,
-                                appMode = appMode,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 10.dp)
-                            )
-                        }
-                    }
-
                     item(key = "settings_body_mode") {
                         val openRoute: (String) -> Unit = { route ->
                             HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
@@ -479,12 +481,13 @@ fun SettingsScreen(
                             // 1. Appearance — theme, player & navigation in one airy group
                             add(
                                 OxytocinSettingsSection(
-                                    title = "Appearance",
+                                    title = "Look & Feel",
                                     entries = buildList {
                                         add(OxytocinSettingsRowEntry("Theme & Typography", "Dark mode, Sakura Pink, font & textures", RhythmIcons.Palette, onClick = { openRoute(SettingsRoutes.THEME_CUSTOMIZATION) }))
                                         add(OxytocinSettingsRowEntry("Now Playing", "Animated covers, blur & controls", RhythmIcons.MusicNote, onClick = { openRoute(SettingsRoutes.PLAYER_CUSTOMIZATION) }))
                                         add(OxytocinSettingsRowEntry("Mini-Player & Dock", "Floating bar & bottom navigation", MaterialSymbolIcon("dock_to_bottom"), onClick = { openRoute(SettingsRoutes.MINIPLAYER_CUSTOMIZATION) }))
                                         if (appMode == "LOCAL") {
+                                            add(OxytocinSettingsRowEntry("Library", "Tabs & sorting", RhythmIcons.Library, onClick = { openRoute(SettingsRoutes.LIBRARY_SETTINGS) }))
                                             add(OxytocinSettingsRowEntry("Home Screen", "Hero & shelves", RhythmIcons.Home, onClick = { openRoute(SettingsRoutes.HOME_SCREEN) }))
                                             add(OxytocinSettingsRowEntry("Widgets", "Home screen widgets", MaterialSymbolIcon("widgets"), onClick = { openRoute(SettingsRoutes.WIDGET) }))
                                             add(
@@ -528,7 +531,6 @@ fun SettingsScreen(
                                     OxytocinSettingsSection(
                                         title = "Library & Offline",
                                         entries = listOf(
-                                            OxytocinSettingsRowEntry("Library & Tabs", "Tabs & sorting", RhythmIcons.Library, onClick = { openRoute(SettingsRoutes.LIBRARY_SETTINGS) }),
                                             OxytocinSettingsRowEntry("Folders & Scan", "Music folders & filters", RhythmIcons.Folder, onClick = { openRoute(SettingsRoutes.MEDIA_SCAN) }),
                                             OxytocinSettingsRowEntry("Artist Parsing", "Collaborator separators", RhythmIcons.Artist, onClick = { openRoute(SettingsRoutes.ARTIST_SEPARATORS) }),
                                             OxytocinSettingsRowEntry("Playlists", "Import, export & defaults", MaterialSymbolIcon("playlist_add_check_circle"), onClick = { openRoute(SettingsRoutes.PLAYLISTS) }),
@@ -589,7 +591,19 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
+        chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
+            hazeState = settingsScrollHaze,
+            visible = progressiveScrollBlur && !isSearchActive &&
+                (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0),
+            modifier = Modifier.statusBarsPadding().padding(top = 58.dp),
+            strength = {
+                if (lazyListState.firstVisibleItemIndex > 0) 1f
+                else (lazyListState.firstVisibleItemScrollOffset / 80f).coerceIn(0f, 1f)
+            },
+        )
+        CompositionLocalProvider(LocalInfinityHazeState provides null) {
         if (showDefaultScreenDialog) {
             DefaultScreenDialog(
                 onDismiss = { showDefaultScreenDialog = false },
@@ -611,6 +625,7 @@ fun SettingsScreen(
                     appSettings.setUpdatesEnabled(true)
                 }
             )
+        }
         }
     }
 }
@@ -661,7 +676,7 @@ private fun OxytocinGroupedSettingsCard(
 ) {
     val context = LocalContext.current
     val palette = InfinityTokens.palette()
-    val badgeBg = palette.accent.copy(alpha = if (palette.isDark) 0.13f else 0.11f)
+    val badgeBg = palette.fillControl.copy(alpha = if (palette.isDark) 0.42f else 0.52f)
 
     InfinitySurface(
         variant = InfinitySurfaceVariant.CARD,
@@ -1578,545 +1593,4 @@ fun AnimatedSwitch(
         onCheckedChange = onCheckedChange,
         modifier = modifier
     )
-}
-
-data class SettingsTipData(
-    val icon: MaterialSymbolIcon,
-    val title: String,
-    val text: String,
-    val route: String? = null,
-    val isPrimary: Boolean = false,
-    val riskLevel: RhythmGuardRiskLevel? = null,
-    val fillProgress: Float? = null
-)
-
-@Composable
-fun SettingsTipsRow(
-    onNavigateTo: (String) -> Unit,
-    rhythmGuardMode: String,
-    appMode: String,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-
-    var todayExposureMinutes by remember { mutableIntStateOf(0) }
-    var currentVolumePercent by remember { mutableIntStateOf(0) }
-    var currentRiskLevel by remember { mutableStateOf(RhythmGuardRiskLevel.LOW) }
-
-    val appSettings = remember { chromahub.rhythm.app.shared.data.model.AppSettings.getInstance(context) }
-    val limitMinutes by appSettings.rhythmGuardAlertThresholdMinutes.collectAsState()
-    val manualVolumeFloat by appSettings.rhythmGuardManualVolumeThreshold.collectAsState()
-    val autoBackupEnabled by appSettings.autoBackupEnabled.collectAsState()
-    val lastBackupTimestamp by appSettings.lastBackupTimestamp.collectAsState()
-    val updatesEnabled by appSettings.updatesEnabled.collectAsState()
-    val equalizerEnabled by appSettings.equalizerEnabled.collectAsState()
-    val crossfade by appSettings.crossfade.collectAsState()
-    val crossfadeDuration by appSettings.crossfadeDuration.collectAsState()
-    val replayGain by appSettings.replayGain.collectAsState()
-    val playerThemeId by appSettings.playerThemeId.collectAsState()
-    val playerAmbientBackdropEnabled by appSettings.playerAmbientBackdropEnabled.collectAsState()
-    val agslFluidBackdropEnabled by appSettings.uiPrefs.agslFluidBackdropEnabled.collectAsState()
-    val materialMoveControlsUp by appSettings.materialMoveControlsUp.collectAsState()
-    val gesturePlayerSwipeDismiss by appSettings.gesturePlayerSwipeDismiss.collectAsState()
-    val gesturePlayerSwipeUpQueue by appSettings.gesturePlayerSwipeUpQueue.collectAsState()
-    val gesturePlayerSwipeTracks by appSettings.gesturePlayerSwipeTracks.collectAsState()
-    val gestureArtworkDoubleTap by appSettings.gestureArtworkDoubleTap.collectAsState()
-    val manualLibraryScanOnly by appSettings.manualLibraryScanOnly.collectAsState()
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    LaunchedEffect(limitMinutes, manualVolumeFloat, lifecycleOwner) {
-        val statsRepo = chromahub.rhythm.app.shared.data.repository.PlaybackStatsRepository.getInstance(context)
-        val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val stats = statsRepo.loadSummary(chromahub.rhythm.app.shared.data.repository.StatsTimeRange.TODAY)
-                todayExposureMinutes = (stats.totalDurationMs / 60000).toInt()
-
-                val maxVol = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-                val currentVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-                val volumePercent = if (maxVol > 0) ((currentVol.toFloat() / maxVol) * 100).toInt() else 0
-                currentVolumePercent = volumePercent
-
-                val safeLimit = if (limitMinutes > 0) limitMinutes else 90
-                val safeThreshold = (manualVolumeFloat * 100).toInt().coerceAtLeast(1)
-
-                currentRiskLevel = chromahub.rhythm.app.shared.presentation.navigation.rhythmGuardResolveRiskLevel(
-                    currentVolumePercent = volumePercent,
-                    safeThresholdPercent = safeThreshold,
-                    exposureMinutes = todayExposureMinutes,
-                    exposureLimitMinutes = safeLimit
-                )
-                kotlinx.coroutines.delay(5000)
-            }
-        }
-    }
-
-    val tips = remember(
-        rhythmGuardMode,
-        appMode,
-        todayExposureMinutes,
-        currentVolumePercent,
-        currentRiskLevel,
-        autoBackupEnabled,
-        lastBackupTimestamp,
-        updatesEnabled,
-        equalizerEnabled,
-        crossfade,
-        crossfadeDuration,
-        replayGain,
-        playerThemeId,
-        playerAmbientBackdropEnabled,
-        agslFluidBackdropEnabled,
-        materialMoveControlsUp,
-        gesturePlayerSwipeDismiss,
-        gesturePlayerSwipeUpQueue,
-        gesturePlayerSwipeTracks,
-        gestureArtworkDoubleTap,
-        manualLibraryScanOnly
-    ) {
-        val isLocalMode = appMode == "LOCAL"
-        val hourOfDay = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-
-        buildList {
-            if (isLocalMode) {
-                val guardStatus = when (rhythmGuardMode) {
-                    "OFF" -> "Protection is off · $todayExposureMinutes min today at $currentVolumePercent% volume"
-                    "MANUAL" -> "Manual guard active · $todayExposureMinutes min today at $currentVolumePercent% volume"
-                    else -> "Auto guard active · $todayExposureMinutes min today at $currentVolumePercent% volume"
-                }
-                val safeLimit = if (limitMinutes > 0) limitMinutes else 90
-                val progress = (todayExposureMinutes.toFloat() / safeLimit.toFloat()).coerceIn(0.05f, 1f)
-                add(
-                    SettingsTipData(
-                        icon = RhythmIcons.Security,
-                        title = context.getString(R.string.settings_rhythm_guard),
-                        text = guardStatus,
-                        route = SettingsRoutes.RHYTHM_GUARD,
-                        isPrimary = true,
-                        riskLevel = if (rhythmGuardMode == "OFF") null else currentRiskLevel,
-                        fillProgress = if (rhythmGuardMode == "OFF") null else progress
-                    )
-                )
-            }
-
-            if (isLocalMode && !autoBackupEnabled) {
-                val backupText = if (lastBackupTimestamp <= 0L) {
-                    "No backup saved yet — enable auto backup to protect playlists and settings"
-                } else {
-                    "Auto backup is off — enable scheduled backups to keep changes safe"
-                }
-                add(
-                    SettingsTipData(
-                        icon = MaterialSymbolIcon("backup"),
-                        title = context.getString(R.string.settings_backup_restore),
-                        text = backupText,
-                        route = SettingsRoutes.BACKUP_RESTORE
-                    )
-                )
-            }
-
-            if (isLocalMode && (!equalizerEnabled || !crossfade || !replayGain)) {
-                val offFeatures = buildList {
-                    if (!equalizerEnabled) add("Equalizer")
-                    if (!crossfade) add("Crossfade")
-                    if (!replayGain) add("ReplayGain")
-                }
-                add(
-                    SettingsTipData(
-                        icon = RhythmIcons.Equalizer,
-                        title = context.getString(R.string.settingsscreen_audio_equalizer),
-                        text = "${offFeatures.joinToString(", ")} ${if (offFeatures.size == 1) "is" else "are"} off — tune playback sound",
-                        route = if (!equalizerEnabled) SettingsRoutes.EQUALIZER else SettingsRoutes.PLAYBACK
-                    )
-                )
-            }
-
-            val enabledGestures = listOf(
-                gesturePlayerSwipeDismiss,
-                gesturePlayerSwipeUpQueue,
-                gesturePlayerSwipeTracks,
-                gestureArtworkDoubleTap
-            ).count { it }
-            if (enabledGestures < 4) {
-                add(
-                    SettingsTipData(
-                        icon = MaterialSymbolIcon("gesture"),
-                        title = context.getString(R.string.settings_gestures),
-                        text = "$enabledGestures of 4 player gestures enabled — configure swipe and tap controls",
-                        route = SettingsRoutes.GESTURES
-                    )
-                )
-            }
-
-            val playerSummary = when (playerThemeId) {
-                "EXPRESSIVE" -> {
-                    val styleLabel = if (playerAmbientBackdropEnabled) {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && agslFluidBackdropEnabled) {
-                            "Reactive ambient"
-                        } else {
-                            "Blur ambient"
-                        }
-                    } else {
-                        "Accent color"
-                    }
-                    "Expressive player active with $styleLabel backdrop"
-                }
-                else -> "Infinity player active with living ambient backdrop"
-            }
-            add(
-                SettingsTipData(
-                    icon = RhythmIcons.MusicNote,
-                    title = context.getString(R.string.settings_player_customization),
-                    text = playerSummary,
-                    route = SettingsRoutes.PLAYER_CUSTOMIZATION
-                )
-            )
-
-            if (isLocalMode && manualLibraryScanOnly) {
-                add(
-                    SettingsTipData(
-                        icon = RhythmIcons.Folder,
-                        title = context.getString(R.string.settings_media_scan),
-                        text = "Manual library scan active — pull to refresh or use Scan Now",
-                        route = SettingsRoutes.MEDIA_SCAN
-                    )
-                )
-            }
-
-            if (!updatesEnabled) {
-                add(
-                    SettingsTipData(
-                        icon = RhythmIcons.Update,
-                        title = context.getString(R.string.cd_app_updates),
-                        text = "Automatic update checks are paused",
-                        route = SettingsRoutes.UPDATES
-                    )
-                )
-            }
-
-            if (isLocalMode && (hourOfDay >= 21 || hourOfDay <= 4)) {
-                add(
-                    SettingsTipData(
-                        icon = RhythmIcons.AccessTime,
-                        title = context.getString(R.string.settings_sleep_timer_search),
-                        text = "Late listening — set a timer to fade out playback automatically",
-                        route = SettingsRoutes.SLEEP_TIMER
-                    )
-                )
-            }
-        }.take(6)
-    }
-
-    if (tips.isNotEmpty()) {
-        SettingsTipsCarousel(
-            tips = tips,
-            onTipClick = { tip -> tip.route?.let { onNavigateTo(it) } },
-            modifier = modifier
-        )
-    }
-}
-
-@OptIn(ExperimentalAnimationApi::class)
-@Composable
-fun SettingsTipsCarousel(
-    tips: List<SettingsTipData>,
-    onTipClick: (SettingsTipData) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (tips.isEmpty()) return
-
-    val pagerState = rememberPagerState { tips.size }
-    val palette = InfinityTokens.palette()
-    val view = androidx.compose.ui.platform.LocalView.current
-    val coroutineScope = rememberCoroutineScope()
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth(),
-            pageSpacing = 12.dp,
-        ) { page ->
-            val tip = tips[page]
-            val indicatorColor = when (tip.riskLevel) {
-                RhythmGuardRiskLevel.LOW -> Color(0xFF4CAF50)
-                RhythmGuardRiskLevel.MODERATE -> Color(0xFFFF9800)
-                RhythmGuardRiskLevel.HIGH -> Color(0xFFFF5722)
-                RhythmGuardRiskLevel.SEVERE -> MaterialTheme.colorScheme.error
-                null -> palette.accent
-            }
-            InfinitySurface(
-                variant = InfinitySurfaceVariant.CARD,
-                shape = RoundedCornerShape(InfinityTokens.RadiusCard),
-                customTint = if (tip.isPrimary) {
-                    indicatorColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f)
-                } else {
-                    palette.fillCard
-                },
-                borderWidth = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        performInfinityHaptic(view, InfinityHapticKind.TICK)
-                        onTipClick(tip)
-                    },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(indicatorColor.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = tip.icon,
-                                contentDescription = null,
-                                tint = indicatorColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = tip.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.foreground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = tip.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.mutedForeground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 16.sp,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (palette.isDark) Color.White.copy(alpha = 0.08f)
-                                    else Color(0xFF101218).copy(alpha = 0.06f)
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon("chevron_right"),
-                                contentDescription = null,
-                                tint = palette.foreground.copy(alpha = 0.72f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    if (tip.fillProgress != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (palette.isDark) Color.White.copy(alpha = 0.10f)
-                                    else Color(0xFF101218).copy(alpha = 0.08f)
-                                ),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(tip.fillProgress.coerceIn(0.04f, 1f))
-                                    .clip(CircleShape)
-                                    .background(indicatorColor),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (tips.size > 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(tips.size) { index ->
-                    val active = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .height(5.dp)
-                            .width(if (active) 18.dp else 5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (active) palette.primary else palette.foreground.copy(alpha = 0.22f)
-                            )
-                            .clickable {
-                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                            },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalAnimationApi::class)
-@Composable
-fun RowScope.SettingsTipCard(
-    tip: SettingsTipData,
-    dist: Float,
-    isToTheLeft: Boolean,
-    interactionSource: MutableInteractionSource,
-    containerColor: Color,
-    cornerRadius: Dp,
-    modifier: Modifier = Modifier,
-    motionSpec: SpringSpec<Float>,
-    onClick: () -> Unit
-) {
-    val isFocused = dist < 0.6f
-    val isPrimary = tip.isPrimary
-    val contentColor = if (isPrimary) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    val iconColor = if (isPrimary) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.secondary
-    }
-
-    // Use health status directly for icon background if available, looks much cleaner than partial filling!
-    val indicatorColor = if (tip.riskLevel != null) {
-        when (tip.riskLevel) {
-            RhythmGuardRiskLevel.LOW -> Color(0xFF4CAF50)
-            RhythmGuardRiskLevel.MODERATE -> Color(0xFFFF9800)
-            RhythmGuardRiskLevel.HIGH -> Color(0xFFFF5722)
-            RhythmGuardRiskLevel.SEVERE -> MaterialTheme.colorScheme.error
-        }
-    } else null
-
-    Card(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            ),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(cornerRadius)
-    ) {
-        AnimatedContent(
-            targetState = isFocused,
-            transitionSpec = {
-                val springSpec = spring<IntOffset>(
-                    stiffness = motionSpec.stiffness,
-                    dampingRatio = motionSpec.dampingRatio
-                )
-
-                val slideIn = if (targetState) {
-                    slideInHorizontally(animationSpec = springSpec) { if (isToTheLeft) -it else it }
-                } else {
-                    slideInHorizontally(animationSpec = springSpec) { if (isToTheLeft) it else -it }
-                }
-
-                val slideOut = if (targetState) {
-                    slideOutHorizontally(animationSpec = springSpec) { if (isToTheLeft) it else -it }
-                } else {
-                    slideOutHorizontally(animationSpec = springSpec) { if (isToTheLeft) -it else it }
-                }
-
-                (fadeIn(animationSpec = spring(stiffness = motionSpec.stiffness, dampingRatio = motionSpec.dampingRatio)) + slideIn +
-                    scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = motionSpec.stiffness, dampingRatio = motionSpec.dampingRatio)))
-                    .togetherWith(
-                        fadeOut(animationSpec = spring(stiffness = motionSpec.stiffness, dampingRatio = motionSpec.dampingRatio)) + slideOut +
-                            scaleOut(targetScale = 0.92f, animationSpec = spring(stiffness = motionSpec.stiffness, dampingRatio = motionSpec.dampingRatio))
-                    )
-            },
-            label = "TipCardContentTransition",
-            modifier = Modifier.fillMaxSize()
-        ) { focused ->
-            if (focused) {
-                // Card content layout (icon row, title, description) minus the close button
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = tip.icon,
-                            contentDescription = null,
-                            tint = indicatorColor ?: iconColor,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = tip.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = tip.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor.copy(alpha = 0.85f),
-                        lineHeight = 18.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isToTheLeft)
-                            MaterialSymbolIcon("chevron_left")
-                        else
-                            MaterialSymbolIcon("chevron_right"),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = contentColor.copy(alpha = 0.6f)
-                    )
-                }
-            }
-        }
-    }
 }

@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
@@ -365,21 +366,15 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
         )
     }
     CollapsibleHeaderScreen(
+        settingsBackdrop = true,
         title = context.getString(R.string.settings_rhythm_guard),
         showBackButton = true,
         onBackClick = onBackClick,
         headerContent = {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isRhythmGuardEnabled)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-                    else
-                        MaterialTheme.colorScheme.surfaceContainer
-                ),
-                shape = ActiveItemShape,
+            OxytocinSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Row(
@@ -464,7 +459,6 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -500,10 +494,8 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
 
             if (isRhythmGuardEnabled) {
                 item {
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -587,10 +579,8 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                     }
 
                     item {
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -1030,10 +1020,8 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Card(
+                            OxytocinSettingsPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
@@ -1090,10 +1078,8 @@ fun RhythmGuardSettingsScreen(onBackClick: () -> Unit) {
                     }
 
                     item {
-                        Card(
+                        OxytocinSettingsPanel(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f))
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
@@ -1506,14 +1492,10 @@ fun BackupRestoreSectionPickerBottomSheet(
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp)
             ) {
-                    Card(
+                    OxytocinSettingsPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
                     ) {
                         Row(
                             modifier = Modifier
@@ -1814,15 +1796,8 @@ fun RhythmGuardHeroCard(
         RhythmGuardOverallHealthLevel.COOLDOWN -> MaterialTheme.colorScheme.secondary
         RhythmGuardOverallHealthLevel.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Card(
+    OxytocinSettingsPanel(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isEnabled)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-            else
-                MaterialTheme.colorScheme.surfaceContainer
-        ),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
@@ -1942,10 +1917,8 @@ private fun RhythmGuardTrendCard(
         label = "GuardTrendProgress"
     )
 
-    Card(
+    OxytocinSettingsPanel(
         modifier = modifier,
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

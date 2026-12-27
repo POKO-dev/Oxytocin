@@ -95,10 +95,13 @@ enum class InfinityTextureTarget {
 }
 
 val LocalInfinityHazeState = compositionLocalOf<HazeState?> { null }
+// A Haze source can only be sampled from the Android window that owns it.
+val LocalInfinityHazeWindow = compositionLocalOf<android.view.View?> { null }
 val LocalInfinityClarity = compositionLocalOf { 1f }
 val LocalInfinityBlurEnabled = compositionLocalOf { true }
 val LocalSakuraPinkTheme = compositionLocalOf { false }
 val LocalEnhancedTexturesEnabled = compositionLocalOf { false }
+val LocalButtonGlow = compositionLocalOf { false }
 val LocalEnhancedTexturesScope = compositionLocalOf { "ENTIRE_APP" }
 
 @Immutable
@@ -196,7 +199,12 @@ object InfinityTokens {
             else -> lerp(Color.White, colorScheme.surfaceContainer, 0.22f)
         }
 
-        val fallbackCard = lerp(bg, surfaceTinted, if (isDark) 0.82f else 0.90f).copy(alpha = 0.94f)
+        // Keep grouped glass visible over pure-black AMOLED backgrounds while
+        // retaining the darker bar and control colors.
+        val cardTint = if (isDark && !isSakura) {
+            lerp(surfaceTinted, InfinityColors.ObsidianContainerHigh, 0.42f)
+        } else surfaceTinted
+        val fallbackCard = lerp(bg, cardTint, if (isDark) 0.82f else 0.90f).copy(alpha = 0.94f)
         val fallbackBar = lerp(bg, surfaceTinted, if (isDark) 0.88f else 0.92f).copy(alpha = 0.96f)
         val fallbackSheet = lerp(bg, surfaceTinted, if (isDark) 0.24f else 0.08f).copy(alpha = 0.98f)
         val primaryCol = colorScheme.primary
@@ -224,7 +232,7 @@ object InfinityTokens {
             onPrimary = colorScheme.onPrimary,
             accent = accentCol,
             danger = dangerCol,
-            fillCard = surfaceTinted.copy(alpha = cardAlpha.coerceIn(0.42f, 0.94f)),
+            fillCard = cardTint.copy(alpha = cardAlpha.coerceIn(0.42f, 0.94f)),
             fillBar = surface.copy(alpha = barAlpha.coerceIn(0.38f, 0.92f)),
             fillSheet = lerp(bg, surfaceTinted, if (isDark) 0.22f else 0.08f).copy(alpha = sheetAlpha),
             fillControl = surfaceTinted.copy(alpha = controlAlpha.coerceIn(0.36f, 0.90f)),

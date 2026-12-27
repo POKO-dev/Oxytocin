@@ -47,7 +47,6 @@ import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHea
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
-import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
@@ -92,13 +91,8 @@ fun AboutScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-        InfinityAmbientHeaderGlow(
-            modifier = Modifier.fillMaxWidth(),
-            depth = 240.dp,
-            peakAlpha = 0.22f,
-        )
-
         CollapsibleHeaderScreen(
+        settingsBackdrop = true,
             title = "About",
             showBackButton = true,
             onBackClick = onBackClick,
