@@ -39,11 +39,13 @@ internal fun Modifier.oxytocinQuickActionsGlass(
     shape: Shape,
     hazeState: HazeState?,
     chromeTint: Color,
+    textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
 ): Modifier = infinitySurfaceModifier(
     variant = InfinitySurfaceVariant.SHEET,
     shape = shape,
     hazeState = hazeState,
     customTint = chromeTint.copy(alpha = 0.58f),
+    textureTarget = textureTarget,
 )
 
 /**
@@ -51,7 +53,7 @@ internal fun Modifier.oxytocinQuickActionsGlass(
  * Uses `drawOutline` with a smooth 4-stop ease-out gradient fading to `topLight.copy(alpha = 0f)`
  * (matching ColorSpace in HDR and SDR so `LinearGradient` never crashes on wide-gamut panels).
  *
- * - Bottom bar, mini-player & Search circle (`BOTTOM_BAR`): wraps continuously around the rounded
+ * - Dock controls and player quality badge (`BOTTOM_BAR`): wraps continuously around the rounded
  *   pill/circle shoulders and dissolves cleanly before reaching the vertical sides or bottom.
  * - Cards & sheets outside the bottom bar: subtle architectural diagonal sheen + whisper-soft
  *   curved top-corner bevel (distinct from the bright dock glass).
@@ -94,7 +96,7 @@ fun Modifier.oxytocinGlassSheen(
 
             when {
                 isBottomDock -> {
-                    // Bottom bar, mini-player & Search circle — continuous curved shoulder wrap
+                    // Dock controls and player quality badge — continuous curved shoulder wrap
                     val strokePx = if (isCircular) {
                         2.3.dp.toPx()
                     } else {

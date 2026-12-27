@@ -61,6 +61,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
@@ -92,6 +94,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -554,23 +557,50 @@ fun ThemeCustomizationSettingsScreen(
                                         icon = MaterialSymbolIcon("layers"),
                                         title = { Text("Texture Scope") },
                                         description = {
-                                            Column {
-                                                Text(
-                                                    text = "Choose where textures appear",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                InfinitySegmentedRail(
-                                                    items = listOf(
-                                                        InfinitySegmentItem("ENTIRE_APP", "Whole App"),
-                                                        InfinitySegmentItem("BOTTOM_BAR", "Bottom Bar"),
-                                                    ),
-                                                    selected = enhancedTexturesScope,
-                                                    onSelect = appSettings::setEnhancedTexturesScope,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    fullWidth = true,
-                                                )
+                                            val palette = InfinityTokens.palette()
+                                            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                                                listOf(
+                                                    "ENTIRE_APP" to "Whole App",
+                                                    "BOTTOM_BAR" to "Bottom Bar and Quality Badge",
+                                                ).forEach { (scope, label) ->
+                                                    val selected = scope == enhancedTexturesScope
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 48.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .selectable(
+                                                                selected = selected,
+                                                                role = Role.RadioButton,
+                                                                onClick = {
+                                                                    if (!selected) {
+                                                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                                                        appSettings.setEnhancedTexturesScope(scope)
+                                                                    }
+                                                                },
+                                                            )
+                                                            .padding(vertical = 8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Text(
+                                                            text = label,
+                                                            modifier = Modifier.weight(1f),
+                                                            color = if (selected) palette.foreground else palette.mutedForeground,
+                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        )
+                                                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                                                            if (selected) {
+                                                                Icon(
+                                                                    icon = RhythmIcons.Check,
+                                                                    contentDescription = null,
+                                                                    tint = palette.foreground,
+                                                                    size = 18.dp,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     )

@@ -865,7 +865,12 @@ fun OxytocinAudioQualityBadge(
         modifier = modifier
             .then(
                 if (quickActionsTint != null) {
-                    Modifier.oxytocinQuickActionsGlass(shape, hazeState, quickActionsTint)
+                    Modifier.oxytocinQuickActionsGlass(
+                        shape = shape,
+                        hazeState = hazeState,
+                        chromeTint = quickActionsTint,
+                        textureTarget = InfinityTextureTarget.BOTTOM_BAR,
+                    )
                 } else {
                     Modifier.clip(shape).background(resolved.bgTint, shape)
                         .oxytocinGlassSheen(shape = shape, subtle = true)
