@@ -83,8 +83,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,6 +133,7 @@ import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.lyrics.MochyInfinityLyricsView
+import chromahub.rhythm.app.shared.presentation.components.player.FullPlayerRuntimePolicy
 import chromahub.rhythm.app.shared.presentation.components.lyrics.MochyMiniLyricsTicker
 import chromahub.rhythm.app.shared.presentation.components.player.CanvasArtworkPlayer
 import chromahub.rhythm.app.shared.presentation.components.player.OxytocinSpatialStageSheet
@@ -274,6 +277,9 @@ fun InfinityPlayerScreen(
     val playerOpen by remember(expansionFractionProvider) {
         derivedStateOf { expansionFractionProvider() > 0.5f }
     }
+    val isPlayerVisible by remember(expansionFractionProvider) {
+        derivedStateOf { expansionFractionProvider() > 0.01f }
+    }
     LaunchedEffect(playerOpen) {
         if (!playerOpen) {
             isCleanFullScreenMode = false
@@ -297,8 +303,30 @@ fun InfinityPlayerScreen(
     BackHandler(enabled = hideStatusBar) { isCleanFullScreenMode = false }
 
     var artLoadFailed by remember(song?.id) { mutableStateOf(false) }
-    var swipeDismissDragY by remember { mutableFloatStateOf(0f) }
-    var horizontalSwipeOffset by remember { mutableFloatStateOf(0f) }
+    val swipeDismissAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    val horizontalSwipeAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    val horizVelocityTracker = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
+    val dismissVelocityTracker = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
+    var isDraggingHoriz by remember { mutableStateOf(false) }
+    var isDraggingDismiss by remember { mutableStateOf(false) }
+    var liveHorizVelX by remember { mutableFloatStateOf(0f) }
+    var liveDismissVelY by remember { mutableFloatStateOf(0f) }
+    var horizDragTick by remember { mutableIntStateOf(0) }
+    var dismissDragTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isDraggingHoriz, horizDragTick) {
+        if (isDraggingHoriz) {
+            kotlinx.coroutines.delay(64L)
+            liveHorizVelX = 0f
+        }
+    }
+    LaunchedEffect(isDraggingDismiss, dismissDragTick) {
+        if (isDraggingDismiss) {
+            kotlinx.coroutines.delay(64L)
+            liveDismissVelY = 0f
+        }
+    }
+    val swipeScope = rememberCoroutineScope()
+    val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
     var trackSwitchDirection by remember { mutableIntStateOf(1) }
     var canvasAspectRatio by remember(song?.id, canvasArtwork?.preferredAnimationUrl) { mutableFloatStateOf(0f) }
 
@@ -370,8 +398,8 @@ fun InfinityPlayerScreen(
     val baseTimeMs = musicViewModel?.currentPositionMs?.collectAsState()?.value
         ?: (progressValue * totalTimeMs).toLong()
     var liveLyricTimeMs by remember(song?.id) { mutableStateOf(baseTimeMs) }
-    LaunchedEffect(isPlaying, showInlineLyricsPeek, lyrics, song?.id) {
-        if (!isPlaying) {
+    LaunchedEffect(isPlaying, isPlayerVisible, showInlineLyricsPeek, lyrics, song?.id) {
+        if (!isPlaying || !isPlayerVisible) {
             liveLyricTimeMs = musicViewModel?.currentPositionSnapshot() ?: baseTimeMs
             return@LaunchedEffect
         }
@@ -492,7 +520,7 @@ fun InfinityPlayerScreen(
 
     val swipeDismissThresholdPx = with(density) { 108.dp.toPx() }
     val swipeTrackThresholdPx = with(density) { 78.dp.toPx() }
-    val dismissFraction = (swipeDismissDragY / (swipeDismissThresholdPx * 2.2f)).coerceIn(0f, 1f)
+    val dismissFraction = (swipeDismissAnim.value / (swipeDismissThresholdPx * 2.2f)).coerceIn(0f, 1f)
     val dismissCornerRadius by animateDpAsState(
         targetValue = if (dismissFraction > 0.02f) (28.dp * dismissFraction + 8.dp) else 0.dp,
         animationSpec = spring(
@@ -523,13 +551,19 @@ fun InfinityPlayerScreen(
                     val s = 1f - dismissFraction * 0.055f
                     scaleX = s
                     scaleY = s
-                    translationY = swipeDismissDragY * 0.42f
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dismissFraction > 0.05f) {
-                        val r = dismissFraction * 8f * this.density
-                        renderEffect = RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP).asComposeRenderEffect()
-                    } else {
-                        renderEffect = null
-                    }
+                    translationY = swipeDismissAnim.value * 0.42f
+                    val vy = if (isDraggingDismiss) liveDismissVelY else if (swipeDismissAnim.isRunning) swipeDismissAnim.velocity else 0f
+                    val (_, blurY) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                        .computeDirectionalBlurPx(
+                            velocityXPxPerSec = 0f,
+                            velocityYPxPerSec = vy,
+                            density = this.density,
+                            maxBlurDp = 2.8f,
+                            reducedMotion = reducedMotion,
+                        )
+                    val dragBlur = if (!reducedMotion && dismissFraction > 0.05f) dismissFraction * 4.5f * this.density else 0f
+                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                        .directional(0f, maxOf(blurY, dragBlur), Shader.TileMode.CLAMP)
                 }
                 .clip(RoundedCornerShape(topStart = safeDismissCorner, topEnd = safeDismissCorner))
                 .background(animatedDeep)
@@ -537,18 +571,40 @@ fun InfinityPlayerScreen(
                     if (swipeToDismissEnabled && !showQuickActions && !lyricsVisible) {
                         Modifier.pointerInput(Unit) {
                             detectVerticalDragGestures(
+                                onDragStart = {
+                                    isDraggingDismiss = true
+                                    dismissVelocityTracker.resetTracking()
+                                    liveDismissVelY = 0f
+                                },
                                 onDragEnd = {
-                                    if (swipeDismissDragY > swipeDismissThresholdPx) {
+                                    val vy = dismissVelocityTracker.calculateVelocity().y
+                                    isDraggingDismiss = false
+                                    liveDismissVelY = 0f
+                                    if (swipeDismissAnim.value > swipeDismissThresholdPx || vy > 1200f) {
                                         performInfinityHaptic(view, InfinityHapticKind.TICK)
                                         onBack()
                                     }
-                                    swipeDismissDragY = 0f
+                                    swipeScope.launch {
+                                        swipeDismissAnim.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vy * 0.35f)
+                                    }
                                 },
-                                onDragCancel = { swipeDismissDragY = 0f },
+                                onDragCancel = {
+                                    isDraggingDismiss = false
+                                    liveDismissVelY = 0f
+                                    swipeScope.launch {
+                                        swipeDismissAnim.animateTo(0f, InfinityMotion.settleSpring())
+                                    }
+                                },
                                 onVerticalDrag = { change, dragAmount ->
-                                    if (dragAmount > 0f || swipeDismissDragY > 0f) {
+                                    if (dragAmount > 0f || swipeDismissAnim.value > 0f) {
                                         change.consume()
-                                        swipeDismissDragY = (swipeDismissDragY + dragAmount).coerceAtLeast(0f)
+                                        val next = (swipeDismissAnim.value + dragAmount).coerceAtLeast(0f)
+                                        dismissVelocityTracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(0f, next))
+                                        liveDismissVelY = dismissVelocityTracker.calculateVelocity().y
+                                        dismissDragTick++
+                                        swipeScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                            swipeDismissAnim.snapTo(next)
+                                        }
                                     }
                                 },
                             )
@@ -560,12 +616,16 @@ fun InfinityPlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = playerHazeState),
+                    .then(if (isPlayerVisible) Modifier.hazeSource(state = playerHazeState) else Modifier),
             ) {
                 // Layer 1: Living 4x4 AGSL Ambient Backdrop
                 InfinityLivingAmbientBackdrop(
                     palette = ambientPalette,
-                    running = isPlaying || lyricsVisible,
+                    running = FullPlayerRuntimePolicy.shouldRunAmbientEffects(
+                        backdropEnabled = true,
+                        isSheetVisible = isPlayerVisible,
+                        swipeToDismissEnabled = false,
+                    ) && (isPlaying || lyricsVisible),
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -615,25 +675,47 @@ fun InfinityPlayerScreen(
                                 if (gesturePlayerSwipeTracks) {
                                     Modifier.pointerInput(song?.id) {
                                         detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                isDraggingHoriz = true
+                                                horizVelocityTracker.resetTracking()
+                                                liveHorizVelX = 0f
+                                            },
                                             onDragEnd = {
+                                                val vx = horizVelocityTracker.calculateVelocity().x
+                                                isDraggingHoriz = false
+                                                liveHorizVelX = 0f
                                                 when {
-                                                    horizontalSwipeOffset < -swipeTrackThresholdPx -> {
+                                                    horizontalSwipeAnim.value < -swipeTrackThresholdPx || vx < -1200f -> {
                                                         trackSwitchDirection = 1
                                                         performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
                                                         skipWithPlayingLatch(onSkipNext)
                                                     }
-                                                    horizontalSwipeOffset > swipeTrackThresholdPx -> {
+                                                    horizontalSwipeAnim.value > swipeTrackThresholdPx || vx > 1200f -> {
                                                         trackSwitchDirection = -1
                                                         performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
                                                         skipWithPlayingLatch(onSkipPrevious)
                                                     }
                                                 }
-                                                horizontalSwipeOffset = 0f
+                                                swipeScope.launch {
+                                                    horizontalSwipeAnim.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.25f)
+                                                }
                                             },
-                                            onDragCancel = { horizontalSwipeOffset = 0f },
+                                            onDragCancel = {
+                                                isDraggingHoriz = false
+                                                liveHorizVelX = 0f
+                                                swipeScope.launch {
+                                                    horizontalSwipeAnim.animateTo(0f, InfinityMotion.settleSpring())
+                                                }
+                                            },
                                             onHorizontalDrag = { change, dragAmount ->
                                                 change.consume()
-                                                horizontalSwipeOffset += dragAmount
+                                                val next = horizontalSwipeAnim.value + dragAmount
+                                                horizVelocityTracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(next, 0f))
+                                                liveHorizVelX = horizVelocityTracker.calculateVelocity().x
+                                                horizDragTick++
+                                                swipeScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                                    horizontalSwipeAnim.snapTo(next)
+                                                }
                                             },
                                         )
                                     }
@@ -677,17 +759,28 @@ fun InfinityPlayerScreen(
                             targetState = highResArtworkUri to song?.title,
                             transitionSpec = {
                                 val sign = if (trackSwitchDirection >= 0) 1 else -1
-                                (fadeIn(tween(340, easing = InfinityMotion.EasePhysical)) +
-                                    slideInHorizontally(tween(360, easing = InfinityMotion.EasePhysical)) { (it * 0.08f * sign).toInt() } +
-                                    scaleIn(initialScale = 0.96f, animationSpec = tween(360))) togetherWith
-                                    (fadeOut(tween(240, easing = InfinityMotion.EaseExit)) +
-                                        slideOutHorizontally(tween(240)) { (-it * 0.08f * sign).toInt() } +
-                                        scaleOut(targetScale = 1.03f, animationSpec = tween(240)))
+                                (fadeIn(InfinityMotion.readingTween(320)) +
+                                    slideInHorizontally(InfinityMotion.readingTween(340)) { (it * 0.08f * sign).toInt() } +
+                                    scaleIn(initialScale = 0.96f, animationSpec = InfinityMotion.readingTween(340))) togetherWith
+                                    (fadeOut(tween(220, easing = InfinityMotion.EaseExit)) +
+                                        slideOutHorizontally(tween(220, easing = InfinityMotion.EaseExit)) { (-it * 0.08f * sign).toInt() } +
+                                        scaleOut(targetScale = 1.03f, animationSpec = tween(220, easing = InfinityMotion.EaseExit)))
                             },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    translationX = (horizontalSwipeOffset * 0.22f).coerceIn(-84f, 84f)
+                                    translationX = (horizontalSwipeAnim.value * 0.22f).coerceIn(-84f, 84f)
+                                    val vx = if (isDraggingHoriz) liveHorizVelX else if (horizontalSwipeAnim.isRunning) horizontalSwipeAnim.velocity else 0f
+                                    val (blurX, _) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                                        .computeDirectionalBlurPx(
+                                            velocityXPxPerSec = vx * 0.42f,
+                                            velocityYPxPerSec = 0f,
+                                            density = this.density,
+                                            maxBlurDp = 2.6f,
+                                            reducedMotion = reducedMotion,
+                                        )
+                                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                        .directional(blurX, 0f, Shader.TileMode.CLAMP)
                                 },
                             label = "np_art_switch",
                         ) { (artUri, artTitle) ->
@@ -725,8 +818,8 @@ fun InfinityPlayerScreen(
                             CanvasArtworkPlayer(
                                 primaryUrl = canvasArtwork.animated,
                                 fallbackUrl = canvasArtwork.videoUrl,
-                                isPlaying = isPlaying,
-                                alwaysPlay = true,
+                                isPlaying = isPlaying && isPlayerVisible,
+                                alwaysPlay = isPlayerVisible,
                                 onAspectRatioResolved = { ratio ->
                                     canvasAspectRatio = ratio
                                 },
@@ -1217,15 +1310,15 @@ fun InfinityPlayerScreen(
 
                         val playCorner by animateDpAsState(
                             targetValue = if (isPlaying || holdPlayingGlyph) 26.dp else 38.dp,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                            animationSpec = InfinityMotion.tactileSpring(),
                             label = "np_play_corner",
                         )
                         val safePlayCorner = playCorner.coerceAtLeast(0.dp)
                         val playSrc = remember { MutableInteractionSource() }
                         val playPressed by playSrc.collectIsPressedAsState()
                         val playScale by animateFloatAsState(
-                            targetValue = if (playPressed) 0.91f else 1f,
-                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+                            targetValue = if (playPressed) 0.92f else 1f,
+                            animationSpec = InfinityMotion.tapSpring(),
                             label = "np_play_scale",
                         )
                         val basePlayFill = lerp(Color.White.copy(alpha = 0.94f), animatedAccent, 0.16f)
@@ -1350,12 +1443,12 @@ fun InfinityPlayerScreen(
                                 tint = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text(
+                            OxytocinBlurAnimatedText(
                                 text = if (queueTotal > 0) "Up Next · ${queuePosition.coerceIn(1, queueTotal)} of $queueTotal" else "Up Next",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color.White,
                                 maxLines = 1,
+                                textAlign = TextAlign.Start,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
@@ -1404,12 +1497,12 @@ fun InfinityPlayerScreen(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
-                enter = fadeIn(InfinityMotion.fastTween()) +
-                    slideInVertically(InfinityMotion.tactileSpring()) { it / 4 } +
-                    scaleIn(initialScale = 0.94f),
+                enter = fadeIn(InfinityMotion.readingTween(190)) +
+                    slideInVertically(InfinityMotion.sheetSpring()) { it / 4 } +
+                    scaleIn(initialScale = 0.94f, animationSpec = InfinityMotion.dialogSpring()),
                 exit = fadeOut(InfinityMotion.fastTween()) +
                     slideOutVertically(InfinityMotion.fastTween()) { it / 4 } +
-                    scaleOut(targetScale = 0.94f),
+                    scaleOut(targetScale = 0.95f, animationSpec = InfinityMotion.fastTween()),
             ) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = 520.dp).oxytocinQuickActionsGlass(
@@ -1757,7 +1850,7 @@ private fun InfinityCapsuleSeekBar(
     var barWidthPx by remember { mutableFloatStateOf(1f) }
     val height by animateDpAsState(
         targetValue = if (isDragging) 14.dp else 8.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+        animationSpec = InfinityMotion.tapSpring(),
         label = "capsule_seek_h",
     )
     val clamped = progress.coerceIn(0f, 1f)

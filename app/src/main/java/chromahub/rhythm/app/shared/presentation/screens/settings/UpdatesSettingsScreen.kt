@@ -157,7 +157,8 @@ fun UpdatesSettingsScreen(onBackClick: () -> Unit) {
     val updaterViewModel: AppUpdaterViewModel = rememberAppUpdaterViewModel()
     val musicViewModel = rememberMusicViewModel()
     val isPlaying by musicViewModel.isPlaying.collectAsState()
-    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+    val occluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
+    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying, active = !occluded)
 
     val currentVersion by updaterViewModel.currentVersion.collectAsState()
     val latestVersion by updaterViewModel.latestVersion.collectAsState()

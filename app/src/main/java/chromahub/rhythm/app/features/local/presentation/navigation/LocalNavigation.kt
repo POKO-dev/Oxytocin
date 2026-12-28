@@ -1370,6 +1370,16 @@ private fun LocalNavigationContent(
     val bottomNavIconOnly by appSettings.bottomNavIconOnly.collectAsState()
     val respectAlbumOnPlay by appSettings.respectAlbumOnPlay.collectAsState()
 
+    val playerExpansionFraction = remember {
+        mutableFloatStateOf(if (currentRoute == Screen.Player.route) 1f else 0f)
+    }
+    val isPlayerOccluded by remember {
+        derivedStateOf { playerExpansionFraction.floatValue >= 0.985f }
+    }
+
+    CompositionLocalProvider(
+        chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded provides isPlayerOccluded,
+    ) {
     Scaffold(
         modifier = modifier,
         snackbarHost = {},
@@ -1450,16 +1460,13 @@ private fun LocalNavigationContent(
                         .align(Alignment.BottomCenter)
                 ) {
 
-                val playerExpansionFraction = remember {
-                    mutableFloatStateOf(if (currentRoute == Screen.Player.route) 1f else 0f)
-                }
                 // Global RhythmPlayerSheet
                 val showPlayerSheet = currentSong != null && (showMiniPlayer || currentRoute == Screen.Player.route)
                 if (showPlayerSheet) {
                     val bottomBarHeightPx = with(LocalDensity.current) { MusicDimensions.bottomNavigationHeight.roundToPx() }
                     RhythmPlayerSheet(
                         modifier = Modifier.zIndex(
-                            if (playerExpansionFraction.floatValue > 0.01f || currentRoute == Screen.Player.route) 2f else 1f
+                            if (playerExpansionFraction.floatValue > 0.005f || currentRoute == Screen.Player.route) 2f else 1f
                         ),
                         expansionState = playerExpansionFraction,
                         isExpanded = currentRoute == Screen.Player.route,
@@ -1639,7 +1646,7 @@ private fun LocalNavigationContent(
                         .zIndex(1f)
                         .graphicsLayer {
                             val p = playerExpansionFraction.floatValue.coerceIn(0f, 1f)
-                            alpha = (1f - p * 3.5f).coerceIn(0f, 1f)
+                            alpha = (1f - p * 3.8f).coerceIn(0f, 1f)
                             translationY = p * 28.dp.toPx()
                         },
                     enter = slideInVertically(
@@ -1829,16 +1836,21 @@ private fun LocalNavigationContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (localHaze != null) Modifier.hazeSource(state = localHaze) else Modifier)
+                .then(if (localHaze != null && !isPlayerOccluded) Modifier.hazeSource(state = localHaze) else Modifier)
         ) {
             val libraryPattern = Screen.Library.route
             val tabStateHolder = rememberSaveableStateHolder()
             val currentEntry by navController.currentBackStackEntryAsState()
             var initialTab by rememberSaveable { mutableStateOf(firstVisibleLibraryTab) }
+            var lastAppliedLibraryEntryId by rememberSaveable { mutableStateOf<String?>(null) }
             if (currentEntry?.destination?.route == libraryPattern) {
+                val entryId = currentEntry?.id
                 val requestedTab = currentEntry?.arguments?.getString("tab")
-                LaunchedEffect(requestedTab) {
-                    if (requestedTab != null) initialTab = libraryTabFromId(requestedTab)
+                LaunchedEffect(entryId, requestedTab) {
+                    if (!requestedTab.isNullOrBlank() && entryId != lastAppliedLibraryEntryId) {
+                        lastAppliedLibraryEntryId = entryId
+                        initialTab = libraryTabFromId(requestedTab)
+                    }
                 }
             }
             val showingHome = effectiveAnchorRoute == Screen.Home.route
@@ -1868,7 +1880,7 @@ private fun LocalNavigationContent(
                 tabStateHolder.SaveableStateProvider("home") {
                     PersistentLocalTab(
                         visible = showingHome || (showingSearch && lastRootTabRoute == Screen.Home.route),
-                        active = currentRoute == Screen.Home.route,
+                        active = currentRoute == Screen.Home.route && !isPlayerOccluded,
                         direction = -1,
                     ) {
                         HomeScreen(
@@ -2046,7 +2058,7 @@ private fun LocalNavigationContent(
                 tabStateHolder.SaveableStateProvider("library") {
                     PersistentLocalTab(
                         visible = showingLibrary || (showingSearch && lastRootTabRoute == libraryPattern),
-                        active = currentRoute == libraryPattern,
+                        active = currentRoute == libraryPattern && !isPlayerOccluded,
                         direction = 1,
                     ) {
                         LibraryScreen(
@@ -2319,7 +2331,14 @@ private fun LocalNavigationContent(
                     destinationReveal.animateTo(1f, InfinityMotion.baseTween())
                 }
             }
-            CompositionLocalProvider(LocalTabTitleReveal provides destinationReveal.asState()) {
+            val albumArtworkTransition = remember {
+                chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlbumArtworkTransitionController()
+            }
+            CompositionLocalProvider(
+                LocalTabTitleReveal provides destinationReveal.asState(),
+                chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition provides albumArtworkTransition,
+            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
@@ -4657,8 +4676,13 @@ private fun LocalNavigationContent(
                     }
                 }
             }
+            chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlbumArtworkTransitionOverlay(
+                controller = albumArtworkTransition,
+            )
+            }
             }
         }
+    }
     }
 
     // Queue action dialog - show at top level
@@ -4759,6 +4783,7 @@ private fun PersistentLocalTab(
     direction: Int,
     content: @Composable () -> Unit,
 ) {
+    val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
     val revealState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = if (visible) InfinityMotion.travelTween() else InfinityMotion.baseTween(),
@@ -4783,6 +4808,12 @@ private fun PersistentLocalTab(
                     translationX = direction * (1f - reveal) * 23.dp.toPx()
                     scaleX = 0.986f + 0.014f * reveal
                     scaleY = scaleX
+                    val unsettled = (1f - reveal).coerceIn(0f, 1f)
+                    val blurX = if (!reducedMotion && unsettled in 0.04f..0.96f) {
+                        kotlin.math.sin(unsettled * kotlin.math.PI).toFloat() * 2.4f * density
+                    } else 0f
+                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                        .directional(blurX, 0f, android.graphics.Shader.TileMode.CLAMP)
                 },
         ) {
             content()

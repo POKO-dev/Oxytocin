@@ -10,8 +10,11 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -597,21 +600,24 @@ fun OxytocinSpringIconButton(
  */
 internal val LocalTabTitleReveal = compositionLocalOf<State<Float>?> { null }
 
-private fun GraphicsLayerScope.applyTextMotionBlur(progress: Float) {
-    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.05f) {
-        val radius = (progress * 3.2f * density).coerceAtLeast(0.01f)
-        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL)
-            .asComposeRenderEffect()
-    } else null
+private fun GraphicsLayerScope.applyTextMotionBlur(radiusPx: Float, reducedMotion: Boolean) {
+    renderEffect = if (reducedMotion) null else OxytocinMotionBlurCache.isotropicDecal(radiusPx)
 }
 
 @Composable
 internal fun Modifier.oxytocinTabTitleMotion(): Modifier {
     val reveal = LocalTabTitleReveal.current ?: return this
+    val reducedMotion = LocalOxytocinReducedMotion.current
     return graphicsLayer {
-        val unsettled = 1f - reveal.value
-        translationY = unsettled * 3.dp.toPx()
-        applyTextMotionBlur(unsettled)
+        clip = false
+        val unsettled = (1f - reveal.value).coerceIn(0f, 1f)
+        if (!reducedMotion) {
+            translationY = unsettled * 3.dp.toPx()
+            applyTextMotionBlur(unsettled * 3.0f * density, reducedMotion = false)
+        } else {
+            translationY = 0f
+            renderEffect = null
+        }
     }
 }
 
@@ -627,26 +633,12 @@ fun OxytocinBlurAnimatedText(
     direction: Int = 1,
     durationMs: Int = 240,
 ) {
-    val blurProgress = remember { Animatable(0f) }
     val tabReveal = LocalTabTitleReveal.current
-    var hasRenderedOnce by remember { mutableStateOf(false) }
-    val enterDur = durationMs.coerceAtLeast(180)
-    LaunchedEffect(text) {
-        if (!hasRenderedOnce) {
-            hasRenderedOnce = true
-            blurProgress.snapTo(0f)
-            return@LaunchedEffect
-        }
-        blurProgress.snapTo(1f)
-        blurProgress.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(
-                durationMillis = enterDur,
-                delayMillis = 65,
-                easing = InfinityMotion.EasePhysical,
-            ),
-        )
-    }
+    val reducedMotion = LocalOxytocinReducedMotion.current
+    val animatorScale = LocalOxytocinAnimatorScale.current
+    val exitDur = InfinityMotion.resolveDuration(85, animatorScale, minMs = 0)
+    val enterDelay = if (exitDur == 0) 0 else InfinityMotion.resolveDuration(92, animatorScale, minMs = exitDur + 4)
+    val enterDur = InfinityMotion.resolveDuration(durationMs.coerceIn(180, 300), animatorScale, minMs = 0)
 
     val align = when (textAlign) {
         TextAlign.Center -> Alignment.Center
@@ -658,30 +650,54 @@ fun OxytocinBlurAnimatedText(
         targetState = text,
         contentAlignment = align,
         transitionSpec = {
-            val slideSign = if (direction >= 0) 1 else -1
-            val exitDur = 85
-            val transform: ContentTransform = (
-                fadeIn(tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical)) +
-                    slideInVertically(tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical)) { h ->
-                        (h * 0.16f * slideSign).toInt()
+            if (reducedMotion || (exitDur == 0 && enterDur == 0)) {
+                ContentTransform(
+                    targetContentEnter = fadeIn(tween(durationMillis = if (enterDur == 0) 0 else 75)),
+                    initialContentExit = fadeOut(tween(durationMillis = if (exitDur == 0) 0 else 75)),
+                    sizeTransform = SizeTransform(clip = false),
+                )
+            } else {
+                val slideSign = if (direction >= 0) 1 else -1
+                val incoming = fadeIn(tween(enterDur, delayMillis = enterDelay, easing = InfinityMotion.EasePhysical)) +
+                    slideInVertically(tween(enterDur, delayMillis = enterDelay, easing = InfinityMotion.EasePhysical)) { h ->
+                        (h * 0.14f * slideSign).toInt()
                     } +
                     scaleIn(
                         initialScale = 0.99f,
-                        animationSpec = tween(enterDur, delayMillis = 70, easing = InfinityMotion.EasePhysical),
+                        animationSpec = tween(enterDur, delayMillis = enterDelay, easing = InfinityMotion.EasePhysical),
                     )
-                ) togetherWith (
-                fadeOut(tween(exitDur, easing = InfinityMotion.EaseExit)) +
+                val outgoing = fadeOut(tween(exitDur, easing = InfinityMotion.EaseExit)) +
                     slideOutVertically(tween(exitDur, easing = InfinityMotion.EaseExit)) { h ->
-                        (-h * 0.14f * slideSign).toInt()
+                        (-h * 0.12f * slideSign).toInt()
                     }
+                ContentTransform(
+                    targetContentEnter = incoming,
+                    initialContentExit = outgoing,
+                    sizeTransform = SizeTransform(clip = false),
                 )
-            transform
+            }
         },
-        modifier = modifier.graphicsLayer {
-            applyTextMotionBlur(maxOf(blurProgress.value, 1f - (tabReveal?.value ?: 1f)))
-        },
+        modifier = modifier,
         label = "oxytocin_blur_text",
     ) { value ->
+        val childBlurDp by transition.animateFloat(
+            transitionSpec = {
+                when {
+                    reducedMotion || (exitDur == 0 && enterDur == 0) -> tween(0)
+                    targetState == EnterExitState.PostExit -> tween(exitDur, easing = InfinityMotion.EaseExit)
+                    initialState == EnterExitState.PreEnter && targetState == EnterExitState.Visible ->
+                        tween(enterDur, delayMillis = enterDelay, easing = InfinityMotion.EasePhysical)
+                    else -> tween(InfinityMotion.DUR_FAST, easing = InfinityMotion.EaseStandard)
+                }
+            },
+            label = "oxytocin_blur_text_child_radius",
+        ) { state ->
+            when (state) {
+                EnterExitState.PreEnter -> 3.4f
+                EnterExitState.PostExit -> 3.2f
+                EnterExitState.Visible -> 0f
+            }
+        }
         Text(
             text = value,
             style = style,
@@ -689,6 +705,12 @@ fun OxytocinBlurAnimatedText(
             maxLines = maxLines,
             overflow = overflow,
             textAlign = textAlign,
+            modifier = Modifier.graphicsLayer {
+                clip = false
+                val tabUnsettled = (1f - (tabReveal?.value ?: 1f)).coerceIn(0f, 1f)
+                val blurPx = maxOf(childBlurDp * density, tabUnsettled * 3.0f * density)
+                applyTextMotionBlur(blurPx, reducedMotion)
+            },
         )
     }
 }

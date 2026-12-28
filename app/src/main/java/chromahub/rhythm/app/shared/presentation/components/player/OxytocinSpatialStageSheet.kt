@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
@@ -182,14 +183,28 @@ fun OxytocinSpatialStageSheet(
                 ),
             )
         }
+        val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 18.dp)
-                .offset { IntOffset(0, dragOffset.value.roundToInt()) },
+                .offset { IntOffset(0, dragOffset.value.roundToInt()) }
+                .graphicsLayer {
+                    val vy = if (dragOffset.isRunning) dragOffset.velocity else 0f
+                    val (_, blurY) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                        .computeDirectionalBlurPx(
+                            velocityXPxPerSec = 0f,
+                            velocityYPxPerSec = vy,
+                            density = this.density,
+                            maxBlurDp = 2.2f,
+                            reducedMotion = reducedMotion,
+                        )
+                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                        .directional(0f, blurY, android.graphics.Shader.TileMode.CLAMP)
+                },
             enter = slideInVertically(InfinityMotion.sheetSpring()) { (it * 0.28f).roundToInt() } +
-                fadeIn(InfinityMotion.baseTween()),
+                fadeIn(InfinityMotion.readingTween(200)),
             exit = slideOutVertically(InfinityMotion.fastTween()) { (it * 0.24f).roundToInt() } +
                 fadeOut(InfinityMotion.fastTween()),
         ) {
@@ -345,7 +360,7 @@ fun OxytocinSpatialStageSheet(
                                 renderer.telemetry = telemetry
                                 renderer.isPlaying = isPlaying
                                 renderer.draggingListener = draggingListener
-                                renderer.accentRgb = floatArrayOf(palette.accent.red, palette.accent.green, palette.accent.blue)
+                                renderer.setAccentRgb(palette.accent.red, palette.accent.green, palette.accent.blue)
                                 renderer.hdrHeadroom = stageHdrHeadroom
 
                                 val cornerPx = with(density) { 24.dp.toPx() }
@@ -361,13 +376,36 @@ fun OxytocinSpatialStageSheet(
                                 LaunchedEffect(glView, stageHdrHeadroom) {
                                     glView.updateHdrHeadroom(stageHdrHeadroom)
                                 }
+                                LaunchedEffect(
+                                    glView,
+                                    isPlaying,
+                                    draggingListener,
+                                    glMode,
+                                    camYaw,
+                                    camPitch,
+                                    pov,
+                                    isSpatialTrack,
+                                    palette.accent,
+                                    telemetry,
+                                ) {
+                                    glView.wakeRenderLoop(continuous = isPlaying || draggingListener)
+                                }
 
+                                var isStageForeground by remember(lifecycleOwner) {
+                                    mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                                }
                                 DisposableEffect(lifecycleOwner, glView) {
-                                    OxytocinAudioTelemetry.acquireObserver()
                                     val obs = LifecycleEventObserver { _, event ->
                                         when (event) {
-                                            Lifecycle.Event.ON_RESUME -> glView.onResume()
-                                            Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                                            Lifecycle.Event.ON_RESUME -> {
+                                                isStageForeground = true
+                                                glView.onResume()
+                                                glView.wakeRenderLoop(continuous = isPlaying || draggingListener)
+                                            }
+                                            Lifecycle.Event.ON_PAUSE -> {
+                                                isStageForeground = false
+                                                glView.onPause()
+                                            }
                                             else -> Unit
                                         }
                                     }
@@ -375,7 +413,17 @@ fun OxytocinSpatialStageSheet(
                                     onDispose {
                                         lifecycleOwner.lifecycle.removeObserver(obs)
                                         glView.onPause()
-                                        OxytocinAudioTelemetry.releaseObserver()
+                                    }
+                                }
+                                val shouldObserveStageTelemetry = isPlaying && isStageForeground
+                                DisposableEffect(shouldObserveStageTelemetry) {
+                                    if (shouldObserveStageTelemetry) {
+                                        OxytocinAudioTelemetry.acquireObserver()
+                                    }
+                                    onDispose {
+                                        if (shouldObserveStageTelemetry) {
+                                            OxytocinAudioTelemetry.releaseObserver()
+                                        }
                                     }
                                 }
 

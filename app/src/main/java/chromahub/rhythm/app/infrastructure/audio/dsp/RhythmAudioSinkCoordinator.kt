@@ -26,7 +26,6 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import chromahub.rhythm.app.infrastructure.audio.OxytocinAudioTelemetry
 import chromahub.rhythm.app.infrastructure.service.player.replaygain.ReplayGainAudioProcessor
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * Signal-path snapshot describing the active Media3 PCM encoding, sample rate,
@@ -71,7 +70,6 @@ class RhythmAudioSinkCoordinator(
 
     private var pcmInputFormat: Format? = null
     private var pendingInputBuffer: ByteBuffer? = null
-    private var pcmScratch = DoubleArray(0)
 
     private fun delegate(): AudioSink = if (usingFallback && fallbackSink != null) fallbackSink else primarySink
 
@@ -150,19 +148,17 @@ class RhythmAudioSinkCoordinator(
     override fun handleDiscontinuity() = delegate().handleDiscontinuity()
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        // Media3 can retry a buffer while the output is full. Observe each decoded buffer once,
-        // before the float sink or bit-perfect output can bypass the normal processors.
+        // Media3 can retry a buffer while the output is full. Enqueue each decoded buffer once
+        // via a bounded non-blocking copy so PCM conversion and FFT never stall the audio thread.
         if (buffer !== pendingInputBuffer) {
             val format = pcmInputFormat
             if (format != null && isMainDeck() && OxytocinAudioTelemetry.hasObservers()) {
-                val encoding = format.pcmEncoding
-                val sampleCount = buffer.remaining() / RhythmDoubleDspPipeline.bytesPerSample(encoding)
-                if (sampleCount > 0) {
-                    if (pcmScratch.size < sampleCount) pcmScratch = DoubleArray(sampleCount)
-                    val pcm = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-                    val read = RhythmDoubleDspPipeline.readToDoubles(pcm, encoding, pcmScratch)
-                    OxytocinAudioTelemetry.analyzeInterleaved(pcmScratch, read, format.channelCount, format.sampleRate)
-                }
+                OxytocinAudioTelemetry.enqueueRawPcm(
+                    buffer = buffer,
+                    encoding = format.pcmEncoding,
+                    channelCount = format.channelCount,
+                    sampleRate = format.sampleRate,
+                )
             }
             pendingInputBuffer = buffer
         }

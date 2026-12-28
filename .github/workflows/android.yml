@@ -38,12 +38,13 @@ jobs:
           touch ./private.properties
         fi
 
-    - name: Configure optional release signing
+    - name: Configure release signing
       env:
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
       run: |
         if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
           mkdir -p .config
@@ -55,8 +56,11 @@ jobs:
         key_password=$KEY_PASSWORD
         EOF
           echo "Release keystore configured."
+        elif [ "$IS_RELEASE_TAG" = "true" ]; then
+          echo "::error::Official release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are required for release tag ${GITHUB_REF_NAME}."
+          exit 1
         else
-          echo "No KEYSTORE_BASE64 secret found; using Gradle fallback signing."
+          echo "No complete keystore secrets found; using local fallback signing for non-tag build."
         fi
 
     - name: Fast Kotlin Compile Check (main / PR)
@@ -70,12 +74,65 @@ jobs:
       if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
       env:
         APPLE_MUSIC_FALLBACK_TOKEN: ${{ secrets.APPLE_MUSIC_FALLBACK_TOKEN }}
+        REQUIRE_RELEASE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
         CI: "true"
       run: ./gradlew assembleGithubRelease --build-cache
 
     - name: List built release APKs
       if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
       run: ls -lh app/build/outputs/apk/github/release/*.apk
+
+    - name: Verify official release APKs
+      if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+      env:
+        IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+      run: |
+        set -euo pipefail
+        SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        BUILD_TOOLS_DIR="$(find "${SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+        AAPT2="${BUILD_TOOLS_DIR}/aapt2"
+        APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+        EXPECTED_VERSION_CODE="$(grep -E 'versionCode = overrideVersionCode \?: [0-9]+' app/build.gradle.kts | grep -oE '[0-9]+$' | head -n 1)"
+        if [ -z "$EXPECTED_VERSION_CODE" ]; then
+          echo "::error::Could not parse expected versionCode from app/build.gradle.kts"
+          exit 1
+        fi
+        shopt -s nullglob
+        APKS=(app/build/outputs/apk/github/release/Oxytocin-*-githubRelease*.apk)
+        if [ "${#APKS[@]}" -eq 0 ]; then
+          echo "::error::No release APKs found to verify."
+          exit 1
+        fi
+        for APK in "${APKS[@]}"; do
+          echo "Verifying ${APK}..."
+          BADGING="$("$AAPT2" dump badging "$APK")"
+          if ! grep -q "package: name='com.poko.infinityplayback'" <<< "$BADGING"; then
+            echo "::error::Unexpected package name in ${APK}"
+            exit 1
+          fi
+          if ! grep -q "versionCode='${EXPECTED_VERSION_CODE}'" <<< "$BADGING"; then
+            echo "::error::Unexpected versionCode in ${APK} (expected ${EXPECTED_VERSION_CODE})"
+            exit 1
+          fi
+          if grep -q "application-debuggable" <<< "$BADGING"; then
+            echo "::error::Debuggable flag enabled in ${APK}"
+            exit 1
+          fi
+          MANIFEST_XML="$("$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml)"
+          if grep -qi "testOnly.*=.*true\|testOnly.*0xffffffff\|testOnly.*0x1" <<< "$MANIFEST_XML"; then
+            echo "::error::testOnly flag enabled in ${APK}"
+            exit 1
+          fi
+          if [ "$IS_RELEASE_TAG" = "true" ]; then
+            CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+            printf '%s\n' "$CERT_INFO"
+            if grep -qi "CN=Android Debug" <<< "$CERT_INFO"; then
+              echo "::error::${APK} is signed with a debug certificate!"
+              exit 1
+            fi
+          fi
+        done
+        echo "All release APKs passed verification (package, versionCode=${EXPECTED_VERSION_CODE}, non-debuggable, non-testOnly)."
 
     - name: Generate build info
       if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
@@ -112,11 +169,11 @@ jobs:
         - **Universal installer:** `Oxytocin-*-githubRelease.apk`
 
         ### What's New in {tag}
-        - **True Hardware HDR & 10/12-Bit Wide-Gamut Overhaul:** Rebuilt HDR engine with live panel headroom tracking (`UI Only` / `Everything`, `Best Settings` / `Advanced`), real FP16/scRGB and 10-bit Display P3 3D Stage surfaces, native UltraHDR gainmap & 10-bit video support, and fixed HDR header glow & Adreno shader dithering (removing green/orange shifts)
-        - **Unified 120Hz Flagship Motion & Optical Text Blur:** Replaced legacy bouncy springs and quarter-res 30fps throttles with native full-res 120Hz rendering, cohesive damped springs, crisp zero-overlap optical text-blur transitions, grounded mini-player swipe, smooth player lift above the dock with zero bleed-through, smooth Search transitions, and fixed Signal Path/3D Stage popup animations and height stability
-        - **Rebuilt Song Info & Modernized UI:** Rebuilt Song Info in Oxytocin's frosted glass style with non-truncated pills and deduplicated audio specs (leaving live audio chain specs cleanly in Signal Path), restyled the song overflow menu, Playlists `+` frosted menu, empty playlist card, and replaced neon artist placeholders with smoked-glass tones
-        - **Xiaomi Super Island Mini-Player Glow (Optional, Off by Default):** Replaced the bottom-edge spots with smoked frosted glass and deeply diffused multi-tone blurred artwork colors that morph smoothly between tracks with HDR support
-        - **Reworked 3D Stage & Live Drum Tracking:** Updated spatial stage visuals and real-time drum detection for Oxytocin 3.0.1
+        - **Animated Artwork Stability & Strict HDR UI Only Scope:** Fixed animated covers losing their video surface when tracks change or fall back to secondary streams, and enforced true SDR track selection and decoder tone-mapping when HDR is set to `UI Only` while keeping full HDR fidelity in `Everything`.
+        - **Non-Blocking Audio Telemetry & Lower Idle Overhead:** Moved PCM audio analysis off the playback sink onto a bounded background worker, tightened observer lifetimes to stop unnecessary wakeups while occluded or backgrounded, eliminated per-frame 3D Stage allocations, and paused Stage rendering, hidden Haze passes, and offscreen animated covers when out of view.
+        - **Unified Motion System & Directional Blur:** Rebuilt `InfinityMotion` with consistent tap, reading, dialog, sheet, and page-travel curves, velocity-preserving drag/reversal continuity across the player sheet, mini-player, and dock, Android animation-scale awareness, and directional velocity blur that settles razor-sharp at rest.
+        - **Signature Optical Text Blur & App-Wide Transitions:** Rebuilt `OxytocinBlurAnimatedText` with zero-overlap incoming/outgoing blur handoffs using shared cached blur effects, added album artwork carry transitions into Album Detail with coordinated collapsed top-bar titles, removed remaining bouncy springs, and unified sheet, dialog, popover, and control motion.
+        - **Hardened Release Signing & Verification:** Release tag builds now strictly require the official signing key and automatically verify package identity, version code, non-debuggable/non-testOnly flags, and certificate continuity before publishing.
         """
         open("release_notes.md", "w").write("\n".join(line[8:] if line.startswith("        ") else line for line in notes.splitlines()) + "\n")
         PY

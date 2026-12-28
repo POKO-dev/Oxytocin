@@ -6,6 +6,18 @@
 package chromahub.rhythm.app.features.local.presentation.screens
 
 import chromahub.rhythm.app.shared.presentation.infinity.oxytocinTabTitleMotion
+import chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,12 +80,21 @@ internal fun OxytocinDetailPage(
     onEditArtwork: (() -> Unit)? = null,
     onSubtitleClick: (() -> Unit)? = null,
     sortContent: @Composable ((() -> Unit) -> Unit)? = null,
+    transitionKey: String? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val palette = InfinityTokens.palette()
     val heroHaze = rememberHazeState()
     val pageHaze = rememberHazeState()
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val artworkTransition = LocalAlbumArtworkTransition.current
+    val collapsedThresholdPx = with(density) { 300.dp.roundToPx() }
+    val showCollapsedTitle by remember(collapsedThresholdPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > collapsedThresholdPx
+        }
+    }
     var sortOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(palette.background)) {
@@ -85,7 +106,16 @@ internal fun OxytocinDetailPage(
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 item(key = "detail_hero") {
-                    Box(Modifier.fillMaxWidth().height(330.dp)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(330.dp)
+                            .onGloballyPositioned { coords ->
+                                if (!transitionKey.isNullOrBlank()) {
+                                    artworkTransition?.registerTarget(transitionKey, coords.boundsInRoot())
+                                }
+                            },
+                    ) {
                         Box(Modifier.matchParentSize().hazeSource(heroHaze)) {
                             artwork()
                             val black = Color.Black
@@ -131,6 +161,26 @@ internal fun OxytocinDetailPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DetailActionIcon(RhythmIcons.Back, "Back", heroHaze, onBack)
+                Box(
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showCollapsedTitle,
+                        enter = fadeIn(InfinityMotion.readingTween(200)) +
+                            slideInVertically(InfinityMotion.readingTween(220)) { it / 3 },
+                        exit = fadeOut(InfinityMotion.fastTween()),
+                    ) {
+                        OxytocinBlurAnimatedText(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.foreground,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (onEditArtwork != null) DetailActionIcon(RhythmIcons.Edit, "Change artwork", heroHaze, onEditArtwork)
                     if (sortContent != null) DetailActionIcon(RhythmIcons.Sort, "Sort", heroHaze) { sortOpen = true }

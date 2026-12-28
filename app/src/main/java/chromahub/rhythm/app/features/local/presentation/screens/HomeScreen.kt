@@ -198,6 +198,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -2538,13 +2540,23 @@ private fun ModernFeaturedSection(
                     .height(carouselHeight)
             ) { page ->
                 val album = albums.getOrNull(page) ?: return@HorizontalMultiBrowseCarousel
+                val carouselTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
+                var cardBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                 Card(
                     onClick = {
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                        val safeKey = if (album.id.contains('/')) album.id.replace('/', '_') else album.id
+                        carouselTransition?.captureSource(
+                            albumKey = safeKey,
+                            artworkUri = album.artworkUri,
+                            boundsInRoot = cardBounds,
+                            cornerRadiusDp = 28.dp,
+                        )
                         onAlbumClick(album)
                     },
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { coords -> cardBounds = coords.boundsInRoot() }
                         .maskClip(MaterialTheme.shapes.extraLarge),
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(
@@ -2813,11 +2825,17 @@ private fun ModernFeaturedSection(
                 }
 
                 // Layer 2: Transparent swipe gesture pager (no side-by-side seam, full swipe feel)
+                val heroArtworkTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
+                var heroBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                 HorizontalPager(
                     state = pagerState,
                     contentPadding = PaddingValues(0.dp),
                     pageSpacing = 0.dp,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            heroBounds = coords.boundsInRoot()
+                        },
                 ) { page ->
                     val album = albums[page]
                     Box(
@@ -2828,6 +2846,13 @@ private fun ModernFeaturedSection(
                                 indication = null,
                             ) {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                val safeKey = if (album.id.contains('/')) album.id.replace('/', '_') else album.id
+                                heroArtworkTransition?.captureSource(
+                                    albumKey = safeKey,
+                                    artworkUri = album.artworkUri,
+                                    boundsInRoot = heroBounds,
+                                    cornerRadiusDp = 0.dp,
+                                )
                                 onAlbumClick(album)
                             },
                     )

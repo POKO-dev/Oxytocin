@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -433,7 +435,7 @@ fun UniversalSearchScreen(
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                         localViewModel.clearSearchHistory()
                                     },
-                                    modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                    modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                 )
                             }
                             item(key = "history_list") {
@@ -447,7 +449,7 @@ fun UniversalSearchScreen(
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                         localViewModel.removeSearchQuery(item)
                                     },
-                                    modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                    modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                 )
                             }
                         }
@@ -495,7 +497,7 @@ fun UniversalSearchScreen(
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                         localViewModel.clearSearchHistory()
                                     },
-                                    modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                    modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                 )
                             }
                             item(key = "history_list") {
@@ -509,7 +511,7 @@ fun UniversalSearchScreen(
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                                         localViewModel.removeSearchQuery(item)
                                     },
-                                    modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                    modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                 )
                             }
                         }
@@ -667,7 +669,7 @@ fun UniversalSearchScreen(
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                                .animateItem(InfinityMotion.tactileSpring())
                                         ) {
                                             Text(
                                                 text = stringResource(R.string.settings_tab_songs),
@@ -763,7 +765,7 @@ fun UniversalSearchScreen(
                                                 HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                                 action()
                                             },
-                                            modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                            modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                         )
                                     }
                                 }
@@ -783,7 +785,8 @@ fun UniversalSearchScreen(
                         ) {
                             val allAlbums = buildList {
                                 matchedLocalAlbums.take(6).forEach { album ->
-                                    add(SearchGridItem("LOCAL", album.title, album.artist, album.artworkUri) {
+                                    val safeKey = if (album.id.contains('/')) album.id.replace('/', '_') else album.id
+                                    add(SearchGridItem("LOCAL", album.title, album.artist, album.artworkUri, transitionKey = safeKey) {
                                         if (query.isNotBlank()) localViewModel.addSearchQuery(query)
                                         handleAction("LOCAL") { onLocalAlbumClick(album) }
                                     })
@@ -899,7 +902,7 @@ fun UniversalSearchScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                            .animateItem(InfinityMotion.tactileSpring())
                                     ) {
                                         Text(
                                             text = stringResource(R.string.settings_tab_songs),
@@ -974,7 +977,8 @@ fun UniversalSearchScreen(
 
                             val allAlbums = buildList {
                                 matchedLocalAlbums.take(6).forEach { album ->
-                                    add(SearchGridItem("LOCAL", album.title, album.artist, album.artworkUri) {
+                                    val safeKey = if (album.id.contains('/')) album.id.replace('/', '_') else album.id
+                                    add(SearchGridItem("LOCAL", album.title, album.artist, album.artworkUri, transitionKey = safeKey) {
                                         if (query.isNotBlank()) localViewModel.addSearchQuery(query)
                                         handleAction("LOCAL") { onLocalAlbumClick(album) }
                                     })
@@ -1063,7 +1067,7 @@ fun UniversalSearchScreen(
                                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                             action()
                                         },
-                                        modifier = Modifier.animateItem(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                                        modifier = Modifier.animateItem(InfinityMotion.tactileSpring())
                                     )
                                 }
                             }
@@ -1552,6 +1556,7 @@ data class SearchGridItem(
     val title: String,
     val subtitle: String,
     val artworkUrl: Any?,
+    val transitionKey: String? = null,
     val onClick: () -> Unit
 )
 
@@ -1721,6 +1726,8 @@ private fun SearchGridCard(
         label = "grid_card_scale"
     )
     val cardWidth = if (isAlbum) 142.dp else 112.dp
+    val artworkTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
+    var artBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
 
     Column(
         modifier = modifier
@@ -1734,6 +1741,16 @@ private fun SearchGridCard(
                 indication = null,
             ) {
                 HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                val key = item.transitionKey
+                val uri = item.artworkUrl as? android.net.Uri
+                if (isAlbum && !key.isNullOrBlank() && uri != null) {
+                    artworkTransition?.captureSource(
+                        albumKey = key,
+                        artworkUri = uri,
+                        boundsInRoot = artBounds,
+                        cornerRadiusDp = 16.dp,
+                    )
+                }
                 item.onClick()
             },
         horizontalAlignment = if (isAlbum) Alignment.Start else Alignment.CenterHorizontally
@@ -1743,6 +1760,7 @@ private fun SearchGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
+                    .onGloballyPositioned { coords -> artBounds = coords.boundsInRoot() }
                     .clip(RoundedCornerShape(16.dp))
             ) {
                 M3ImageUtils.AlbumArt(

@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +108,7 @@ fun InfinityMiniPlayer(
     onDismiss: () -> Unit = {},
     isMediaLoading: Boolean = false,
     verticalDragEnabled: Boolean = true,
+    isVisible: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -137,9 +139,19 @@ fun InfinityMiniPlayer(
     val screenWidthPx = with(density) { windowScreenWidthDp().dp.toPx() }
     val carouselOffsetX = remember { Animatable(0f) }
     val carouselOffsetY = remember { Animatable(0f) }
+    val swipeVelocityTracker = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
+    var liveDragVelocityX by remember { mutableFloatStateOf(0f) }
+    var dragTick by remember { mutableIntStateOf(0) }
+    val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
     var isCarouselFlinging by remember { mutableStateOf(false) }
     var isDismissingPlayer by remember { mutableStateOf(false) }
     var isUserInteracting by remember { mutableStateOf(false) }
+    LaunchedEffect(isUserInteracting, dragTick) {
+        if (isUserInteracting) {
+            delay(64L)
+            liveDragVelocityX = 0f
+        }
+    }
 
     val swipeHorizontalThreshold = with(density) { 75.dp.toPx() }
     val swipeUpThreshold = with(density) { 70.dp.toPx() }
@@ -151,8 +163,8 @@ fun InfinityMiniPlayer(
 
     LaunchedEffect(Unit) {
         if (song != null) {
-            autoBounceScale.snapTo(0.95f)
-            autoBounceScale.animateTo(1f, animationSpec = InfinityMotion.springSpec())
+            autoBounceScale.snapTo(0.965f)
+            autoBounceScale.animateTo(1f, animationSpec = InfinityMotion.sheetSpring())
         }
     }
 
@@ -163,8 +175,8 @@ fun InfinityMiniPlayer(
                     trackDirection = TrackChangeDirection.FORWARD
                 }
                 coroutineScope.launch {
-                    autoBounceScale.animateTo(1.03f, animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f))
-                    autoBounceScale.animateTo(1f, animationSpec = InfinityMotion.springSpec())
+                    autoBounceScale.animateTo(1.016f, animationSpec = InfinityMotion.tapSpring())
+                    autoBounceScale.animateTo(1f, animationSpec = InfinityMotion.settleSpring())
                 }
                 delay(320)
                 trackDirection = TrackChangeDirection.NONE
@@ -251,11 +263,15 @@ fun InfinityMiniPlayer(
                 detectDragGestures(
                     onDragStart = {
                         isUserInteracting = true
+                        swipeVelocityTracker.resetTracking()
+                        liveDragVelocityX = 0f
                         lastHapticOffset = 0f
                         lastHapticOffsetX = 0f
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
                     },
                     onDragEnd = {
+                        val vx = swipeVelocityTracker.calculateVelocity().x
+                        liveDragVelocityX = 0f
                         val absX = abs(carouselOffsetX.value)
                         val absY = abs(carouselOffsetY.value)
                         if (absX > absY) {
@@ -265,7 +281,7 @@ fun InfinityMiniPlayer(
                                     isCarouselFlinging = true
                                     handleSkipNext()
                                     coroutineScope.launch {
-                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                         isCarouselFlinging = false
                                         isUserInteracting = false
                                     }
@@ -275,13 +291,13 @@ fun InfinityMiniPlayer(
                                     isCarouselFlinging = true
                                     handleSkipPrevious()
                                     coroutineScope.launch {
-                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                        carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                         isCarouselFlinging = false
                                         isUserInteracting = false
                                     }
                                 }
                                 else -> coroutineScope.launch {
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                     isUserInteracting = false
                                 }
                             }
@@ -314,6 +330,7 @@ fun InfinityMiniPlayer(
                         }
                     },
                     onDragCancel = {
+                        liveDragVelocityX = 0f
                         coroutineScope.launch {
                             carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                             carouselOffsetY.animateTo(0f, InfinityMotion.settleSpring())
@@ -322,8 +339,12 @@ fun InfinityMiniPlayer(
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
+                        val nextX = carouselOffsetX.value + dragAmount.x
+                        swipeVelocityTracker.addPosition(change.uptimeMillis, Offset(nextX, 0f))
+                        liveDragVelocityX = swipeVelocityTracker.calculateVelocity().x
+                        dragTick++
                         coroutineScope.launch {
-                            carouselOffsetX.snapTo(carouselOffsetX.value + dragAmount.x)
+                            carouselOffsetX.snapTo(nextX)
                             carouselOffsetY.snapTo(carouselOffsetY.value + dragAmount.y)
                             val absX = abs(carouselOffsetX.value)
                             val absY = abs(carouselOffsetY.value)
@@ -341,16 +362,20 @@ fun InfinityMiniPlayer(
                 detectHorizontalDragGestures(
                     onDragStart = {
                         isUserInteracting = true
+                        swipeVelocityTracker.resetTracking()
+                        liveDragVelocityX = 0f
                         lastHapticOffsetX = 0f
                     },
                     onDragEnd = {
+                        val vx = swipeVelocityTracker.calculateVelocity().x
+                        liveDragVelocityX = 0f
                         when {
                             carouselOffsetX.value < -swipeHorizontalThreshold -> {
                                 HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
                                 isCarouselFlinging = true
                                 handleSkipNext()
                                 coroutineScope.launch {
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                     isCarouselFlinging = false
                                     isUserInteracting = false
                                 }
@@ -360,18 +385,19 @@ fun InfinityMiniPlayer(
                                 isCarouselFlinging = true
                                 handleSkipPrevious()
                                 coroutineScope.launch {
-                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                    carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                     isCarouselFlinging = false
                                     isUserInteracting = false
                                 }
                             }
                             else -> coroutineScope.launch {
-                                carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
+                                carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring(), initialVelocity = vx * 0.28f)
                                 isUserInteracting = false
                             }
                         }
                     },
                     onDragCancel = {
+                        liveDragVelocityX = 0f
                         coroutineScope.launch {
                             carouselOffsetX.animateTo(0f, InfinityMotion.settleSpring())
                             isUserInteracting = false
@@ -379,8 +405,12 @@ fun InfinityMiniPlayer(
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
+                        val nextX = carouselOffsetX.value + dragAmount
+                        swipeVelocityTracker.addPosition(change.uptimeMillis, Offset(nextX, 0f))
+                        liveDragVelocityX = swipeVelocityTracker.calculateVelocity().x
+                        dragTick++
                         coroutineScope.launch {
-                            carouselOffsetX.snapTo(carouselOffsetX.value + dragAmount)
+                            carouselOffsetX.snapTo(nextX)
                         }
                     },
                 )
@@ -451,7 +481,7 @@ fun InfinityMiniPlayer(
             borderWidth = 0.dp,
             textureTarget = InfinityTextureTarget.BOTTOM_BAR,
         ) {
-            OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
+            OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying, visible = isVisible)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -467,7 +497,19 @@ fun InfinityMiniPlayer(
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer {
+                                clip = false
                                 translationX = innerTrackShiftX
+                                val vx = if (isUserInteracting) liveDragVelocityX else if (carouselOffsetX.isRunning) carouselOffsetX.velocity else 0f
+                                val (blurX, _) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                                    .computeDirectionalBlurPx(
+                                        velocityXPxPerSec = vx * 0.45f,
+                                        velocityYPxPerSec = 0f,
+                                        density = this.density,
+                                        maxBlurDp = 2.2f,
+                                        reducedMotion = reducedMotion,
+                                    )
+                                renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                    .directional(blurX, 0f, android.graphics.Shader.TileMode.DECAL)
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

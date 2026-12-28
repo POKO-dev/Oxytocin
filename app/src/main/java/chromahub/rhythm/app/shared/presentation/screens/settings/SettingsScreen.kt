@@ -279,7 +279,8 @@ fun SettingsScreen(
     val musicViewModel = rememberMusicViewModel()
     val currentSong by musicViewModel.currentSong.collectAsState()
     val isPlaying by musicViewModel.isPlaying.collectAsState()
-    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+    val occluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
+    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying, active = !occluded)
     val trackAmbient = rememberLivingAmbientPalette(currentSong?.artworkUri)
     val settingsPalette = InfinityTokens.palette()
 

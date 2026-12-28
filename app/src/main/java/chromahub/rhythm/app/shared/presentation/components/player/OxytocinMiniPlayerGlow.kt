@@ -144,7 +144,11 @@ half4 main(float2 fragCoord) {
  * Remains strictly OFF by default (`AppSettings.miniPlayerGlow`).
  */
 @Composable
-internal fun BoxScope.OxytocinMiniPlayerGlow(artwork: Uri?, isPlaying: Boolean) {
+internal fun BoxScope.OxytocinMiniPlayerGlow(
+    artwork: Uri?,
+    isPlaying: Boolean,
+    visible: Boolean = true,
+) {
     val context = LocalContext.current
     val settings = remember(context) { AppSettings.getInstance(context) }
     val enabled by settings.miniPlayerGlow.collectAsState()
@@ -157,13 +161,14 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(artwork: Uri?, isPlaying: Boolean) 
 
     val palette = InfinityTokens.palette()
     val hdr = LocalOxytocinHdrConfig.current
-    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+    val isActive = isPlaying && visible && enabled
+    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying, active = visible && enabled)
     val playEnergy by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.42f,
         animationSpec = tween(durationMillis = 520, easing = InfinityMotion.EasePhysical),
         label = "super_island_play_energy",
     )
-    val glowDrift = if (isPlaying) {
+    val glowDrift = if (isActive) {
         rememberInfiniteTransition(label = "super_island_drift").animateFloat(
             initialValue = -1f,
             targetValue = 1f,

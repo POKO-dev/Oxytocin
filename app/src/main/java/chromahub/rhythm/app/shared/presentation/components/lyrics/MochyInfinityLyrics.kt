@@ -157,16 +157,8 @@ private sealed class MochyLyricEntry {
     }
 }
 
-private fun cachedDecalBlur(radiusPx: Float): RenderEffect? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radiusPx <= 0.1f) return null
-    val step = (radiusPx / BLUR_QUANT_STEP_PX).roundToInt().coerceIn(1, BlurEffectCache.lastIndex)
-    BlurEffectCache[step]?.let { return it }
-    val quantized = step * BLUR_QUANT_STEP_PX
-    return AndroidRenderEffect
-        .createBlurEffect(quantized, quantized, Shader.TileMode.DECAL)
-        .asComposeRenderEffect()
-        .also { BlurEffectCache[step] = it }
-}
+private fun cachedDecalBlur(radiusPx: Float): RenderEffect? =
+    chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache.isotropicDecal(radiusPx)
 
 private fun needsSpaceAfter(word: EnhancedWord, nextWord: EnhancedWord?): Boolean {
     if (nextWord == null) return false

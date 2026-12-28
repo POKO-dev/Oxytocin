@@ -149,24 +149,40 @@ fun RhythmPlayerSheet(
             androidx.compose.animation.core.Animatable(if (isExpanded) expandedOffset else collapsedOffset)
         }
         var isDraggingSheet by remember { mutableStateOf(false) }
+        var pendingReleaseVelocity by remember { mutableFloatStateOf(0f) }
+        val dragVelocityTracker = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
+        var liveDragVelocityY by remember { mutableFloatStateOf(0f) }
+        var dragTick by remember { mutableIntStateOf(0) }
+        val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
+        LaunchedEffect(isDraggingSheet, dragTick) {
+            if (isDraggingSheet) {
+                kotlinx.coroutines.delay(64L)
+                liveDragVelocityY = 0f
+            }
+        }
 
         LaunchedEffect(isExpanded, isDraggingSheet) {
             if (!isDraggingSheet) {
+                val initVel = pendingReleaseVelocity
+                pendingReleaseVelocity = 0f
+                liveDragVelocityY = 0f
                 if (isExpanded) {
                     offsetAnim.animateTo(
                         targetValue = expandedOffset,
-                        animationSpec = sheetSpringSpec
+                        animationSpec = sheetSpringSpec,
+                        initialVelocity = initVel,
                     )
                 } else {
                     offsetAnim.animateTo(
                         targetValue = collapsedOffsetState.floatValue,
-                        animationSpec = sheetSpringSpec
+                        animationSpec = sheetSpringSpec,
+                        initialVelocity = initVel,
                     )
                     val finalCollapsed = collapsedOffsetState.floatValue
                     if (kotlin.math.abs(offsetAnim.value - finalCollapsed) > 0.5f) {
                         offsetAnim.animateTo(
                             targetValue = finalCollapsed,
-                            animationSpec = motionConfig.fastEffectsSpring
+                            animationSpec = motionConfig.fastEffectsSpring,
                         )
                     }
                 }
@@ -231,9 +247,20 @@ fun RhythmPlayerSheet(
         val dragModifier = Modifier.draggable(
             orientation = Orientation.Vertical,
             enabled = !isExpanded || gesturePlayerSwipeDismiss,
+            onDragStarted = {
+                isDraggingSheet = true
+                dragVelocityTracker.resetTracking()
+                liveDragVelocityY = 0f
+            },
             state = rememberDraggableState { delta ->
                 isDraggingSheet = true
                 val next = (offsetAnim.value + delta).coerceIn(expandedOffset, screenHeightState.floatValue)
+                dragVelocityTracker.addPosition(
+                    android.os.SystemClock.uptimeMillis(),
+                    androidx.compose.ui.geometry.Offset(0f, next),
+                )
+                liveDragVelocityY = dragVelocityTracker.calculateVelocity().y
+                dragTick++
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                     offsetAnim.snapTo(next)
                 }
@@ -241,6 +268,8 @@ fun RhythmPlayerSheet(
             onDragStopped = { velocity ->
                 val currentOffset = offsetAnim.value
                 val currentCollapsed = collapsedOffsetState.floatValue
+                pendingReleaseVelocity = velocity
+                liveDragVelocityY = 0f
                 if (isExpanded) {
                     isDraggingSheet = false
                     if (currentOffset > currentCollapsed * 0.3f || velocity > 1000f) {
@@ -249,6 +278,7 @@ fun RhythmPlayerSheet(
                 } else {
                     isDraggingSheet = false
                     if (currentOffset > currentCollapsed + with(density) { 40.dp.toPx() } || velocity > 1000f) {
+                        pendingReleaseVelocity = 0f
                         onMiniPlayerDismiss()
                     } else if (currentOffset < currentCollapsed * 0.7f || velocity < -1000f) {
                         onExpand()
@@ -334,6 +364,20 @@ fun RhythmPlayerSheet(
                     .graphicsLayer {
                         clip = keepFullLayoutHeight
                         shape = sheetShape
+                        val currentOff = offsetAnim.value
+                        val velY = if (isDraggingSheet) liveDragVelocityY else if (offsetAnim.isRunning) offsetAnim.velocity else 0f
+                        val (_, blurY) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                            .computeDirectionalBlurPx(
+                                velocityXPxPerSec = 0f,
+                                velocityYPxPerSec = velY,
+                                density = this.density,
+                                maxBlurDp = 2.6f,
+                                reducedMotion = reducedMotion,
+                            )
+                        renderEffect = if (currentOff >= 0f) {
+                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                .directional(0f, blurY, android.graphics.Shader.TileMode.CLAMP)
+                        } else null
                     }
                     .drawBehind {
                         val exp = expansionFractionProvider()
@@ -388,6 +432,7 @@ fun RhythmPlayerSheet(
                         onDismiss = onMiniPlayerDismiss,
                         isMediaLoading = isMediaLoading,
                         verticalDragEnabled = false,
+                        isVisible = isBelowQuarterExpansion,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

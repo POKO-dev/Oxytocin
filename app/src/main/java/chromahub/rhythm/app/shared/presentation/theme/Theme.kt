@@ -577,6 +577,9 @@ fun RhythmTheme(
         )
     }
 
+    val animatorScale = chromahub.rhythm.app.shared.presentation.infinity.rememberSystemAnimatorScale()
+    val reducedMotion = animatorScale <= 0.05f
+
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     CompositionLocalProvider(
         LocalRhythmDynamicTheme provides null,
@@ -587,6 +590,8 @@ fun RhythmTheme(
         LocalButtonGlow provides buttonGlow,
         LocalEnhancedTexturesScope provides enhancedTexturesScope,
         LocalOxytocinHdrConfig provides hdrConfig,
+        chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinAnimatorScale provides animatorScale,
+        chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion provides reducedMotion,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

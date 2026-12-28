@@ -521,6 +521,8 @@ fun <K> InfinityFloatingDock(
                     animationSpec = InfinityMotion.lensSpring(),
                     label = "inf_dock_lens_x",
                 )
+                val targetLensPx = slotWidthPx * targetIdx.coerceAtLeast(0)
+                val dockReducedMotion = LocalOxytocinReducedMotion.current
                 val stretchRatio = (abs(elasticPullX.value) / with(density) { 18.dp.toPx() }).coerceIn(0f, 1f)
 
                 // Borderless luminous frosted lens puck behind active item (hidden when Search pill is active)
@@ -537,6 +539,15 @@ fun <K> InfinityFloatingDock(
                             .graphicsLayer {
                                 scaleX = 1f + stretchRatio * (if (enhancedEnabled) 0.11f else 0.06f)
                                 scaleY = 1f - stretchRatio * (if (enhancedEnabled) 0.06f else 0.04f)
+                                val deltaPx = abs(targetLensPx - lensOffsetPx)
+                                val blurX = if (!dockReducedMotion && deltaPx > 2f) {
+                                    (deltaPx / 55f).coerceIn(0f, 1.6f) * this.density
+                                } else 0f
+                                renderEffect = OxytocinMotionBlurCache.directional(
+                                    blurX,
+                                    0f,
+                                    android.graphics.Shader.TileMode.DECAL,
+                                )
                             }
                             .clip(CircleShape)
                             .background(dockPuckColor, CircleShape)
@@ -928,6 +939,7 @@ fun <K> InfinitySegmentedRail(
                     animationSpec = segLensSpec,
                     label = "inf_seg_lens_w",
                 )
+                val segReducedMotion = LocalOxytocinReducedMotion.current
                 val segHdr = LocalOxytocinHdrConfig.current
                 val baseLensFill = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
                 val resolvedLensFill = if (segHdr.uiHdrActive) {
@@ -938,6 +950,17 @@ fun <K> InfinitySegmentedRail(
                         .offset { IntOffset(targetX.roundToInt(), 0) }
                         .width(with(density) { targetW.toDp() })
                         .height(pillHeight)
+                        .graphicsLayer {
+                            val deltaPx = abs(activeBounds.first - targetX)
+                            val blurX = if (!segReducedMotion && deltaPx > 2f) {
+                                (deltaPx / 60f).coerceIn(0f, 1.6f) * this.density
+                            } else 0f
+                            renderEffect = OxytocinMotionBlurCache.directional(
+                                blurX,
+                                0f,
+                                android.graphics.Shader.TileMode.DECAL,
+                            )
+                        }
                         .clip(CircleShape)
                         .then(
                             if (selectionTint != null) {

@@ -9,6 +9,9 @@
 package chromahub.rhythm.app.shared.presentation.components.player
 
 import android.content.Context
+import android.media.MediaFormat
+import android.os.Build
+import android.os.Handler
 import android.view.TextureView
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -20,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,10 +38,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -49,13 +57,114 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.ui.AspectRatioFrameLayout
 import chromahub.rhythm.app.network.AppleMusicCanvasProvider
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import java.io.File
 import java.util.Locale
+
+@OptIn(UnstableApi::class)
+internal object CanvasVideoHdrPolicy {
+    fun isHdrColorTransfer(colorTransfer: Int): Boolean =
+        colorTransfer == C.COLOR_TRANSFER_ST2084 || colorTransfer == C.COLOR_TRANSFER_HLG
+
+    fun isHdrFormat(
+        sampleMimeType: String?,
+        codecs: String?,
+        colorTransfer: Int,
+    ): Boolean {
+        if (isHdrColorTransfer(colorTransfer)) return true
+        if (sampleMimeType.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true)) return true
+        val lowerCodecs = codecs?.lowercase(Locale.ROOT).orEmpty()
+        return lowerCodecs.contains("dvh1") || lowerCodecs.contains("dvhe")
+    }
+
+    fun isHdrFormat(format: Format): Boolean {
+        if (ColorInfo.isTransferHdr(format.colorInfo)) return true
+        return isHdrFormat(
+            sampleMimeType = format.sampleMimeType,
+            codecs = format.codecs,
+            colorTransfer = format.colorInfo?.colorTransfer ?: Format.NO_VALUE,
+        )
+    }
+
+    fun selectSupportedSdrIndices(
+        trackCount: Int,
+        isSupported: (Int) -> Boolean,
+        isHdr: (Int) -> Boolean,
+    ): List<Int> {
+        val indices = ArrayList<Int>(trackCount)
+        for (i in 0 until trackCount) {
+            if (isSupported(i) && !isHdr(i)) {
+                indices.add(i)
+            }
+        }
+        return indices
+    }
+}
+
+@OptIn(UnstableApi::class)
+private class CanvasSdrAwareRenderersFactory(
+    context: Context,
+    private val allowHdrProvider: () -> Boolean,
+) : DefaultRenderersFactory(context) {
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val videoRenderer = object : MediaCodecVideoRenderer(
+            context,
+            codecAdapterFactory,
+            mediaCodecSelector,
+            allowedVideoJoiningTimeMs,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+        ) {
+            override fun getMediaFormat(
+                format: Format,
+                codecMimeType: String,
+                codecMaxValues: CodecMaxValues,
+                codecOperatingRate: Float,
+                deviceNeedsNoPostProcessWorkaround: Boolean,
+                tunnelingAudioSessionId: Int,
+            ): MediaFormat {
+                val mediaFormat = super.getMediaFormat(
+                    format,
+                    codecMimeType,
+                    codecMaxValues,
+                    codecOperatingRate,
+                    deviceNeedsNoPostProcessWorkaround,
+                    tunnelingAudioSessionId,
+                )
+                if (!allowHdrProvider() &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    CanvasVideoHdrPolicy.isHdrFormat(format)
+                ) {
+                    mediaFormat.setInteger(
+                        MediaFormat.KEY_COLOR_TRANSFER_REQUEST,
+                        MediaFormat.COLOR_TRANSFER_SDR_VIDEO,
+                    )
+                }
+                return mediaFormat
+            }
+        }
+        out.add(videoRenderer)
+    }
+}
 
 @OptIn(UnstableApi::class)
 private object CanvasVideoCache {
@@ -92,6 +201,7 @@ fun CanvasArtworkPlayer(
     onAspectRatioResolved: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
     val hdr = LocalOxytocinHdrConfig.current
     val allowHdrVideo = hdr.contentHdrActive
@@ -99,16 +209,29 @@ fun CanvasArtworkPlayer(
     val fallback = fallbackUrl?.takeIf { it.isNotBlank() }
     val initial = primary ?: fallback ?: return
 
-    var currentUrl by remember(initial) { mutableStateOf(initial) }
-    var isVideoReady by remember(initial) { mutableStateOf(false) }
-    var videoAspectRatio by remember(initial) { mutableFloatStateOf(0f) }
+    var currentUrl by remember(primary, fallback) { mutableStateOf(initial) }
+    var isVideoReady by remember(primary, fallback) { mutableStateOf(false) }
+    var videoAspectRatio by remember(primary, fallback) { mutableFloatStateOf(0f) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var activeTrackIsHdr by remember { mutableStateOf(false) }
     var isAppForeground by remember { mutableStateOf(true) }
+    var boundTextureView by remember { mutableStateOf<TextureView?>(null) }
+
+    val normalizedCurrentUrl = currentUrl.trim()
+    val expectedMediaId = remember(normalizedCurrentUrl, reloadNonce) {
+        "$reloadNonce:$normalizedCurrentUrl"
+    }
 
     val effectivePlaying = (alwaysPlay || isPlaying) && isAppForeground
     val currentIsPlaying by rememberUpdatedState(effectivePlaying)
+    val currentUrlState = rememberUpdatedState(currentUrl)
+    val expectedMediaIdState = rememberUpdatedState(expectedMediaId)
+    val allowHdrVideoState = rememberUpdatedState(allowHdrVideo)
+    val primaryState = rememberUpdatedState(primary)
+    val fallbackState = rememberUpdatedState(fallback)
+    val aspectRatioCallbackState = rememberUpdatedState(onAspectRatioResolved)
 
-    val mediaSourceFactory = remember(context.applicationContext) {
-        val appContext = context.applicationContext
+    val mediaSourceFactory = remember(appContext) {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(AppleMusicCanvasProvider.APPLE_USER_AGENT)
             .setConnectTimeoutMs(12_000)
@@ -133,17 +256,19 @@ fun CanvasArtworkPlayer(
         DefaultMediaSourceFactory(cachingFactory)
     }
 
-    val localMediaSourceFactory = remember(context.applicationContext) {
-        DefaultMediaSourceFactory(DefaultDataSource.Factory(context.applicationContext))
+    val localMediaSourceFactory = remember(appContext) {
+        DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext))
     }
 
-    val trackSelector = remember(initial) {
-        DefaultTrackSelector(context.applicationContext).apply {
+    // Reuse a single track selector & ExoPlayer for the lifetime of this mounted view
+    // so track skips and primary -> fallback swaps never orphan the TextureView surface.
+    val trackSelector = remember(appContext) {
+        DefaultTrackSelector(appContext).apply {
             parameters = buildUponParameters()
                 .setForceHighestSupportedBitrate(true)
                 .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
                 .apply {
-                    if (!allowHdrVideo) {
+                    if (!allowHdrVideoState.value) {
                         setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
                     } else {
                         setPreferredVideoMimeType(null)
@@ -153,18 +278,21 @@ fun CanvasArtworkPlayer(
         }
     }
 
-    val exoPlayer = remember(initial, trackSelector) {
+    val exoPlayer = remember(appContext, trackSelector) {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(2_000, 6_000, 500, 1_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val renderersFactory = DefaultRenderersFactory(context.applicationContext).apply {
+        val renderersFactory = CanvasSdrAwareRenderersFactory(
+            context = appContext,
+            allowHdrProvider = { allowHdrVideoState.value },
+        ).apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             setEnableDecoderFallback(true)
         }
 
-        ExoPlayer.Builder(context.applicationContext, renderersFactory)
+        ExoPlayer.Builder(appContext, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build()
@@ -178,16 +306,26 @@ fun CanvasArtworkPlayer(
                 )
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
-                playWhenReady = effectivePlaying
+                playWhenReady = currentIsPlaying
             }
     }
 
+    var previousAllowHdr by remember { mutableStateOf(allowHdrVideo) }
     LaunchedEffect(trackSelector, allowHdrVideo) {
-        trackSelector.parameters = trackSelector.buildUponParameters()
+        val builder = trackSelector.buildUponParameters()
             .setForceHighestSupportedBitrate(true)
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .setPreferredVideoMimeType(if (allowHdrVideo) null else MimeTypes.VIDEO_H264)
-            .build()
+        trackSelector.parameters = builder.build()
+
+        if (previousAllowHdr != allowHdrVideo) {
+            previousAllowHdr = allowHdrVideo
+            if (activeTrackIsHdr || !allowHdrVideo) {
+                isVideoReady = false
+                reloadNonce++
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -202,14 +340,56 @@ fun CanvasArtworkPlayer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(effectivePlaying) {
+    LaunchedEffect(effectivePlaying, exoPlayer) {
         exoPlayer.playWhenReady = effectivePlaying
     }
 
-    DisposableEffect(exoPlayer, primary, fallback) {
+    DisposableEffect(exoPlayer, trackSelector) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                if (exoPlayer.currentMediaItem?.mediaId != expectedMediaIdState.value) return
+                var selectedHdr = false
+                val desiredOverrides = LinkedHashSet<TrackSelectionOverride>()
+                for (group in tracks.groups) {
+                    if (group.type != C.TRACK_TYPE_VIDEO) continue
+                    for (i in 0 until group.length) {
+                        if (group.isTrackSelected(i) && CanvasVideoHdrPolicy.isHdrFormat(group.getTrackFormat(i))) {
+                            selectedHdr = true
+                        }
+                    }
+                    if (!allowHdrVideoState.value) {
+                        val sdrIndices = CanvasVideoHdrPolicy.selectSupportedSdrIndices(
+                            trackCount = group.length,
+                            isSupported = { idx -> group.isTrackSupported(idx) },
+                            isHdr = { idx -> CanvasVideoHdrPolicy.isHdrFormat(group.getTrackFormat(idx)) },
+                        )
+                        if (sdrIndices.isNotEmpty() && sdrIndices.size < group.length) {
+                            desiredOverrides.add(TrackSelectionOverride(group.mediaTrackGroup, sdrIndices))
+                        }
+                    }
+                }
+                activeTrackIsHdr = selectedHdr
+
+                val currentVideoOverrides = trackSelector.parameters.overrides.values
+                    .filter { it.type == C.TRACK_TYPE_VIDEO }
+                    .toSet()
+                if (!allowHdrVideoState.value && desiredOverrides.isNotEmpty() && desiredOverrides != currentVideoOverrides) {
+                    val builder = trackSelector.buildUponParameters()
+                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                    for (override in desiredOverrides) {
+                        builder.addOverride(override)
+                    }
+                    trackSelector.parameters = builder.build()
+                } else if (allowHdrVideoState.value && currentVideoOverrides.isNotEmpty()) {
+                    trackSelector.parameters = trackSelector.buildUponParameters()
+                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                        .build()
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
-                val next = if (currentUrl == primary) fallback else null
+                if (exoPlayer.currentMediaItem?.mediaId != expectedMediaIdState.value) return
+                val next = if (currentUrlState.value == primaryState.value) fallbackState.value else null
                 if (!next.isNullOrBlank()) {
                     currentUrl = next
                     isVideoReady = false
@@ -217,14 +397,16 @@ fun CanvasArtworkPlayer(
             }
 
             override fun onRenderedFirstFrame() {
+                if (exoPlayer.currentMediaItem?.mediaId != expectedMediaIdState.value) return
                 isVideoReady = true
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (exoPlayer.currentMediaItem?.mediaId != expectedMediaIdState.value) return
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height
                     videoAspectRatio = ratio
-                    onAspectRatioResolved?.invoke(ratio)
+                    aspectRatioCallbackState.value?.invoke(ratio)
                 }
             }
         }
@@ -232,20 +414,20 @@ fun CanvasArtworkPlayer(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(currentUrl) {
-        val normalized = currentUrl.trim()
-        val isLocal = normalized.startsWith("file://", ignoreCase = true) ||
-            normalized.startsWith("content://", ignoreCase = true)
-        val isM3u8 = normalized.contains(".m3u8", ignoreCase = true) ||
-            normalized.lowercase(Locale.ROOT).substringBefore("?").endsWith(".m3u8")
+    LaunchedEffect(expectedMediaId, exoPlayer) {
+        val isLocal = normalizedCurrentUrl.startsWith("file://", ignoreCase = true) ||
+            normalizedCurrentUrl.startsWith("content://", ignoreCase = true)
+        val isM3u8 = normalizedCurrentUrl.contains(".m3u8", ignoreCase = true) ||
+            normalizedCurrentUrl.lowercase(Locale.ROOT).substringBefore("?").endsWith(".m3u8")
         val mimeType = when {
-            isLocal || normalized.lowercase(Locale.ROOT).substringBefore("?").endsWith(".mp4") -> MimeTypes.VIDEO_MP4
+            isLocal || normalizedCurrentUrl.lowercase(Locale.ROOT).substringBefore("?").endsWith(".mp4") -> MimeTypes.VIDEO_MP4
             isM3u8 -> MimeTypes.APPLICATION_M3U8
             else -> MimeTypes.APPLICATION_M3U8
         }
 
         val mediaItem = MediaItem.Builder()
-            .setUri(normalized)
+            .setMediaId(expectedMediaId)
+            .setUri(normalizedCurrentUrl)
             .setMimeType(mimeType)
             .build()
 
@@ -257,6 +439,12 @@ fun CanvasArtworkPlayer(
 
         isVideoReady = false
         videoAspectRatio = 0f
+        activeTrackIsHdr = false
+        if (trackSelector.parameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }) {
+            trackSelector.parameters = trackSelector.buildUponParameters()
+                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                .build()
+        }
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         exoPlayer.setMediaSource(source)
@@ -265,7 +453,13 @@ fun CanvasArtworkPlayer(
     }
 
     DisposableEffect(exoPlayer) {
-        onDispose { exoPlayer.release() }
+        onDispose {
+            boundTextureView?.let { tv ->
+                runCatching { exoPlayer.clearVideoTextureView(tv) }
+            }
+            boundTextureView = null
+            exoPlayer.release()
+        }
     }
 
     val alpha by animateFloatAsState(
@@ -284,14 +478,32 @@ fun CanvasArtworkPlayer(
                         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     }
                     addView(textureView)
+                    boundTextureView = textureView
                     exoPlayer.setVideoTextureView(textureView)
+                    tag = exoPlayer
                 }
             }
         },
         update = { view ->
+            val textureView = if (view.childCount > 0) view.getChildAt(0) as? TextureView else null
+            if (textureView != null && view.tag !== exoPlayer) {
+                boundTextureView = textureView
+                exoPlayer.setVideoTextureView(textureView)
+                view.tag = exoPlayer
+            }
             if (videoAspectRatio > 0f) {
                 view.setAspectRatio(videoAspectRatio)
             }
+        },
+        onRelease = { view ->
+            val textureView = if (view.childCount > 0) view.getChildAt(0) as? TextureView else null
+            if (textureView != null && view.tag === exoPlayer) {
+                runCatching { exoPlayer.clearVideoTextureView(textureView) }
+            }
+            if (boundTextureView === textureView) {
+                boundTextureView = null
+            }
+            view.tag = null
         },
         modifier = modifier.alpha(alpha),
     )

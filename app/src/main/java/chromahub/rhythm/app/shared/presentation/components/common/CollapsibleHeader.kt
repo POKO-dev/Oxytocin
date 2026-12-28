@@ -150,7 +150,8 @@ fun CollapsibleHeaderScreen(
             val musicViewModel = rememberMusicViewModel()
             val currentSong by musicViewModel.currentSong.collectAsState()
             val isPlaying by musicViewModel.isPlaying.collectAsState()
-            val pulse by rememberBpmGlowPulse(isPlaying = isPlaying)
+            val occluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
+            val pulse by rememberBpmGlowPulse(isPlaying = isPlaying, active = !occluded)
             val ambient = rememberLivingAmbientPalette(currentSong?.artworkUri)
             Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(palette.background)) {
                 InfinityAmbientHeaderGlow(

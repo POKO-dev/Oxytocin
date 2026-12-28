@@ -232,6 +232,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
@@ -5200,8 +5201,11 @@ fun AlbumGridItem(
     val context = LocalContext.current
     val palette = InfinityTokens.palette()
     val chipBg = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF101218).copy(alpha = 0.06f)
-    val artCorner = RoundedCornerShape(if (columnsCount >= 3) 14.dp else 18.dp)
+    val artCornerDp = if (columnsCount >= 3) 14.dp else 18.dp
+    val artCorner = RoundedCornerShape(artCornerDp)
     val src = remember { MutableInteractionSource() }
+    val artworkTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
+    var artBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
 
     Column(
         modifier = modifier
@@ -5209,6 +5213,13 @@ fun AlbumGridItem(
             .infinityPress(src, pressedScale = 0.96f)
             .clickable(interactionSource = src, indication = null) {
                 HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                val safeKey = if (album.id.contains('/')) album.id.replace('/', '_') else album.id
+                artworkTransition?.captureSource(
+                    albumKey = safeKey,
+                    artworkUri = album.artworkUri,
+                    boundsInRoot = artBounds,
+                    cornerRadiusDp = artCornerDp,
+                )
                 onClick()
             }
             .padding(bottom = 8.dp),
@@ -5218,6 +5229,9 @@ fun AlbumGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .onGloballyPositioned { coords ->
+                    artBounds = coords.boundsInRoot()
+                }
                 .clip(artCorner)
                 .background(chipBg),
             contentAlignment = Alignment.Center

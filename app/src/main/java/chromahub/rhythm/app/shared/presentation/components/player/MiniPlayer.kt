@@ -26,7 +26,8 @@ fun MiniPlayer(
     onSkipPrevious: () -> Unit = {},
     onDismiss: () -> Unit = {},
     isMediaLoading: Boolean = false,
-    verticalDragEnabled: Boolean = true
+    verticalDragEnabled: Boolean = true,
+    isVisible: Boolean = true,
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings.getInstance(context) }
@@ -44,6 +45,7 @@ fun MiniPlayer(
             onDismiss = onDismiss,
             isMediaLoading = isMediaLoading,
             verticalDragEnabled = verticalDragEnabled,
+            isVisible = isVisible,
             modifier = modifier
         )
         "EXPRESSIVE" -> ExpressiveMiniPlayer(

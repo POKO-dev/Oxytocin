@@ -132,19 +132,19 @@ private fun FrostedPopoverPanel(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(InfinityMotion.fastTween()) + scaleIn(
-            initialScale = 0.89f,
-            animationSpec = InfinityMotion.tactileSpring(),
+        enter = fadeIn(InfinityMotion.readingTween(180)) + scaleIn(
+            initialScale = 0.91f,
+            animationSpec = InfinityMotion.dialogSpring(),
             transformOrigin = origin,
         ),
         exit = fadeOut(InfinityMotion.fastTween()) + scaleOut(
-            targetScale = 0.94f,
+            targetScale = 0.95f,
             animationSpec = InfinityMotion.fastTween(),
             transformOrigin = origin,
         ),
     ) {
         val reveal = transition.animateFloat(
-            transitionSpec = { InfinityMotion.baseTween() },
+            transitionSpec = { InfinityMotion.readingTween() },
             label = "popover_contents",
         ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
         val shape = RoundedCornerShape(24.dp)

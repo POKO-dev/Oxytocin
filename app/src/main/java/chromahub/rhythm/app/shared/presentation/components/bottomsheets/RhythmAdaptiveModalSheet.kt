@@ -155,16 +155,13 @@ fun AdaptiveSheetCloseButton(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) InfinityMotion.PRESS_SCALE else if (isHovered) 1.05f else 1f,
-        animationSpec = InfinityMotion.fastTween(),
+        animationSpec = InfinityMotion.tapSpring(),
         label = "closeButtonScale"
     )
 
     val rotation by animateFloatAsState(
         targetValue = if (isActive) 90f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = InfinityMotion.tapSpring(),
         label = "closeButtonRotation"
     )
 
@@ -248,10 +245,7 @@ fun AdaptiveSheetActionButton(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.92f else if (isHovered && enabled) 1.08f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = InfinityMotion.tapSpring(),
         label = "actionButtonScale"
     )
 
@@ -329,10 +323,7 @@ fun AdaptiveSheetActionButton(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.92f else if (isHovered && enabled) 1.08f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = InfinityMotion.tapSpring(),
         label = "actionButtonScale"
     )
 
@@ -433,6 +424,17 @@ fun RhythmAdaptiveModalSheet(
     // sample a Haze source owned by the activity window.
     CompositionLocalProvider(LocalInfinityHazeState provides null) {
     if (isTablet && adaptiveType != SheetAdaptiveType.BOTTOM_SHEET_ONLY) {
+        val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
+        val dialogReveal = remember {
+            androidx.compose.animation.core.Animatable(if (reducedMotion) 1f else 0f)
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (!reducedMotion) {
+                dialogReveal.animateTo(1f, InfinityMotion.dialogSpring())
+            } else {
+                dialogReveal.snapTo(1f)
+            }
+        }
         // Tablet / Large screen presentation: Infinity frosted sheet dialog
         Dialog(
             onDismissRequest = onDismissRequest,
@@ -447,7 +449,7 @@ fun RhythmAdaptiveModalSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scrimColor.copy(alpha = 0.55f))
+                    .background(scrimColor.copy(alpha = 0.55f * dialogReveal.value.coerceIn(0f, 1f)))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -474,6 +476,14 @@ fun RhythmAdaptiveModalSheet(
                         .fillMaxWidth()
                         .wrapContentHeight()
                         .heightIn(max = (screenHeight * 0.90f).dp)
+                        .graphicsLayer {
+                            val p = dialogReveal.value
+                            alpha = p.coerceIn(0f, 1f)
+                            val s = 0.95f + 0.05f * p
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - p) * 10.dp.toPx()
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null

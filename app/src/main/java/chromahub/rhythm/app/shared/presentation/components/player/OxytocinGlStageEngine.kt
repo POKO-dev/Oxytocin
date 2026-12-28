@@ -482,6 +482,47 @@ private fun studioSourceColor(id: String): FloatArray = when (id) {
 
 private val KEY_IS_BLACK = BooleanArray(12) { it in setOf(1, 3, 6, 8, 10) }
 
+internal object StageSourceRankingPolicy {
+    fun rankTopActiveSources(
+        energies: FloatArray,
+        count: Int,
+        isPlaying: Boolean,
+        minEnergy: Float,
+        maxChosen: Int,
+        indexScratch: IntArray,
+        chosenScratch: BooleanArray,
+    ) {
+        val safeCount = min(count, min(energies.size, min(indexScratch.size, chosenScratch.size)))
+        for (i in 0 until chosenScratch.size) {
+            chosenScratch[i] = false
+        }
+        if (!isPlaying || safeCount <= 0 || maxChosen <= 0) return
+
+        for (i in 0 until safeCount) {
+            indexScratch[i] = i
+        }
+        // Zero-allocation insertion sort (at most ~14 sources).
+        for (i in 1 until safeCount) {
+            val keyIdx = indexScratch[i]
+            val keyEnergy = energies[keyIdx]
+            var j = i - 1
+            while (j >= 0 && energies[indexScratch[j]] < keyEnergy) {
+                indexScratch[j + 1] = indexScratch[j]
+                j--
+            }
+            indexScratch[j + 1] = keyIdx
+        }
+
+        val limit = min(maxChosen, safeCount)
+        for (rank in 0 until limit) {
+            val idx = indexScratch[rank]
+            if (energies[idx] > minEnergy) {
+                chosenScratch[idx] = true
+            }
+        }
+    }
+}
+
 class OxytocinGlStageRenderer(
     private val onProjectionUpdate: (StageHudProjection) -> Unit,
 ) : GLSurfaceView.Renderer {
@@ -493,10 +534,19 @@ class OxytocinGlStageRenderer(
     @Volatile var isSpatialTrack: Boolean = false
     @Volatile var listenerPov: ListenerPovConfig = ListenerPovConfig()
     @Volatile var telemetry: OxytocinAudioTelemetrySnapshot = OxytocinAudioTelemetrySnapshot()
-    @Volatile var accentRgb: FloatArray = floatArrayOf(0.58f, 0.74f, 0.96f)
+    @Volatile private var accentR: Float = 0.58f
+    @Volatile private var accentG: Float = 0.74f
+    @Volatile private var accentB: Float = 0.96f
     @Volatile var draggingListener: Boolean = false
     @Volatile var hdrHeadroom: Float = 1f
     @Volatile var isHdrSurface: Boolean = false
+    @Volatile var onIdleStateChanged: ((Boolean) -> Unit)? = null
+
+    fun setAccentRgb(r: Float, g: Float, b: Float) {
+        accentR = r
+        accentG = g
+        accentB = b
+    }
 
     private var meshProg = 0
     private var floorProg = 0
@@ -533,14 +583,37 @@ class OxytocinGlStageRenderer(
     private val normalMat = FloatArray(9)
     private val tmpVec = FloatArray(4)
     private val camPos = FloatArray(3)
+    private val accentScratch = FloatArray(3)
+
+    // Pre-allocated drum & source ranking scratchpads (GL thread only)
+    private val drumSeqScratch = IntArray(8)
+    private val drumEnvScratch = FloatArray(8)
+    private var sourceEnergyScratch = FloatArray(16)
+    private var sourceIndexScratch = IntArray(16)
+    private var sourceChosenScratch = BooleanArray(16)
+    private var lastRankedTelemetry: OxytocinAudioTelemetrySnapshot? = null
+    private var lastRankedPlaying: Boolean = false
+    private var lastRankedSize: Int = -1
 
     // Smooth visual state across frames (GL thread only)
     private val smoothDrumSeq = IntArray(8)
     private val drumHitAtMs = LongArray(8) { -10_000L }
     private val drumRecoil = FloatArray(8)
-    private val smoothSourceVis = FloatArray(14)
+    private var smoothSourceVis = FloatArray(14)
     private var lastFrameMs = 0L
     private var lastHudEmitMs = 0L
+    private var lastDrawnCamYaw = Float.NaN
+    private var lastDrawnCamPitch = Float.NaN
+    private var lastDrawnMode = -1
+    private var lastDrawnPov: ListenerPovConfig? = null
+    private var settledSinceMs = 0L
+    private var isIdleReported = false
+
+    fun resetIdleTracking() {
+        settledSinceMs = 0L
+        isIdleReported = false
+        lastFrameMs = 0L
+    }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glClearColor(0.043f, 0.047f, 0.067f, 1.0f)
@@ -603,28 +676,42 @@ class OxytocinGlStageRenderer(
 
         val snap = telemetry
         val pov = listenerPov
-        val acc = accentRgb
+        accentScratch[0] = accentR
+        accentScratch[1] = accentG
+        accentScratch[2] = accentB
+        val acc = accentScratch
+        val playing = isPlaying
 
-        // Detect drum strikes from monotonic seq counters
+        // Detect drum strikes from monotonic seq counters using zero-allocation scratch arrays
         val drums = snap.drumHits
-        val seqs = intArrayOf(
-            drums.kickSeq, drums.snareSeq, drums.hiHatSeq, drums.highTomSeq,
-            drums.midTomSeq, drums.floorTomSeq, drums.crashSeq, drums.rideSeq,
-        )
-        val envs = floatArrayOf(
-            drums.kick, drums.snare, drums.hiHat, drums.highTom,
-            drums.midTom, drums.floorTom, drums.crash, drums.ride,
-        )
+        drumSeqScratch[0] = drums.kickSeq
+        drumSeqScratch[1] = drums.snareSeq
+        drumSeqScratch[2] = drums.hiHatSeq
+        drumSeqScratch[3] = drums.highTomSeq
+        drumSeqScratch[4] = drums.midTomSeq
+        drumSeqScratch[5] = drums.floorTomSeq
+        drumSeqScratch[6] = drums.crashSeq
+        drumSeqScratch[7] = drums.rideSeq
+        drumEnvScratch[0] = drums.kick
+        drumEnvScratch[1] = drums.snare
+        drumEnvScratch[2] = drums.hiHat
+        drumEnvScratch[3] = drums.highTom
+        drumEnvScratch[4] = drums.midTom
+        drumEnvScratch[5] = drums.floorTom
+        drumEnvScratch[6] = drums.crash
+        drumEnvScratch[7] = drums.ride
+        var anyDrumMoving = false
         for (i in 0..7) {
-            if (seqs[i] != smoothDrumSeq[i]) {
-                smoothDrumSeq[i] = seqs[i]
-                if (isPlaying && envs[i] > 0.10f) {
+            if (drumSeqScratch[i] != smoothDrumSeq[i]) {
+                smoothDrumSeq[i] = drumSeqScratch[i]
+                if (playing && drumEnvScratch[i] > 0.10f) {
                     drumHitAtMs[i] = nowMs
-                    drumRecoil[i] = envs[i].coerceIn(0.58f, 1f)
+                    drumRecoil[i] = drumEnvScratch[i].coerceIn(0.58f, 1f)
                 }
             }
-            val target = if (isPlaying) envs[i] else 0f
+            val target = if (playing) drumEnvScratch[i] else 0f
             drumRecoil[i] = max(target, drumRecoil[i] * exp(-dt / 0.10f))
+            if (drumRecoil[i] > 0.002f) anyDrumMoving = true
         }
 
         // Fit the scene to the actual visible viewport, including narrow phone layouts.
@@ -646,10 +733,36 @@ class OxytocinGlStageRenderer(
         Matrix.setLookAtM(viewMat, 0, camPos[0], camPos[1], camPos[2], 0f, targetY, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
+        var anySourceMoving = false
         if (drumsMode) {
             drawDrumKitScene(nowMs, snap, acc)
         } else {
-            drawStudioRoomScene(nowMs, dt, snap, pov, acc)
+            anySourceMoving = drawStudioRoomScene(nowMs, dt, snap, pov, acc, playing)
+        }
+
+        val cameraChanged = yaw != lastDrawnCamYaw ||
+            pitch != lastDrawnCamPitch ||
+            mode != lastDrawnMode ||
+            pov != lastDrawnPov
+        lastDrawnCamYaw = yaw
+        lastDrawnCamPitch = pitch
+        lastDrawnMode = mode
+        lastDrawnPov = pov
+
+        val active = playing || draggingListener || anyDrumMoving || anySourceMoving || cameraChanged
+        if (active) {
+            settledSinceMs = 0L
+            if (isIdleReported) {
+                isIdleReported = false
+                onIdleStateChanged?.invoke(false)
+            }
+        } else {
+            if (settledSinceMs == 0L) {
+                settledSinceMs = nowMs
+            } else if (!isIdleReported && nowMs - settledSinceMs >= 250L) {
+                isIdleReported = true
+                onIdleStateChanged?.invoke(true)
+            }
         }
     }
 
@@ -713,19 +826,20 @@ class OxytocinGlStageRenderer(
         snap: OxytocinAudioTelemetrySnapshot,
         pov: ListenerPovConfig,
         acc: FloatArray,
-    ) {
+        playing: Boolean,
+    ): Boolean {
         val hx = pov.x * 2.0f
         val hz = pov.z * 1.7f
         val hy = 0.85f
         val headYawRad = Math.toRadians(pov.yawDeg.toDouble()).toFloat()
 
         // Matte obsidian studio floor disc with subtle rings & directional beam
-        drawFloor(radius = 3.9f, beat = if (isPlaying) snap.beatPulse else 0f, headX = hx, headZ = hz, headYawRad = headYawRad, showBeam = true, acc = acc)
+        drawFloor(radius = 3.9f, beat = if (playing) snap.beatPulse else 0f, headX = hx, headZ = hz, headYawRad = headYawRad, showBeam = true, acc = acc)
         beginMeshPass()
 
         // Real 3D Studio Monitor Speakers around the perimeter (Stereo = 2; Dolby = 5.1/7.1 + 2 overhead pods)
         val zones = snap.zoneEnergies
-        fun zoneE(i: Int) = if (isPlaying && i < zones.size) zones[i].coerceIn(0f, 1f) else 0f
+        fun zoneE(i: Int) = if (playing && i < zones.size) zones[i].coerceIn(0f, 1f) else 0f
         if (isSpatialTrack || snap.isMultichannel) {
             drawStudioMonitor(-2.45f, 1.02f, -2.15f, yawDeg = 38f, energy = zoneE(3), overhead = false)
             drawStudioMonitor(2.45f, 1.02f, -2.15f, yawDeg = -38f, energy = zoneE(4), overhead = false)
@@ -743,24 +857,46 @@ class OxytocinGlStageRenderer(
         // Sculpted 3D Listener Head + Brushed Aluminum Studio Headphones
         drawListenerSculpture(hx, hy, hz, pov.yawDeg, draggingListener)
 
-        // Strictly uncrowded sound sources: show ONLY top 6 dominant active instruments
+        // Strictly uncrowded sound sources: rank only when telemetry/play state changes using scratch buffers
         val allSources = snap.sources
-        val topIndices = ArrayList<Int>(allSources.size)
-        for (i in allSources.indices) topIndices.add(i)
-        topIndices.sortByDescending { allSources[it].energy }
-        val chosen = HashSet<Int>(6)
-        for (rank in 0 until min(6, topIndices.size)) {
-            val idx = topIndices[rank]
-            if (isPlaying && allSources[idx].energy > 0.16f) chosen.add(idx)
+        val srcCount = allSources.size
+        if (srcCount > sourceEnergyScratch.size) {
+            sourceEnergyScratch = FloatArray(srcCount)
+            sourceIndexScratch = IntArray(srcCount)
+            sourceChosenScratch = BooleanArray(srcCount)
+            lastRankedSize = -1
+        }
+        if (srcCount > smoothSourceVis.size) {
+            smoothSourceVis = smoothSourceVis.copyOf(srcCount)
+        }
+        if (snap !== lastRankedTelemetry || playing != lastRankedPlaying || srcCount != lastRankedSize) {
+            for (i in 0 until srcCount) {
+                sourceEnergyScratch[i] = allSources[i].energy
+            }
+            StageSourceRankingPolicy.rankTopActiveSources(
+                energies = sourceEnergyScratch,
+                count = srcCount,
+                isPlaying = playing,
+                minEnergy = 0.16f,
+                maxChosen = 6,
+                indexScratch = sourceIndexScratch,
+                chosenScratch = sourceChosenScratch,
+            )
+            lastRankedTelemetry = snap
+            lastRankedPlaying = playing
+            lastRankedSize = srcCount
         }
 
-        val labels = ArrayList<StageScreenLabel>(6)
-        for (i in allSources.indices) {
+        val shouldEmitHud = nowMs - lastHudEmitMs >= 33L
+        val labels: ArrayList<StageScreenLabel>? = if (shouldEmitHud) ArrayList(5) else null
+        var anySourceMoving = false
+        for (i in 0 until srcCount) {
             val src = allSources[i]
-            val targetVis = if (i in chosen) 1f else 0f
+            val targetVis = if (sourceChosenScratch[i]) 1f else 0f
             val rate = if (targetVis > smoothSourceVis[i]) dt * 5.2f else dt * 2.6f
             smoothSourceVis[i] = (smoothSourceVis[i] + (targetVis - smoothSourceVis[i]) * rate).coerceIn(0f, 1f)
             val vis = smoothSourceVis[i]
+            if (vis > 0.002f) anySourceMoving = true
             if (vis < 0.04f) continue
 
             val wx = src.x * 2.3f
@@ -796,7 +932,7 @@ class OxytocinGlStageRenderer(
                 drawMesh(torus, col[0], col[1], col[2], alpha = (e - 0.48f) * 0.85f * vis, emR = col[0] * 0.3f, emG = col[1] * 0.3f, emB = col[2] * 0.3f)
             }
 
-            if (vis > 0.48f && labels.size < 5) {
+            if (labels != null && vis > 0.48f && labels.size < 5) {
                 val sx = projectToScreenX(wx, wy - radius - 0.14f, wz)
                 val sy = projectToScreenY(wx, wy - radius - 0.14f, wz)
                 if (sx in 20f..(viewW - 20f) && sy in 20f..(viewH - 20f)) {
@@ -805,12 +941,13 @@ class OxytocinGlStageRenderer(
             }
         }
 
-        if (nowMs - lastHudEmitMs >= 33L) {
+        if (shouldEmitHud && labels != null) {
             lastHudEmitMs = nowMs
             val hsx = projectToScreenX(hx, hy, hz)
             val hsy = projectToScreenY(hx, hy, hz)
             onProjectionUpdate(StageHudProjection(labels = labels, headX = hsx, headY = hsy, viewW = viewW.toFloat(), viewH = viewH.toFloat()))
         }
+        return anySourceMoving
     }
 
     private fun drawStudioMonitor(x: Float, y: Float, z: Float, yawDeg: Float, energy: Float, overhead: Boolean) {
@@ -1221,6 +1358,14 @@ class OxytocinGlStageView(
         preserveEGLContextOnPause = true
         setZOrderMediaOverlay(false)
         setRenderer(stageRenderer)
+        stageRenderer.onIdleStateChanged = { idle ->
+            post {
+                val targetMode = if (idle) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+                if (renderMode != targetMode) {
+                    renderMode = targetMode
+                }
+            }
+        }
         renderMode = RENDERMODE_CONTINUOUSLY
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
@@ -1230,9 +1375,21 @@ class OxytocinGlStageView(
         }
     }
 
+    fun wakeRenderLoop(continuous: Boolean) {
+        if (continuous) {
+            stageRenderer.resetIdleTracking()
+            if (renderMode != RENDERMODE_CONTINUOUSLY) {
+                renderMode = RENDERMODE_CONTINUOUSLY
+            }
+        } else if (renderMode == RENDERMODE_WHEN_DIRTY) {
+            requestRender()
+        }
+    }
+
     fun updateHdrHeadroom(ratio: Float) {
         desiredHdrRatio = ratio.coerceIn(1f, 8f)
         applySurfaceHdrBrightness()
+        wakeRenderLoop(continuous = false)
     }
 
     override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, w: Int, h: Int) {

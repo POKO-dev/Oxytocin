@@ -236,7 +236,11 @@ fun AlbumDetailScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    BackHandler { onBack() }
+    val artworkTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
+    BackHandler {
+        artworkTransition?.cancel()
+        onBack()
+    }
     val density = LocalDensity.current
     val isTablet = windowScreenWidthDp() >= 600
     val isLandscapeTablet = isTablet && windowScreenWidthDp() > windowScreenHeightDp()
@@ -473,10 +477,12 @@ fun AlbumDetailScreen(
                         }
                         // Animated canvas blurred along with backdrop
                         if (hasCanvas) {
+                            val isOccluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
                             CanvasArtworkPlayer(
                                 primaryUrl = canvasArtwork?.animated,
                                 fallbackUrl = canvasArtwork?.videoUrl,
-                                alwaysPlay = true,
+                                isPlaying = !isOccluded,
+                                alwaysPlay = !isOccluded,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -849,8 +855,12 @@ fun AlbumDetailScreen(
             title = albumName,
             subtitle = "$displayArtist · ${allDisplaySongs.size} tracks · ${formatDuration(totalDuration, useHoursFormat)}",
             bottomPadding = (LocalMiniPlayerPadding.current.calculateBottomPadding() + 24.dp).coerceAtLeast(100.dp),
-            onBack = onBack,
+            onBack = {
+                artworkTransition?.cancel()
+                onBack()
+            },
             onSubtitleClick = { allDisplaySongs.firstOrNull()?.let(::handleArtistTap) },
+            transitionKey = albumId,
             artwork = {
                 if (displayArtworkUri != null) {
                     AsyncImage(
@@ -865,10 +875,12 @@ fun AlbumDetailScreen(
                     Box(Modifier.fillMaxSize().background(albumPalette.fillCard))
                 }
                 if (hasCanvas) {
+                    val isOccluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
                     CanvasArtworkPlayer(
                         primaryUrl = canvasArtwork?.animated,
                         fallbackUrl = canvasArtwork?.videoUrl,
-                        alwaysPlay = true,
+                        isPlaying = !isOccluded,
+                        alwaysPlay = !isOccluded,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

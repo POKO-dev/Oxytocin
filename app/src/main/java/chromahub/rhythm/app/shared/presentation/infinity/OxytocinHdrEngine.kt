@@ -490,6 +490,15 @@ fun applyWindowHdrMode(window: Window?, config: OxytocinHdrConfig) {
 fun SyncDialogWindowHdrMode() {
     val hdr = LocalOxytocinHdrConfig.current
     val view = LocalView.current
+    val resolveDialogWindow = {
+        generateSequence(view.parent) { it.parent }
+            .filterIsInstance<DialogWindowProvider>()
+            .firstOrNull()
+            ?.window
+    }
+    androidx.compose.runtime.SideEffect {
+        applyWindowHdrMode(resolveDialogWindow(), hdr)
+    }
     LaunchedEffect(
         view,
         hdr.enabled,
@@ -499,8 +508,7 @@ fun SyncDialogWindowHdrMode() {
         hdr.twelveBitEnabled,
         hdr.displayHeadroom,
     ) {
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-        applyWindowHdrMode(dialogWindow, hdr)
+        applyWindowHdrMode(resolveDialogWindow(), hdr)
     }
 }
 

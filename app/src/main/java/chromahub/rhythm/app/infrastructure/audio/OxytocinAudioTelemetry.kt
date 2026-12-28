@@ -14,10 +14,20 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import chromahub.rhythm.app.infrastructure.audio.dsp.RhythmDoubleDspPipeline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
@@ -154,6 +164,117 @@ object OxytocinAudioTelemetry {
     var onAudioPipelineNeededChanged: (() -> Unit)? = null
 
     private val observerCount = AtomicInteger(0)
+    private val analysisGeneration = AtomicInteger(0)
+
+    private const val PCM_POOL_CAPACITY = 4
+    private const val MAX_PACKET_BYTES = 262_144
+
+    private class PcmPacket(
+        var bytes: ByteArray = ByteArray(0),
+        var byteCount: Int = 0,
+        var encoding: Int = 0,
+        var channelCount: Int = 0,
+        var sampleRate: Int = 0,
+        var generation: Int = 0,
+    )
+
+    private val freePool = ArrayBlockingQueue<PcmPacket>(PCM_POOL_CAPACITY).apply {
+        repeat(PCM_POOL_CAPACITY) { offer(PcmPacket()) }
+    }
+    private val pendingQueue = ArrayBlockingQueue<PcmPacket>(PCM_POOL_CAPACITY)
+    private val workerStarted = AtomicBoolean(false)
+    private var workerPcmScratch = DoubleArray(0)
+
+    private fun drainPendingQueue() {
+        while (true) {
+            val stale = pendingQueue.poll() ?: break
+            stale.byteCount = 0
+            freePool.offer(stale)
+        }
+    }
+
+    private fun ensureWorkerStarted() {
+        if (!workerStarted.compareAndSet(false, true)) return
+        val thread = Thread({
+            while (!Thread.currentThread().isInterrupted) {
+                val pkt = try {
+                    pendingQueue.take()
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+                try {
+                    if (pkt.generation == analysisGeneration.get() && hasObservers() && pkt.byteCount > 0) {
+                        val bytesPerSample = RhythmDoubleDspPipeline.bytesPerSample(pkt.encoding)
+                        if (bytesPerSample > 0) {
+                            val sampleCount = pkt.byteCount / bytesPerSample
+                            if (sampleCount > 0) {
+                                if (workerPcmScratch.size < sampleCount) {
+                                    workerPcmScratch = DoubleArray(sampleCount)
+                                }
+                                val pcm = ByteBuffer.wrap(pkt.bytes, 0, pkt.byteCount).order(ByteOrder.LITTLE_ENDIAN)
+                                val read = RhythmDoubleDspPipeline.readToDoubles(pcm, pkt.encoding, workerPcmScratch)
+                                if (pkt.generation == analysisGeneration.get() && hasObservers()) {
+                                    analyzeInterleaved(workerPcmScratch, read, pkt.channelCount, pkt.sampleRate)
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Fail open so telemetry analysis never disrupts playback.
+                } finally {
+                    pkt.byteCount = 0
+                    freePool.offer(pkt)
+                }
+            }
+        }, "OxytocinAudioTelemetry").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }
+        thread.start()
+    }
+
+    internal fun currentGeneration(): Int = analysisGeneration.get()
+
+    internal fun pendingQueueSize(): Int = pendingQueue.size
+
+    /**
+     * Non-blocking bounded handoff from the Media3 audio sink thread to the telemetry worker.
+     * Drops the oldest stale packet if the worker falls behind instead of blocking playback.
+     */
+    fun enqueueRawPcm(
+        buffer: ByteBuffer,
+        encoding: Int,
+        channelCount: Int,
+        sampleRate: Int,
+    ) {
+        if (!hasObservers() || channelCount <= 0 || sampleRate <= 0) return
+        val bytesPerSample = RhythmDoubleDspPipeline.bytesPerSample(encoding)
+        val frameBytes = bytesPerSample * channelCount
+        if (bytesPerSample <= 0 || frameBytes <= 0) return
+        val available = buffer.remaining()
+        if (available < frameBytes) return
+        val copyLen = (min(available, MAX_PACKET_BYTES) / frameBytes) * frameBytes
+        if (copyLen <= 0) return
+
+        val pkt = freePool.poll() ?: pendingQueue.poll() ?: return
+        if (pkt.bytes.size < copyLen) {
+            pkt.bytes = ByteArray(copyLen)
+        }
+        val dup = buffer.duplicate()
+        dup.get(pkt.bytes, 0, copyLen)
+        pkt.byteCount = copyLen
+        pkt.encoding = encoding
+        pkt.channelCount = channelCount
+        pkt.sampleRate = sampleRate
+        pkt.generation = analysisGeneration.get()
+
+        ensureWorkerStarted()
+        if (!pendingQueue.offer(pkt)) {
+            pkt.byteCount = 0
+            freePool.offer(pkt)
+        }
+    }
 
     private val _state = MutableStateFlow(OxytocinAudioTelemetrySnapshot())
     val state: StateFlow<OxytocinAudioTelemetrySnapshot> = _state.asStateFlow()
@@ -190,6 +311,8 @@ object OxytocinAudioTelemetry {
         val next = observerCount.decrementAndGet()
         if (next <= 0) {
             observerCount.set(0)
+            analysisGeneration.incrementAndGet()
+            drainPendingQueue()
             resetAnalysis()
             _state.value = OxytocinAudioTelemetrySnapshot()
             onAudioPipelineNeededChanged?.invoke()
@@ -316,6 +439,8 @@ object OxytocinAudioTelemetry {
         synchronized(lock) {
             if (trackId != null && trackId == activeTrackId && metadataBpm == null) return
             activeTrackId = trackId
+            analysisGeneration.incrementAndGet()
+            drainPendingQueue()
             resetFiltersAndBuffersLocked()
             val validMeta = metadataBpm?.takeIf { it in 58f..210f }
             if (validMeta != null) {
@@ -337,6 +462,8 @@ object OxytocinAudioTelemetry {
 
     fun resetAnalysis() {
         synchronized(lock) {
+            analysisGeneration.incrementAndGet()
+            drainPendingQueue()
             resetFiltersAndBuffersLocked()
             estimatedBpm = 0f
             bpmConfidence = 0f
@@ -985,21 +1112,41 @@ object OxytocinAudioTelemetry {
  *   so the glow always breathes unmistakably on the beat while music is playing.
  */
 @Composable
-fun rememberBpmGlowPulse(isPlaying: Boolean): State<Float> {
-    DisposableEffect(isPlaying) {
-        if (isPlaying) {
+fun rememberBpmGlowPulse(
+    isPlaying: Boolean,
+    active: Boolean = true,
+): State<Float> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isForeground = true
+                Lifecycle.Event.ON_PAUSE -> isForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val shouldObserve = isPlaying && active && isForeground
+
+    DisposableEffect(shouldObserve) {
+        if (shouldObserve) {
             OxytocinAudioTelemetry.acquireObserver()
         }
         onDispose {
-            if (isPlaying) {
+            if (shouldObserve) {
                 OxytocinAudioTelemetry.releaseObserver()
             }
         }
     }
     val pulseState = remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) {
+    LaunchedEffect(shouldObserve) {
+        if (!shouldObserve) {
             val start = pulseState.floatValue
             if (start <= 0.01f) {
                 pulseState.floatValue = 0f

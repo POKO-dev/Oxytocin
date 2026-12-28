@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
@@ -40,11 +41,29 @@ fun OxytocinAlertDialog(
     textContentColor: Color = Color.Unspecified,
 ) {
     val palette = InfinityTokens.palette()
+    val reducedMotion = LocalOxytocinReducedMotion.current
+    val enterAnim = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (reducedMotion) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!reducedMotion) {
+            enterAnim.animateTo(1f, InfinityMotion.dialogSpring())
+        } else {
+            enterAnim.snapTo(1f)
+        }
+    }
     CompositionLocalProvider(LocalInfinityHazeState provides null) {
         Dialog(onDismissRequest = onDismissRequest) {
             SyncDialogWindowHdrMode()
             InfinitySurface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val p = enterAnim.value
+                        alpha = p.coerceIn(0f, 1f)
+                        val s = 0.95f + 0.05f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * 6.dp.toPx()
+                    },
                 variant = InfinitySurfaceVariant.SHEET,
                 shape = shape,
             ) {
