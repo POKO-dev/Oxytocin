@@ -48,17 +48,32 @@ internal fun Modifier.oxytocinProgressiveBackdropBlur(
             progressive(HazeProgressive.verticalGradient(easing = EaseIn, startIntensity = 1f, endIntensity = 0f))
             mask(
                 if (fadeAtStart) {
+                    val white = Color.White
+                    val clear = white.hdrTransparent()
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0f),
-                        0.25f to Color.White.copy(alpha = 0.9f),
-                        0.75f to Color.White.copy(alpha = 0.36f),
-                        1f to Color.White.copy(alpha = 0f),
+                        colorStops = hdrGradientStops(
+                            0f to clear,
+                            0.12f to white.copy(alpha = 0.42f),
+                            0.25f to white.copy(alpha = 0.90f),
+                            0.42f to white.copy(alpha = 0.80f),
+                            0.62f to white.copy(alpha = 0.50f),
+                            0.82f to white.copy(alpha = 0.18f),
+                            1f to clear,
+                        ),
                     )
                 } else {
+                    val white = Color.White
+                    val clear = white.hdrTransparent()
                     Brush.verticalGradient(
-                        0f to Color.White,
-                        0.52f to Color.White.copy(alpha = 0.58f),
-                        1f to Color.White.copy(alpha = 0f),
+                        colorStops = hdrGradientStops(
+                            0f to white,
+                            0.16f to white.copy(alpha = 0.92f),
+                            0.34f to white.copy(alpha = 0.76f),
+                            0.52f to white.copy(alpha = 0.54f),
+                            0.70f to white.copy(alpha = 0.30f),
+                            0.86f to white.copy(alpha = 0.11f),
+                            1f to clear,
+                        ),
                     )
                 },
             )

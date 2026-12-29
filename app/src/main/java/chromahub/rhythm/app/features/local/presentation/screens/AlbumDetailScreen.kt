@@ -11,8 +11,8 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
-import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import androidx.activity.compose.BackHandler
 import android.net.Uri
@@ -71,7 +71,7 @@ import chromahub.rhythm.app.shared.presentation.components.player.PlayingEqIcon
 import chromahub.rhythm.app.shared.presentation.components.AudioQualityIcon
 import chromahub.rhythm.app.shared.presentation.components.common.M3PlaceholderType
 import chromahub.rhythm.app.shared.presentation.components.common.horizontalEdgeBlend
-import chromahub.rhythm.app.shared.presentation.components.common.M3CircularLoader
+import chromahub.rhythm.app.shared.presentation.components.common.InfinitySpinner
 import chromahub.rhythm.app.util.ImageUtils
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.HapticType
@@ -313,21 +313,16 @@ fun AlbumDetailScreen(
     val effectiveDelimiters = artistSeparatorDelimiters.ifBlank { AppSettings.DEFAULT_ARTIST_SEPARATOR_DELIMITERS }
 
     fun handleArtistTap(song: Song) {
-        val candidates = ArtistSeparator.splitArtistNames(
-            song.artist,
-            delimiters = effectiveDelimiters,
-            enabled = artistSeparatorEnabled
+        val resolvedCandidates = chromahub.rhythm.app.shared.presentation.components.bottomsheets.resolveCollaborationArtistCandidates(
+            rawArtist = song.artist,
+            artists = allArtists,
+            albums = allAlbums,
+            songs = allDisplaySongs,
+            userDelimiters = effectiveDelimiters,
+            separatorEnabled = artistSeparatorEnabled,
         )
-        if (candidates.size > 1) {
-            artistPickerCandidates = candidates.map { artistName ->
-                allArtists.firstOrNull { it.name.equals(artistName, ignoreCase = true) }
-                    ?: Artist(
-                        id = artistName,
-                        name = artistName,
-                        songs = listOf(song),
-                        numberOfTracks = 1
-                    )
-            }
+        if (resolvedCandidates.size > 1) {
+            artistPickerCandidates = resolvedCandidates
             artistPickerSong = song
             showArtistPicker = true
         } else {
@@ -424,7 +419,10 @@ fun AlbumDetailScreen(
     val displayArtist = aggregatedArtists.joinToString(", ").ifEmpty {
         album?.artist ?: allDisplaySongs.firstOrNull()?.artist ?: "Unknown Artist"
     }
-    val displayArtworkUri = album?.artworkUri ?: allDisplaySongs.firstNotNullOfOrNull { it.artworkUri }
+    val displayArtworkUri = remember(album?.artworkUri, allDisplaySongs) {
+        album?.artworkUri?.takeUnless(ImageUtils::isGeneratedPlaceholderUri)
+            ?: allDisplaySongs.firstNotNullOfOrNull { it.artworkUri?.takeUnless(ImageUtils::isGeneratedPlaceholderUri) }
+    }
     val hasCanvas = appleCanvasActive && canvasArtwork != null
     val backgroundColor = MaterialTheme.colorScheme.background
     val isLoading = isContentLoadingOverride ?: (album == null && allDisplaySongs.isEmpty())
@@ -594,16 +592,22 @@ fun AlbumDetailScreen(
                             Spacer(modifier = Modifier.height(32.dp))
                             Text(text = albumName, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = displayArtist,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                            chromahub.rhythm.app.shared.presentation.components.bottomsheets.OxytocinTappableArtistText(
+                                rawArtist = displayArtist,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
                                 color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.clickable {
-                                    val song = allDisplaySongs.firstOrNull()
-                                    if (song != null) handleArtistTap(song)
-                                }
+                                maxLines = 2,
+                                userDelimiters = effectiveDelimiters,
+                                separatorEnabled = artistSeparatorEnabled,
+                                onArtistClick = { tappedName ->
+                                    val baseSong = allDisplaySongs.firstOrNull()
+                                    if (baseSong != null) {
+                                        onGoToArtist(baseSong.copy(artist = tappedName))
+                                    }
+                                },
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(
@@ -766,7 +770,12 @@ fun AlbumDetailScreen(
                     Surface(modifier = Modifier.weight(0.6f).fillMaxHeight(), color = Color.Transparent) {
                         if (isLoading) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                M3CircularLoader(modifier = Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 5f)
+                                InfinitySpinner(
+                                    modifier = Modifier.size(44.dp),
+                                    color = InfinityTokens.palette().accent,
+                                    trackColor = InfinityTokens.palette().fillBar,
+                                    strokeWidth = 3.5.dp,
+                                )
                             }
                         } else {
                             Column(
@@ -851,13 +860,22 @@ fun AlbumDetailScreen(
             }
             appSettings.setAlbumSortOrder(next.name)
         }
+        val trackCountMeta = "${allDisplaySongs.size} tracks · ${formatDuration(totalDuration, useHoursFormat)}"
         OxytocinDetailPage(
             title = albumName,
-            subtitle = "$displayArtist · ${allDisplaySongs.size} tracks · ${formatDuration(totalDuration, useHoursFormat)}",
+            subtitle = if (aggregatedArtists.size > 1) trackCountMeta else "$displayArtist · $trackCountMeta",
             bottomPadding = (LocalMiniPlayerPadding.current.calculateBottomPadding() + 24.dp).coerceAtLeast(100.dp),
             onBack = {
                 artworkTransition?.cancel()
                 onBack()
+            },
+            artworkUri = displayArtworkUri,
+            isCircularArtwork = false,
+            hasAnimatedArtwork = hasCanvas,
+            subtitleArtists = aggregatedArtists,
+            onArtistChipClick = { artistName ->
+                val seed = allDisplaySongs.firstOrNull()
+                if (seed != null) onGoToArtist(seed.copy(artist = artistName))
             },
             onSubtitleClick = { allDisplaySongs.firstOrNull()?.let(::handleArtistTap) },
             transitionKey = albumId,
@@ -872,7 +890,11 @@ fun AlbumDetailScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Box(Modifier.fillMaxSize().background(albumPalette.fillCard))
+                    chromahub.rhythm.app.shared.presentation.components.common.AlbumPlaceholder(
+                        name = albumName,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = androidx.compose.ui.graphics.RectangleShape,
+                    )
                 }
                 if (hasCanvas) {
                     val isOccluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
@@ -896,56 +918,85 @@ fun AlbumDetailScreen(
             },
         ) {
             if (isLoading) {
-                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { M3CircularLoader(modifier = Modifier.size(42.dp)) } }
+                item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        InfinitySpinner(
+                            modifier = Modifier.size(38.dp),
+                            color = albumPalette.accent,
+                            trackColor = albumPalette.fillBar,
+                            strokeWidth = 3.dp,
+                        )
+                    }
+                }
             } else {
                 if (displaySongs.isNotEmpty()) {
                     item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            InfinityPillButton(
-                                onClick = { if (isAlbumActive) viewModel.togglePlayPause() else onPlayAll(displaySongs) },
-                                modifier = Modifier.weight(1f),
-                                tone = InfinityButtonTone.ACCENT,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                OxytocinIcons.PlayPauseMorph(isPlaying = isAlbumPlaying, tint = albumPalette.onPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (isAlbumPlaying) stringResource(R.string.action_pause) else if (isAlbumActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all), maxLines = 1)
+                                InfinityPillButton(
+                                    onClick = { if (isAlbumActive) viewModel.togglePlayPause() else onPlayAll(displaySongs) },
+                                    modifier = Modifier.weight(1f),
+                                    tone = InfinityButtonTone.ACCENT,
+                                ) {
+                                    OxytocinIcons.PlayPauseMorph(isPlaying = isAlbumPlaying, tint = albumPalette.onPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (isAlbumPlaying) stringResource(R.string.action_pause) else if (isAlbumActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all), maxLines = 1)
+                                }
+                                InfinityPillButton(onClick = { onShufflePlay(displaySongs) }, modifier = Modifier.weight(1f)) {
+                                    Icon(imageVector = RhythmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.action_shuffle), maxLines = 1)
+                                }
                             }
-                            InfinityPillButton(onClick = { onShufflePlay(displaySongs) }, modifier = Modifier.weight(1f)) {
-                                Icon(imageVector = RhythmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.action_shuffle), maxLines = 1)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            InfinityPillButton(onClick = { displaySongs.forEach(onAddToQueue) }, modifier = Modifier.weight(1f)) {
-                                Icon(imageVector = RhythmIcons.Queue, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.action_add_to_queue), maxLines = 1)
-                            }
-                            if (onDownloadAll != null) {
-                                DownloadAllActionButton(
-                                    songCount = displaySongs.size,
-                                    downloadedSongCount = downloadedSongCount,
-                                    activeDownloadProgress = activeDownloadProgress,
-                                    onDownloadAll = onDownloadAll,
-                                    onCancelDownloadAll = onCancelDownloadAll,
-                                    height = 48.dp,
-                                    isFirst = false,
-                                    isLast = true,
-                                    compact = false,
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                InfinityPillButton(onClick = { displaySongs.forEach(onAddToQueue) }, modifier = Modifier.weight(1f)) {
+                                    Icon(imageVector = RhythmIcons.Queue, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.action_add_to_queue), maxLines = 1)
+                                }
+                                if (onDownloadAll != null) {
+                                    DownloadAllActionButton(
+                                        songCount = displaySongs.size,
+                                        downloadedSongCount = downloadedSongCount,
+                                        activeDownloadProgress = activeDownloadProgress,
+                                        onDownloadAll = onDownloadAll,
+                                        onCancelDownloadAll = onCancelDownloadAll,
+                                        height = 48.dp,
+                                        isFirst = false,
+                                        isLast = true,
+                                        compact = false,
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 if (shouldShowDiscFilter) {
                     item {
-                        AlbumDiscFilterChips(selectedDisc = selectedDisc, availableDiscs = availableDiscs, onDiscSelected = { appSettings.setAlbumBottomSheetDiscFilter(it) })
+                        AlbumDiscFilterChips(
+                            selectedDisc = selectedDisc,
+                            availableDiscs = availableDiscs,
+                            onDiscSelected = { appSettings.setAlbumBottomSheetDiscFilter(it) },
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                        )
                     }
                 }
                 if (displaySongs.isNotEmpty()) {
                     item { AlbumSongsSectionHeader(songsCount = displaySongs.size, context = context) }
-                    itemsIndexed(displaySongs, key = { _, song -> song.id }) { _, song ->
+                    itemsIndexed(displaySongs, key = { _, song -> song.id }) { idx, song ->
+                        val effectiveTrack = if (song.trackNumber >= 1000) song.trackNumber % 1000 else song.trackNumber
                         OxytocinDetailSongRow(
                             song = song,
                             subtitle = song.artist,
@@ -954,11 +1005,22 @@ fun AlbumDetailScreen(
                             useHoursFormat = useHoursFormat,
                             onClick = { onSongClickInContext(song, displaySongs) },
                             onMoreClick = { selectedSongForOptions = song; showSongOptionsSheet = true },
+                            index = idx,
+                            totalCount = displaySongs.size,
+                            trackNumber = effectiveTrack.takeIf { it > 0 },
                         )
                     }
                 }
                 if (description != null) {
-                    item { AboutAlbumSection(description = description!!, modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) }
+                    item {
+                        chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface(
+                            variant = chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant.CARD,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                        ) {
+                            AboutAlbumSection(description = description!!, modifier = Modifier.padding(20.dp))
+                        }
+                    }
                 }
             }
         }
@@ -976,7 +1038,9 @@ fun AlbumDetailScreen(
                     onGoToArtist(song.copy(artist = artist.name))
                 }
             },
-            haptic = haptics
+            haptic = haptics,
+            albums = allAlbums,
+            songs = allDisplaySongs,
         )
     }
 
@@ -1042,62 +1106,36 @@ private fun AlbumDiscFilterChips(
     availableDiscs: List<Int>,
     onDiscSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp)
 ) {
-    val discRowState = rememberLazyListState()
-    LazyRow(
-        state = discRowState,
+    val allLabel = stringResource(R.string.bottomsheet_all_discs)
+    val items = buildList {
+        add(
+            chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem(
+                id = 0,
+                label = allLabel,
+            )
+        )
+        availableDiscs.forEach { disc ->
+            add(
+                chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem(
+                    id = disc,
+                    label = stringResource(R.string.bottomsheet_disc_option, disc),
+                )
+            )
+        }
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalEdgeBlend(lazyListState = discRowState, fadeWidth = 24.dp),
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(contentPadding),
     ) {
-        item {
-            chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
-                selected = selectedDisc == 0,
-                onClick = { onDiscSelected(0) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.bottomsheet_all_discs),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                leadingIcon = if (selectedDisc == 0) {
-                    {
-                        Icon(
-                            imageVector = RhythmIcons.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else null
-            )
-        }
-
-        items(availableDiscs) { disc ->
-            chromahub.rhythm.app.shared.presentation.components.common.ExpressiveFilterChip(
-                selected = selectedDisc == disc,
-                onClick = { onDiscSelected(disc) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.bottomsheet_disc_option, disc),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                },
-                leadingIcon = if (selectedDisc == disc) {
-                    {
-                        Icon(
-                            imageVector = RhythmIcons.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else null
-            )
-        }
+        chromahub.rhythm.app.shared.presentation.infinity.InfinitySubSegmentedRail(
+            items = items,
+            selected = selectedDisc,
+            onSelect = onDiscSelected,
+            fullWidth = items.size <= 3,
+        )
     }
 }
 
@@ -1173,15 +1211,21 @@ private fun AlbumListControls(
                 )
             }
 
+            val menuHdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+            val menuRim = run {
+                val base = if (ctrlPalette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                if (menuHdr.uiHdrActive) base.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN, menuHdr) else base
+            }
             DropdownMenu(
                 expanded = showSortMenu,
                 onDismissRequest = onDismissSortMenu,
-                shape = RhythmSortMenuShape,
-                containerColor = ctrlPalette.fillCard,
+                shape = RoundedCornerShape(24.dp),
+                containerColor = ctrlPalette.fallbackSheet,
                 shadowElevation = RhythmSortMenuElevation,
                 modifier = Modifier
                     .widthIn(min = 250.dp)
-                    .padding(8.dp)
+                    .border(0.75.dp, menuRim, RoundedCornerShape(24.dp))
+                    .padding(6.dp)
             ) {
                 RhythmSortMenuContent(
                     selectedKey = currentKey,

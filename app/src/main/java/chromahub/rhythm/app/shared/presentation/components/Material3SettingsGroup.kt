@@ -40,6 +40,8 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.screens.settings.SettingHighlightController
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -325,6 +327,10 @@ fun Material3SettingsGroup(
         }
 
         val groupPalette = InfinityTokens.palette()
+        val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+        val hdrAccent = if (hdr.uiHdrActive) {
+            groupPalette.accent.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else groupPalette.accent
         val activeHighlightKey by SettingHighlightController.highlightedKey.collectAsState()
         val activeHighlightTitle by SettingHighlightController.highlightedTitle.collectAsState()
         val groupTint = groupPalette.fillCard
@@ -361,9 +367,9 @@ fun Material3SettingsGroup(
                             SettingHighlightController.clear()
                         }
                     }
-                    val rowBg by animateColorAsState(
+                    val rowBg by animateHdrColorAsState(
                         targetValue = when {
-                            isSearchHighlighted -> groupPalette.accent.copy(alpha = 0.16f)
+                            isSearchHighlighted -> hdrAccent.copy(alpha = 0.16f)
                             item.containerColor != null -> item.containerColor
                             else -> Color.Transparent
                         },
@@ -413,13 +419,17 @@ private fun Material3SettingsItemRow(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val infPalette = InfinityTokens.palette()
+    val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+    val activeAccent = if (hdr.uiHdrActive) {
+        infPalette.accent.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else infPalette.accent
     val defaultIconBg = if (infPalette.isDark) {
         Color.White.copy(alpha = 0.08f)
     } else {
         Color(0xFF101218).copy(alpha = 0.06f)
     }
     val defaultIconTint = if (item.isHighlighted) {
-        infPalette.accent
+        activeAccent
     } else {
         infPalette.foreground.copy(alpha = 0.92f)
     }
@@ -432,11 +442,11 @@ private fun Material3SettingsItemRow(
     )
 
     // Monochrome obsidian icon badge (explicit item.iconTint still respected for semantic warnings)
-    val iconBgColor by animateColorAsState(
+    val iconBgColor by animateHdrColorAsState(
         targetValue = when {
             !item.enabled -> defaultIconBg.copy(alpha = 0.4f)
             isPressed -> defaultIconBg.copy(alpha = if (infPalette.isDark) 0.14f else 0.10f)
-            item.isHighlighted -> infPalette.accent.copy(alpha = 0.16f)
+            item.isHighlighted -> activeAccent.copy(alpha = 0.16f)
             else -> defaultIconBg
         },
         animationSpec = spring(
@@ -446,7 +456,7 @@ private fun Material3SettingsItemRow(
         label = "icon_bg_color"
     )
 
-    val iconColor by animateColorAsState(
+    val iconColor by animateHdrColorAsState(
         targetValue = if (!item.enabled) {
             infPalette.foreground.copy(alpha = 0.36f)
         } else {

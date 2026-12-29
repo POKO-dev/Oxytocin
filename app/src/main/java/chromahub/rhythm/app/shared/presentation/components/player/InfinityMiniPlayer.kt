@@ -59,7 +59,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,6 +83,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityTextureTarget
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinPillPhysics
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.windowScreenHeightDp
@@ -109,6 +112,11 @@ fun InfinityMiniPlayer(
     isMediaLoading: Boolean = false,
     verticalDragEnabled: Boolean = true,
     isVisible: Boolean = true,
+    onCapsuleBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onArtworkBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    artworkAlphaProvider: (() -> Float)? = null,
+    chromeRevealProvider: (() -> Float)? = null,
+    shellAlphaProvider: (() -> Float)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -122,6 +130,7 @@ fun InfinityMiniPlayer(
     val miniPlayerSwipeDismiss by appSettings.miniPlayerSwipeDismiss.collectAsState()
     val miniPlayerCornerRadius by appSettings.miniPlayerCornerRadius.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
+    val miniPlayerGlowEnabled by appSettings.miniPlayerGlow.collectAsState()
 
     val isTablet = windowScreenWidthDp() >= 600
     val alwaysShowTabletLayout by appSettings.miniPlayerAlwaysShowTablet.collectAsState()
@@ -473,20 +482,24 @@ fun InfinityMiniPlayer(
         },
     ) {
         val cardShape = RoundedCornerShape(28.dp)
-        Box(modifier = cardModifier) {
-        InfinitySurface(
-            modifier = Modifier.fillMaxSize(),
-            variant = InfinitySurfaceVariant.BAR,
-            shape = cardShape,
-            borderWidth = 0.dp,
-            textureTarget = InfinityTextureTarget.BOTTOM_BAR,
+        Box(
+            modifier = cardModifier.onGloballyPositioned { coords ->
+                onCapsuleBoundsInRoot?.invoke(coords.boundsInRoot())
+            }
         ) {
-            OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying, visible = isVisible)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(cardShape),
+            InfinitySurface(
+                modifier = Modifier.fillMaxSize(),
+                variant = InfinitySurfaceVariant.BAR,
+                shape = cardShape,
+                borderWidth = 0.dp,
+                textureTarget = InfinityTextureTarget.BOTTOM_BAR,
             ) {
+                OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying, visible = isVisible)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(cardShape),
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -516,7 +529,13 @@ fun InfinityMiniPlayer(
                         if (miniPlayerShowArtwork) {
                             Box(
                                 modifier = Modifier
-                                    .padding(end = 12.dp),
+                                    .padding(end = 12.dp)
+                                    .onGloballyPositioned { coords ->
+                                        onArtworkBoundsInRoot?.invoke(coords.boundsInRoot())
+                                    }
+                                    .graphicsLayer {
+                                        alpha = artworkAlphaProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 MiniPlayerArtwork(
@@ -535,7 +554,17 @@ fun InfinityMiniPlayer(
                             modifier = Modifier
                                 .weight(1f)
                                 .graphicsLayer {
+                                    val reveal = chromeRevealProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
+                                    alpha = reveal
+                                    translationY = (1f - reveal) * -10.dp.toPx()
                                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                    val blurPx = if (!reducedMotion && reveal in 0.04f..0.96f) {
+                                        (1f - reveal) * 2.4f * this.density
+                                    } else 0f
+                                    renderEffect = if (blurPx > 0.25f) {
+                                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                            .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                    } else null
                                 }
                                 .drawWithContent {
                                     drawContent()
@@ -553,6 +582,14 @@ fun InfinityMiniPlayer(
                                 }
                                 .padding(end = 4.dp),
                         ) {
+                            val artistSubtitleColor = palette.foreground.copy(
+                                alpha = when {
+                                    miniPlayerGlowEnabled && palette.isDark -> 0.84f
+                                    miniPlayerGlowEnabled -> 0.76f
+                                    palette.isDark -> 0.74f
+                                    else -> 0.72f
+                                }
+                            )
                             MiniPlayerContent(
                                 song = song,
                                 direction = trackDirection,
@@ -560,7 +597,7 @@ fun InfinityMiniPlayer(
                                 titleFontSize = if (useTabletLayout) 13 else 14,
                                 artistFontSize = if (useTabletLayout) 11 else 12,
                                 textColor = palette.foreground,
-                                subtextColor = palette.mutedForeground,
+                                subtextColor = artistSubtitleColor,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -581,6 +618,11 @@ fun InfinityMiniPlayer(
                         palette.foreground
                     }
                     Row(
+                        modifier = Modifier.graphicsLayer {
+                            val reveal = chromeRevealProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
+                            alpha = reveal
+                            translationY = (1f - reveal) * -10.dp.toPx()
+                        },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -588,7 +630,7 @@ fun InfinityMiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .infinityPress(interactionSource = prevSrc, pressedScale = 0.86f)
+                                .oxytocinPillPhysics(interactionSource = prevSrc, shape = CircleShape, pressedScale = 0.86f)
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = prevSrc,
@@ -611,7 +653,7 @@ fun InfinityMiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .infinityPress(interactionSource = playSrc, pressedScale = 0.86f)
+                                .oxytocinPillPhysics(interactionSource = playSrc, shape = CircleShape, pressedScale = 0.86f)
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = playSrc,
@@ -633,7 +675,7 @@ fun InfinityMiniPlayer(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .infinityPress(interactionSource = nextSrc, pressedScale = 0.86f)
+                                .oxytocinPillPhysics(interactionSource = nextSrc, shape = CircleShape, pressedScale = 0.86f)
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = nextSrc,
@@ -653,8 +695,8 @@ fun InfinityMiniPlayer(
                         }
                     }
                 }
+                }
             }
-        }
         }
     }
 }

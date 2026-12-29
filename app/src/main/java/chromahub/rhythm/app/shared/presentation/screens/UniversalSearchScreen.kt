@@ -23,7 +23,6 @@ import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
-import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveCookieEmptyState
 import chromahub.rhythm.app.shared.presentation.components.common.MarqueeText
 import chromahub.rhythm.app.shared.presentation.components.common.horizontalEdgeBlend
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShape
@@ -108,7 +107,6 @@ import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.Artist
 import chromahub.rhythm.app.shared.data.model.Playlist
 import chromahub.rhythm.app.shared.data.model.Song
-import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
 import chromahub.rhythm.app.shared.presentation.components.SettingScope
 import chromahub.rhythm.app.shared.presentation.components.common.M3PlaceholderType
@@ -1113,23 +1111,23 @@ fun UniversalSearchScreen(
                         Modifier.fillMaxWidth()
                     }
                 )
-                .padding(horizontal = horizontalPadding)
-                .padding(top = 10.dp, bottom = 14.dp)
+                .padding(horizontal = chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderHorizontalPad)
+                .padding(top = 0.dp, bottom = 10.dp)
                 .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                 .align(Alignment.TopCenter)
         ) {
             val palette = InfinityTokens.palette()
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderBarHeight),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                InfinityIconPill(
+                chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderIconButton(
                     icon = RhythmIcons.Back,
                     contentDescription = stringResource(R.string.cd_back),
                     onClick = handleBack,
-                    size = 50.dp,
-                    iconSize = 20.dp,
                 )
 
                 InfinitySurface(

@@ -44,6 +44,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.LocalEnhancedTexturesSc
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityClarity
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.LocalPillPhysicsEnabled
 import chromahub.rhythm.app.shared.presentation.infinity.LocalSakuraPinkTheme
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.theme.dynamic.LocalRhythmDynamicTheme
@@ -533,6 +534,7 @@ fun RhythmTheme(
     val batterySaverEnabled by appSettings.batterySaverEnabled.collectAsState()
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
     val buttonGlow by appSettings.buttonGlow.collectAsState()
+    val pillPhysicsEnabled by appSettings.pillPhysicsEnabled.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
     val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
     val hdrScope by appSettings.hdrScope.collectAsState()
@@ -588,6 +590,7 @@ fun RhythmTheme(
         LocalSakuraPinkTheme provides isSakuraActive,
         LocalEnhancedTexturesEnabled provides enhancedTexturesEnabled,
         LocalButtonGlow provides buttonGlow,
+        LocalPillPhysicsEnabled provides (enhancedTexturesEnabled && pillPhysicsEnabled),
         LocalEnhancedTexturesScope provides enhancedTexturesScope,
         LocalOxytocinHdrConfig provides hdrConfig,
         chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinAnimatorScale provides animatorScale,

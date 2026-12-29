@@ -254,6 +254,7 @@ fun ThemeCustomizationSettingsScreen(
     val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
     val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
     val buttonGlow by appSettings.buttonGlow.collectAsState()
+    val pillPhysicsEnabled by appSettings.pillPhysicsEnabled.collectAsState()
     val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
 
     // Font states
@@ -568,6 +569,20 @@ fun ThemeCustomizationSettingsScreen(
                                             toggleState = buttonGlow,
                                             enabled = enhancedTexturesScope == "ENTIRE_APP",
                                             onToggleChange = appSettings::setButtonGlow,
+                                        ),
+                                    )
+                                )
+                                add(
+                                    toMaterial3SettingsItem(
+                                        context = context,
+                                        hapticFeedback = haptic,
+                                        item = SettingItem(
+                                            icon = MaterialSymbolIcon("animation"),
+                                            title = "Pill Physics",
+                                            description = "Add rubber press physics and optical press bloom to pills and small buttons",
+                                            toggleState = pillPhysicsEnabled,
+                                            enabled = true,
+                                            onToggleChange = appSettings::setPillPhysicsEnabled,
                                         ),
                                     )
                                 )

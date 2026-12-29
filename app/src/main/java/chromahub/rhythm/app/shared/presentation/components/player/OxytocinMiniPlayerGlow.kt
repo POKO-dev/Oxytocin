@@ -5,9 +5,18 @@
 
 package chromahub.rhythm.app.shared.presentation.components.player
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
 import android.graphics.RuntimeShader
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,22 +27,24 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -43,7 +54,6 @@ import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
 import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientStops
-import chromahub.rhythm.app.shared.presentation.infinity.hdrTransparent
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 
@@ -67,29 +77,26 @@ float ign(float2 p) {
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(resolution, float2(1.0));
-    float aspect = resolution.x / max(resolution.y, 1.0);
 
-    // Smoked translucent top band keeping title, artist, and controls razor sharp
-    float lowerBias = smoothstep(0.08, 0.96, uv.y);
-    float sideBoost = smoothstep(0.32, 0.0, uv.x) * 0.55 + smoothstep(0.68, 1.0, uv.x) * 0.45;
+    // Fluid, seamlessly blended full-width light wash — no separated blobs or stripes.
+    float driftWarp = sin(uv.y * 2.4 + drift * 2.2) * 0.04;
+    float u = clamp(uv.x + drift * 0.07 + driftWarp, 0.0, 1.0);
+    float pL = 0.5 + 0.5 * cos(clamp(u * 1.45, 0.0, 1.0) * 3.14159265);
+    float pR = 0.5 + 0.5 * cos(clamp((1.0 - u) * 1.45, 0.0, 1.0) * 3.14159265);
+    float pC = 0.55 + 0.45 * sin(u * 3.14159265);
+    float wSum = max(pL + pC + pR, 0.0001);
+    float3 rawMix = (colLeft.rgb * pL + colCenter.rgb * pC + colRight.rgb * pR) / wSum;
 
-    // Three deeply diffused, organically drifting artwork lobes inside the frosted glass
-    float2 dL = float2((uv.x - (0.16 + drift * 0.04)) * aspect * 0.52, (uv.y - 0.92) * 1.15);
-    float2 dC = float2((uv.x - (0.48 - drift * 0.03)) * aspect * 0.44, (uv.y - 1.02) * 1.08);
-    float2 dR = float2((uv.x - (0.84 - drift * 0.04)) * aspect * 0.52, (uv.y - 0.90) * 1.18);
+    // Beat-breathing upward wash anchored gently at the lower edge with soft horizontal taper.
+    float edgeSoft = 0.86 + 0.14 * sin(uv.x * 3.14159265);
+    float reach = mix(0.46, 0.82, clamp(pulse, 0.0, 1.0));
+    float yFromBottom = 1.0 - uv.y;
+    float verticalMask = 1.0 - smoothstep(0.0, reach, yFromBottom);
+    float glowField = verticalMask * verticalMask * (3.0 - 2.0 * verticalMask) * edgeSoft;
 
-    float spread = 1.0 + pulse * 0.14;
-    float wL = exp(-dot(dL, dL) * (1.85 / spread));
-    float wC = exp(-dot(dC, dC) * (1.45 / spread)) * 0.88;
-    float wR = exp(-dot(dR, dR) * (1.95 / spread)) * 0.92;
-    float wSum = max(wL + wC + wR, 0.0001);
-
-    float3 rawMix = (colLeft.rgb * wL + colCenter.rgb * wC + colRight.rgb * wR) / wSum;
-    float field = clamp((wL + wC + wR) * (0.48 + 0.52 * lowerBias) * (0.78 + 0.22 * sideBoost), 0.0, 1.0);
-
-    // Subtle deep smoked glass tint under the upper edge for Xiaomi Super Island depth
-    float smokeAlpha = isDark > 0.5 ? (1.0 - lowerBias) * 0.36 : 0.0;
-    float outAlpha = clamp(max(field * intensity, smokeAlpha * intensity), 0.0, 0.92);
+    // Subtle smoked upper veil keeps title, artist, and controls crisp over bright covers.
+    float smokeAlpha = isDark > 0.5 ? (1.0 - glowField) * 0.30 : 0.0;
+    float outAlpha = clamp(max(glowField * intensity, smokeAlpha * intensity), 0.0, 0.82);
 
     float3 col = max(rawMix, float3(0.0));
     float3 lin = pow(col, float3(2.2));
@@ -98,17 +105,17 @@ half4 main(float2 fragCoord) {
         lin = pow(max(lin, float3(0.0)), float3(1.10));
     } else if (toneMode >= 1.5) {
         float luma = dot(lin, float3(0.2126, 0.7152, 0.0722));
-        lin = max(mix(float3(luma), lin, 1.16), float3(0.0));
+        lin = max(mix(float3(luma), lin, 1.14), float3(0.0));
     }
 
-    // Calibrated linear-light HDR boost kept clean inside the glass interior
-    float safeGain = 1.0 + min(max(hdrGain - 1.0, 0.0), 2.2) * 0.48;
-    float coreWeight = smoothstep(0.20, 0.90, field);
-    lin *= mix(1.0, safeGain * (1.0 + pulse * 0.14), coreWeight);
+    // Calibrated linear-light HDR bloom driven smoothly by the live beat envelope.
+    float safeGain = 1.0 + min(max(hdrGain - 1.0, 0.0), 2.2) * 0.44;
+    float beatBloom = 1.0 + clamp(pulse, 0.0, 1.0) * 0.36;
+    float coreWeight = smoothstep(0.10, 0.90, glowField);
+    lin *= mix(1.0, safeGain * beatBloom, coreWeight);
 
-    // Real wide-gamut richness without clipping or shifting dark hues green
     if (wideChroma > 1.001) {
-        float safeChroma = min(wideChroma, 1.14);
+        float safeChroma = min(wideChroma, 1.12);
         float cMax = max(lin.r, max(lin.g, lin.b));
         float cMin = min(lin.r, min(lin.g, lin.b));
         if ((cMax - cMin) > 0.015) {
@@ -117,10 +124,8 @@ half4 main(float2 fragCoord) {
         }
     }
 
-    // Darken the smoky upper veil so white typography stays effortlessly crisp
-    float colorMask = clamp(field * (0.28 + 0.72 * lowerBias), 0.0, 1.0);
     float3 smokeCol = isDark > 0.5 ? float3(0.018, 0.020, 0.028) : float3(0.95, 0.96, 0.98);
-    float3 finalLin = mix(smokeCol, lin, colorMask);
+    float3 finalLin = mix(smokeCol, lin, clamp(glowField * 1.18, 0.0, 1.0));
 
     float3 outCol = pow(max(finalLin, float3(0.0)), float3(1.0 / 2.2));
     if (hdrGain <= 1.005) {
@@ -138,6 +143,60 @@ half4 main(float2 fragCoord) {
 }
 """
 
+@Composable
+private fun rememberMusicVolumeFraction(context: Context): State<Float> {
+    val audioManager = remember(context) {
+        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    fun readFraction(): Float {
+        val am = audioManager ?: return 0.7f
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return (am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol).coerceIn(0f, 1f)
+    }
+    val rawVolume = remember { mutableFloatStateOf(readFraction()) }
+    DisposableEffect(context, audioManager) {
+        val appContext = context.applicationContext
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                rawVolume.floatValue = readFraction()
+            }
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val stream = intent?.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", AudioManager.STREAM_MUSIC)
+                if (stream == AudioManager.STREAM_MUSIC) {
+                    rawVolume.floatValue = readFraction()
+                }
+            }
+        }
+        runCatching {
+            appContext.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                observer,
+            )
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
+        rawVolume.floatValue = readFraction()
+        onDispose {
+            runCatching { appContext.contentResolver.unregisterContentObserver(observer) }
+            runCatching { appContext.unregisterReceiver(receiver) }
+        }
+    }
+    return animateFloatAsState(
+        targetValue = rawVolume.floatValue,
+        animationSpec = tween(durationMillis = 140, easing = InfinityMotion.EasePhysical),
+        label = "super_island_volume_fraction",
+    )
+}
+
 /**
  * Xiaomi HyperOS Super Island-inspired smoked frosted glass with deeply diffused
  * multi-tone blurred artwork colors glowing organically inside the mini-player bar.
@@ -152,20 +211,22 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
     val context = LocalContext.current
     val settings = remember(context) { AppSettings.getInstance(context) }
     val enabled by settings.miniPlayerGlow.collectAsState()
-    val enableFade by animateFloatAsState(
+    val enableFadeState = animateFloatAsState(
         targetValue = if (enabled) 1f else 0f,
         animationSpec = tween(durationMillis = 360, easing = InfinityMotion.EasePhysical),
         label = "super_island_glow_toggle",
     )
-    if (enableFade <= 0.002f) return
+    if (!enabled && enableFadeState.value <= 0.002f) return
 
+    val occluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
     val palette = InfinityTokens.palette()
     val hdr = LocalOxytocinHdrConfig.current
-    val isActive = isPlaying && visible && enabled
-    val bpmPulse by rememberBpmGlowPulse(isPlaying = isPlaying, active = visible && enabled)
-    val playEnergy by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.42f,
-        animationSpec = tween(durationMillis = 520, easing = InfinityMotion.EasePhysical),
+    val isActive = isPlaying && visible && enabled && !occluded
+    val bpmPulseState = rememberBpmGlowPulse(isPlaying = isPlaying, active = visible && enabled && !occluded)
+    val volumeFractionState = rememberMusicVolumeFraction(context)
+    val playEnergyState = animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.30f,
+        animationSpec = tween(durationMillis = 480, easing = InfinityMotion.EasePhysical),
         label = "super_island_play_energy",
     )
     val glowDrift = if (isActive) {
@@ -173,7 +234,7 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
             initialValue = -1f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(4_200, easing = FastOutSlowInEasing),
+                animation = tween(4_800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "super_island_drift_value",
@@ -185,9 +246,9 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
         val (primary, secondary) = living.coverGlowColors ?: (living.seamLeft to living.seamRight)
         val mid = living.accent
         Triple(
-            normalizeIslandTone(primary, if (palette.isDark) 0.40f else 0.56f, 0.72f),
-            normalizeIslandTone(mid, if (palette.isDark) 0.34f else 0.52f, 0.68f),
-            normalizeIslandTone(secondary, if (palette.isDark) 0.42f else 0.58f, 0.74f),
+            normalizeIslandTone(primary, if (palette.isDark) 0.38f else 0.56f, 0.70f),
+            normalizeIslandTone(mid, if (palette.isDark) 0.34f else 0.52f, 0.66f),
+            normalizeIslandTone(secondary, if (palette.isDark) 0.40f else 0.58f, 0.72f),
         )
     }
 
@@ -195,43 +256,37 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
     val targetCenter = if (hdr.uiHdrActive || hdr.twelveBitEnabled) rawCenter.toOxytocinHdrRole(OxytocinHdrRole.UI_GLOW, hdr) else rawCenter
     val targetRight = if (hdr.uiHdrActive || hdr.twelveBitEnabled) rawRight.toOxytocinHdrRole(OxytocinHdrRole.UI_GLOW, hdr) else rawRight
 
-    val animLeft by animateHdrColorAsState(
+    val animLeftState = animateHdrColorAsState(
         targetValue = targetLeft,
         animationSpec = tween(durationMillis = 560, easing = InfinityMotion.EasePhysical),
         label = "super_island_left",
     )
-    val animCenter by animateHdrColorAsState(
+    val animCenterState = animateHdrColorAsState(
         targetValue = targetCenter,
         animationSpec = tween(durationMillis = 620, easing = InfinityMotion.EasePhysical),
         label = "super_island_center",
     )
-    val animRight by animateHdrColorAsState(
+    val animRightState = animateHdrColorAsState(
         targetValue = targetRight,
         animationSpec = tween(durationMillis = 580, easing = InfinityMotion.EasePhysical),
         label = "super_island_right",
     )
 
-    val smoothLeft by androidx.compose.animation.animateColorAsState(
+    val smoothLeftState = androidx.compose.animation.animateColorAsState(
         targetValue = rawLeft,
         animationSpec = tween(durationMillis = 560, easing = InfinityMotion.EasePhysical),
         label = "super_island_sdr_left",
     )
-    val smoothCenter by androidx.compose.animation.animateColorAsState(
+    val smoothCenterState = androidx.compose.animation.animateColorAsState(
         targetValue = rawCenter,
         animationSpec = tween(durationMillis = 620, easing = InfinityMotion.EasePhysical),
         label = "super_island_sdr_center",
     )
-    val smoothRight by androidx.compose.animation.animateColorAsState(
+    val smoothRightState = androidx.compose.animation.animateColorAsState(
         targetValue = rawRight,
         animationSpec = tween(durationMillis = 580, easing = InfinityMotion.EasePhysical),
         label = "super_island_sdr_right",
     )
-
-    val rimColor = if (hdr.uiHdrActive) {
-        smoothCenter.copy(alpha = if (palette.isDark) 0.24f else 0.16f).toOxytocinHdrRole(OxytocinHdrRole.SPECULAR_SHEEN, hdr)
-    } else {
-        smoothCenter.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
-    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val shader = remember { runCatching { RuntimeShader(SUPER_ISLAND_GLOW_AGSL) }.getOrNull() }
@@ -243,22 +298,26 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
                     .drawWithCache {
                         val corner = 28.dp.toPx()
                         val strokePx = 0.75.dp.toPx()
-                        val rimStops = hdrGradientStops(
-                            0f to rimColor.copy(alpha = rimColor.alpha * 1.15f),
-                            0.55f to rimColor.copy(alpha = rimColor.alpha * 0.42f),
-                            1f to rimColor.copy(alpha = rimColor.alpha * 0.90f),
-                        )
-                        val rimBrush = Brush.verticalGradient(colorStops = rimStops)
+                        var cachedCenter = Color.Unspecified
+                        var cachedRimBrush: Brush? = null
                         onDrawBehind {
                             if (size.minDimension <= 0f) return@onDrawBehind
-                            val pulse = if (isPlaying) bpmPulse.coerceIn(0f, 1f) else 0f
+                            val fade = enableFadeState.value
+                            if (fade <= 0.002f) return@onDrawBehind
+                            val pulse = if (isPlaying) bpmPulseState.value.coerceIn(0f, 1f) else 0f
+                            val volFactor = (0.58f + 0.48f * volumeFractionState.value).coerceIn(0.58f, 1.06f)
                             val drift = glowDrift?.value ?: 0f
-                            val strength = ((0.42f + playEnergy * 0.28f + pulse * 0.12f) * enableFade).coerceIn(0f, 0.86f)
-                            val hdrGain = if (hdr.uiHdrActive) hdr.linearExposureFor(OxytocinHdrRole.UI_GLOW) else 1f
+                            val strength = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.32f) * volFactor * fade).coerceIn(0f, 0.82f)
+                            val hdrGain = if (hdr.uiHdrActive) {
+                                1f + (hdr.linearExposureFor(OxytocinHdrRole.UI_GLOW) - 1f) * volFactor
+                            } else 1f
+                            val sL = smoothLeftState.value
+                            val sC = smoothCenterState.value
+                            val sR = smoothRightState.value
                             shader.setFloatUniform("resolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                            shader.setFloatUniform("colLeft", smoothLeft.red, smoothLeft.green, smoothLeft.blue, 1f)
-                            shader.setFloatUniform("colCenter", smoothCenter.red, smoothCenter.green, smoothCenter.blue, 1f)
-                            shader.setFloatUniform("colRight", smoothRight.red, smoothRight.green, smoothRight.blue, 1f)
+                            shader.setFloatUniform("colLeft", sL.red, sL.green, sL.blue, 1f)
+                            shader.setFloatUniform("colCenter", sC.red, sC.green, sC.blue, 1f)
+                            shader.setFloatUniform("colRight", sR.red, sR.green, sR.blue, 1f)
                             shader.setFloatUniform("intensity", strength)
                             shader.setFloatUniform("drift", drift)
                             shader.setFloatUniform("pulse", pulse)
@@ -271,11 +330,31 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
                                 brush = brush,
                                 cornerRadius = CornerRadius(corner, corner),
                             )
+                            val rimBrush = if (cachedRimBrush != null && cachedCenter == sC) {
+                                cachedRimBrush!!
+                            } else {
+                                val rimColor = if (hdr.uiHdrActive) {
+                                    sC.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+                                        .toOxytocinHdrRole(OxytocinHdrRole.SPECULAR_SHEEN, hdr)
+                                } else {
+                                    sC.copy(alpha = if (palette.isDark) 0.18f else 0.12f)
+                                }
+                                Brush.verticalGradient(
+                                    colorStops = hdrGradientStops(
+                                        0f to rimColor.copy(alpha = rimColor.alpha * 1.15f),
+                                        0.55f to rimColor.copy(alpha = rimColor.alpha * 0.42f),
+                                        1f to rimColor.copy(alpha = rimColor.alpha * 0.90f),
+                                    ),
+                                ).also {
+                                    cachedCenter = sC
+                                    cachedRimBrush = it
+                                }
+                            }
                             drawRoundRect(
                                 brush = rimBrush,
                                 cornerRadius = CornerRadius(corner, corner),
                                 style = Stroke(width = strokePx),
-                                alpha = enableFade,
+                                alpha = fade,
                             )
                         }
                     },
@@ -284,62 +363,44 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
         }
     }
 
-    // Smooth fallback below API 33 keeping unified color spaces
+    // Smooth blended wash fallback below API 33 keeping unified color spaces
     Canvas(Modifier.matchParentSize()) {
         if (size.minDimension <= 0f) return@Canvas
-        val pulse = if (isPlaying) bpmPulse.coerceIn(0f, 1f) else 0f
-        val drift = glowDrift?.value ?: 0f
-        val energy = ((0.30f + playEnergy * 0.24f + pulse * 0.14f) * enableFade).coerceIn(0f, 0.72f)
-        val radius = size.width * 0.44f
-        val lower = size.height * 0.96f
-        val left = Offset(size.width * (0.20f + drift * 0.04f), lower)
-        val center = Offset(size.width * (0.50f - drift * 0.03f), lower)
-        val right = Offset(size.width * (0.82f - drift * 0.04f), lower)
-        scale(scaleX = 1f, scaleY = (34f + pulse * 6f).dp.toPx() / radius, pivot = left) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = hdrGradientStops(
-                        0f to animLeft.copy(alpha = energy),
-                        0.55f to animLeft.copy(alpha = energy * 0.42f),
-                        1f to animLeft.hdrTransparent(),
-                    ),
-                    center = left,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = left,
-            )
-        }
-        scale(scaleX = 1f, scaleY = (38f + pulse * 8f).dp.toPx() / radius, pivot = center) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = hdrGradientStops(
-                        0f to animCenter.copy(alpha = energy * 0.85f),
-                        0.58f to animCenter.copy(alpha = energy * 0.36f),
-                        1f to animCenter.hdrTransparent(),
-                    ),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
-        scale(scaleX = 1f, scaleY = (32f + pulse * 6f).dp.toPx() / radius, pivot = right) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = hdrGradientStops(
-                        0f to animRight.copy(alpha = energy * 0.90f),
-                        0.55f to animRight.copy(alpha = energy * 0.38f),
-                        1f to animRight.hdrTransparent(),
-                    ),
-                    center = right,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = right,
-            )
-        }
+        val fade = enableFadeState.value
+        if (fade <= 0.002f) return@Canvas
+        val pulse = if (isPlaying) bpmPulseState.value.coerceIn(0f, 1f) else 0f
+        val volFactor = (0.58f + 0.48f * volumeFractionState.value).coerceIn(0.58f, 1.06f)
+        val energy = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.32f) * volFactor * fade).coerceIn(0f, 0.82f)
+        val corner = 28.dp.toPx()
+        val aL = animLeftState.value
+        val aC = animCenterState.value
+        val aR = animRightState.value
+        val horizBrush = Brush.horizontalGradient(
+            colorStops = hdrGradientStops(
+                0f to aL.copy(alpha = energy * 0.92f),
+                0.35f to aC.copy(alpha = energy * 0.96f),
+                0.65f to aC.copy(alpha = energy * 0.96f),
+                1f to aR.copy(alpha = energy * 0.92f),
+            ),
+        )
+        val vertVeil = Brush.verticalGradient(
+            colorStops = hdrGradientStops(
+                0f to Color.Transparent,
+                (1f - (0.46f + 0.36f * pulse)).coerceIn(0.18f, 0.56f) to Color.White.copy(alpha = 0.08f + pulse * 0.18f),
+                0.76f to Color.White.copy(alpha = 0.46f + pulse * 0.22f),
+                1f to Color.White,
+            ),
+        )
+        drawRoundRect(
+            brush = horizBrush,
+            cornerRadius = CornerRadius(corner, corner),
+            alpha = 0.88f,
+        )
+        drawRoundRect(
+            brush = vertVeil,
+            cornerRadius = CornerRadius(corner, corner),
+            alpha = (0.12f * (0.4f + 0.6f * pulse) * volFactor * fade).coerceIn(0f, 0.24f),
+        )
     }
 }
 

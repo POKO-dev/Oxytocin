@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2024-2026 Anjishnu Nandi <https://github.com/cromaguy>
+ * SPDX-FileCopyrightText: 2026 POKO-dev
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -11,10 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,8 +23,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveButtonGroup
-import chromahub.rhythm.app.shared.presentation.components.common.rememberSyncedSliderState
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import java.util.Locale
@@ -51,8 +56,17 @@ fun ViperSliderRow(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeColor: Color = MaterialTheme.colorScheme.primary
+    activeColor: Color = InfinityTokens.palette().accent,
 ) {
+    val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
+    val resolvedAccent = if (enabled && hdr.uiHdrActive) {
+        activeColor.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else if (enabled) {
+        activeColor
+    } else {
+        palette.mutedForeground
+    }
     val clamped = value.coerceIn(valueRange.start, valueRange.endInclusive)
 
     Column(
@@ -68,29 +82,21 @@ fun ViperSliderRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (enabled) palette.foreground else palette.mutedForeground
             )
             Text(
                 text = valueFormatted,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                color = if (enabled) activeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                color = resolvedAccent
             )
         }
 
-        val sliderState = rememberSyncedSliderState(
+        InfinitySlider(
             value = clamped,
-            valueRange = valueRange
-        )
-        Slider(
-            state = sliderState,
             onValueChange = onValueChange,
+            valueRange = valueRange,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = activeColor,
-                activeTrackColor = activeColor,
-                inactiveTrackColor = activeColor.copy(alpha = 0.2f)
-            ),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -110,10 +116,11 @@ fun ViperSegmentedRow(
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeColor: Color = MaterialTheme.colorScheme.primary
+    activeColor: Color = InfinityTokens.palette().accent,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val palette = InfinityTokens.palette()
 
     val select: (Int) -> Unit = { index ->
         if (enabled) {
@@ -130,33 +137,26 @@ fun ViperSegmentedRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = 6.dp)
+            color = if (enabled) palette.foreground else palette.mutedForeground,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        val optionRows = if (options.size <= 3) listOf(options) else options.chunked(3)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            var chunkStart = 0
-            optionRows.forEach { chunk ->
-                ExpressiveButtonGroup(
-                    items = chunk,
-                    selectedIndex = if (selectedIndex in chunkStart until chunkStart + chunk.size) {
-                        selectedIndex - chunkStart
-                    } else {
-                        -1
-                    },
-                    onItemClick = { index -> select(chunkStart + index) },
-                    modifier = Modifier.fillMaxWidth(),
-                    buttonHeight = 44.dp,
-                    selectedButtonColor = activeColor,
-                    unselectedButtonColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    selectedContentColor = viperContentColorFor(activeColor),
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                    showCheckIcon = false,
-                    enabled = enabled
+        val items = remember(options, enabled) {
+            options.mapIndexed { idx, opt ->
+                InfinitySegmentItem(
+                    id = idx,
+                    label = opt,
+                    disabled = !enabled,
                 )
-                chunkStart += chunk.size
             }
         }
+        InfinitySegmentedRail(
+            items = items,
+            selected = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
+            onSelect = { idx -> select(idx) },
+            compact = true,
+            fullWidth = options.size <= 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

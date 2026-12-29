@@ -404,9 +404,11 @@ fun InfinityLivingAmbientBackdrop(
     running: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val occluded = LocalHostOverlayOccluded.current
+    val effectiveRunning = running && !occluded
     val timeSec = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
+    LaunchedEffect(effectiveRunning) {
+        if (!effectiveRunning) return@LaunchedEffect
         while (isActive) {
             withInfiniteAnimationFrameNanos { nanos ->
                 timeSec.floatValue = ((nanos / 1_000_000L) % (LOOP_SECONDS * 1000f).toLong()) / 1000f

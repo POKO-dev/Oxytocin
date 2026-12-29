@@ -54,11 +54,13 @@ data class WordVisualState(
 object WordByWordLyricsPolicy {
 
     private val NON_SPACING_PREFIX_PUNCTUATION = setOf(
-        ',', '.', '!', '?', ':', ';', ')', ']', '}', '’', '\'', '”',
+        ',', '.', '!', '?', ':', ';', ')', ']', '}', '”',
         '、', '。', '，', '．', '！', '？', '：', '；', '）', '」', '』', '】', '》', '…'
     )
 
     private val NON_SPACING_SUFFIX_PUNCTUATION = setOf('(', '[', '{', '「', '『', '【', '《')
+
+    private val CONTRACTION_SUFFIX_REGEX = Regex("^['’](s|t|re|ll|m|ve|d)$", RegexOption.IGNORE_CASE)
 
     fun isCjkOrKanaCodePoint(codePoint: Int): Boolean {
         return when (Character.UnicodeScript.of(codePoint)) {
@@ -87,6 +89,9 @@ object WordByWordLyricsPolicy {
         // Some lyric sources split a contraction into three tokens, including
         // a standalone apostrophe. Keep its following fragment attached too.
         if ((previousWordText == "'" || previousWordText == "’") && currFirst.isLetterOrDigit()) return false
+        if (currentWordText == "'" || currentWordText == "’" || CONTRACTION_SUFFIX_REGEX.matches(currentWordText)) {
+            return false
+        }
         if (currFirst in NON_SPACING_PREFIX_PUNCTUATION || prevLast in NON_SPACING_SUFFIX_PUNCTUATION) {
             return false
         }

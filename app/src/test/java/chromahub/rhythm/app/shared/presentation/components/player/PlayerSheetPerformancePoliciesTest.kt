@@ -64,4 +64,50 @@ class PlayerSheetPerformancePoliciesTest {
         assertEquals(0f, FullPlayerCompositionPolicy.staggeredFraction(0.1f, startOffset = 0.2f), 0.0001f)
         assertEquals(1f, FullPlayerCompositionPolicy.staggeredFraction(1f, startOffset = 0.5f), 0.0001f)
     }
+
+    @Test
+    fun playerMorphGeometry_interpolatesShellArtworkAndRimContinuously() {
+        val collapsed = PlayerMorphGeometry.MorphRect(left = 24f, top = 1800f, right = 1056f, bottom = 2000f, cornerRadius = 72f)
+        val expanded = PlayerMorphGeometry.MorphRect(left = 0f, top = 0f, right = 1080f, bottom = 2400f, cornerRadius = 0f)
+
+        val shellStart = PlayerMorphGeometry.interpolateShell(collapsed, expanded, 0f)
+        val shellEnd = PlayerMorphGeometry.interpolateShell(collapsed, expanded, 1f)
+        assertEquals(collapsed.left, shellStart.left, 0.01f)
+        assertEquals(collapsed.top, shellStart.top, 0.01f)
+        assertEquals(collapsed.cornerRadius, shellStart.cornerRadius, 0.01f)
+        assertEquals(expanded.left, shellEnd.left, 0.01f)
+        assertEquals(expanded.top, shellEnd.top, 0.01f)
+        assertEquals(0f, shellEnd.cornerRadius, 0.01f)
+
+        val miniArt = PlayerMorphGeometry.MorphRect(left = 50f, top = 1830f, right = 190f, bottom = 1970f, cornerRadius = 36f)
+        val heroArt = PlayerMorphGeometry.MorphRect(left = 100f, top = 300f, right = 980f, bottom = 1180f, cornerRadius = 64f)
+
+        val artStart = PlayerMorphGeometry.interpolateArtworkTransform(miniArt, heroArt, 0f)
+        val artMid = PlayerMorphGeometry.interpolateArtworkTransform(miniArt, heroArt, 0.5f)
+        val artEnd = PlayerMorphGeometry.interpolateArtworkTransform(miniArt, heroArt, 1f)
+
+        assertEquals(miniArt.centerX - heroArt.centerX, artStart.translationX, 0.01f)
+        assertEquals(miniArt.centerY - heroArt.centerY, artStart.translationY, 0.01f)
+        assertEquals(miniArt.width / heroArt.width, artStart.scale, 0.001f)
+        assertEquals(1f, artStart.overlayAlpha, 0.001f)
+        assertEquals(1f, artMid.overlayAlpha, 0.001f)
+        assertEquals(0f, artEnd.translationX, 0.01f)
+        assertEquals(0f, artEnd.translationY, 0.01f)
+        assertEquals(1f, artEnd.scale, 0.001f)
+        assertEquals(0f, artEnd.overlayAlpha, 0.001f)
+
+        assertEquals(0f, PlayerMorphGeometry.computeTravelRimAlpha(0f), 0.001f)
+        assertEquals(1f, PlayerMorphGeometry.computeTravelRimAlpha(0.5f), 0.001f)
+        assertEquals(0f, PlayerMorphGeometry.computeTravelRimAlpha(1f), 0.001f)
+
+        val portraitMini = PlayerMorphGeometry.MorphRect(left = 48f, top = 2100f, right = 204f, bottom = 2256f, cornerRadius = 54f)
+        val portraitHero = PlayerMorphGeometry.MorphRect(left = 0f, top = 0f, right = 1080f, bottom = 1488f, cornerRadius = 0f)
+        val portraitStart = PlayerMorphGeometry.interpolateArtworkTransform(portraitMini, portraitHero, 0f)
+        val portraitEnd = PlayerMorphGeometry.interpolateArtworkTransform(portraitMini, portraitHero, 1f)
+        assertEquals(156f, portraitHero.width * portraitStart.scale * portraitStart.clipWidthRatio, 0.05f)
+        assertEquals(156f, portraitHero.height * portraitStart.scale * portraitStart.clipHeightRatio, 0.05f)
+        assertEquals(1f, portraitEnd.scale, 0.001f)
+        assertEquals(1f, portraitEnd.clipWidthRatio, 0.001f)
+        assertEquals(1f, portraitEnd.clipHeightRatio, 0.001f)
+    }
 }

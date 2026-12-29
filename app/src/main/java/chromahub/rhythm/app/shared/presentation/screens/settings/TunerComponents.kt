@@ -37,7 +37,10 @@ import chromahub.rhythm.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -164,57 +167,40 @@ fun TunerSettingRow(item: SettingItem) {
     val appSettings = AppSettings.getInstance(context)
     val hapticFeedbackEnabled by appSettings.hapticFeedbackEnabled.collectAsState()
     
-    var isPressed by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) InfinityMotion.PRESS_SCALE else 1f,
         animationSpec = InfinityMotion.fastTween(),
         label = "tuner_setting_scale"
     )
-    
+
     val palette = InfinityTokens.palette()
-    val iconBackgroundColor by animateColorAsState(
-        targetValue = when {
-            !item.enabled -> palette.fillControl.copy(alpha = palette.fillControl.alpha * 0.45f)
-            item.toggleState == true || isPressed -> palette.fillControl
-            else -> Color.Transparent
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "tuner_icon_bg_color"
-    )
-    
-    val iconTintColor by animateColorAsState(
-        targetValue = when {
-            !item.enabled -> palette.mutedForeground.copy(alpha = 0.45f)
-            item.toggleState == true -> palette.foreground
-            else -> palette.mutedForeground
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "tuner_icon_tint_color"
-    )
-    
+    val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+    val activeTint = if (hdr.uiHdrActive) {
+        palette.accent.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        palette.accent
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
                 alpha = if (item.enabled) 1f else 0.6f
-            }
-            .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .then(
                 if (item.enabled && item.onClick != null && item.toggleState == null) {
-                    Modifier.clickable(onClick = {
-                        isPressed = true
-                        HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.HEAVY)
-                        item.onClick()
-                    })
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.HEAVY)
+                            item.onClick()
+                        }
+                    )
                 } else {
                     Modifier
                 }
@@ -224,19 +210,18 @@ fun TunerSettingRow(item: SettingItem) {
     ) {
         // Infinity Rebound smoked-glass icon tile (replaces pastel Material You circles)
         item.icon?.let { icon ->
-            val infPalette = InfinityTokens.palette()
             chromahub.rhythm.app.shared.presentation.infinity.InfinityIconBadge(
                 icon = icon,
                 contentDescription = item.title,
                 size = 38.dp,
                 iconSize = 20.dp,
                 tint = when {
-                    !item.enabled -> infPalette.mutedForeground.copy(alpha = 0.45f)
-                    item.toggleState == true -> infPalette.accent
-                    else -> infPalette.foreground
+                    !item.enabled -> palette.mutedForeground.copy(alpha = 0.45f)
+                    item.toggleState == true -> activeTint
+                    else -> palette.foreground
                 },
             )
-            
+
             Spacer(modifier = Modifier.width(14.dp))
         }
         Column(
@@ -246,22 +231,14 @@ fun TunerSettingRow(item: SettingItem) {
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (item.enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color = if (item.enabled) palette.foreground else palette.mutedForeground
             )
             item.description?.let {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (item.enabled) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
+                    color = if (item.enabled) palette.mutedForeground else palette.mutedForeground.copy(alpha = 0.65f),
                     lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
                 )
             }
@@ -274,7 +251,7 @@ fun TunerSettingRow(item: SettingItem) {
                 modifier = Modifier
                     .size(18.dp)
                     .padding(end = 8.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                tint = palette.mutedForeground.copy(alpha = 0.6f)
             )
             TunerAnimatedSwitch(
                 checked = item.toggleState,
@@ -298,11 +275,7 @@ fun TunerSettingRow(item: SettingItem) {
                 imageVector = MaterialSymbolIcon("arrow_forward_ios", filled = true),
                 contentDescription = context.getString(R.string.cd_navigate),
                 modifier = Modifier.size(20.dp),
-                tint = if (item.enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                }
+                tint = if (item.enabled) palette.mutedForeground.copy(alpha = 0.68f) else palette.mutedForeground.copy(alpha = 0.35f)
             )
         }
     }
@@ -361,14 +334,12 @@ fun TunerSettingCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
+            chromahub.rhythm.app.shared.presentation.infinity.InfinityIconBadge(
+                icon = icon,
                 contentDescription = title,
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(palette.fillControl, RoundedCornerShape(50))
-                    .padding(8.dp),
-                tint = palette.foreground
+                size = 40.dp,
+                iconSize = 20.dp,
+                tint = palette.foreground,
             )
             Spacer(modifier = Modifier.width(16.dp))
             Column(
@@ -379,12 +350,12 @@ fun TunerSettingCard(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight.Medium
                     ),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = palette.foreground
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.mutedForeground
                 )
             }
 
@@ -398,7 +369,7 @@ fun TunerSettingCard(
                     imageVector = MaterialSymbolIcon("arrow_forward_ios", filled = true),
                     contentDescription = context.getString(R.string.cd_navigate),
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = palette.mutedForeground
                 )
             }
         }
@@ -424,19 +395,20 @@ fun toMaterial3SettingsItem(
         description = description,
         trailingContent = if (item.toggleState != null && item.onClick != null) {
             {
+                val p = InfinityTokens.palette()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = MaterialSymbolIcon("arrow_forward_ios", filled = true),
                         contentDescription = context.getString(R.string.cd_navigate),
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        tint = p.mutedForeground.copy(alpha = 0.6f)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Box(
                         modifier = Modifier
                             .width(1.dp)
                             .height(20.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                            .background(p.dividerHairline)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     TunerAnimatedSwitch(
@@ -462,11 +434,12 @@ fun toMaterial3SettingsItem(
             }
         } else if (item.onClick != null) {
             {
+                val p = InfinityTokens.palette()
                 Icon(
                     imageVector = MaterialSymbolIcon("arrow_forward_ios", filled = true),
                     contentDescription = context.getString(R.string.cd_navigate),
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = p.mutedForeground
                 )
             }
         } else {

@@ -1748,13 +1748,26 @@ private fun ModernScrollableContent(
                 .take(recentlyAddedCount)
         }
 
+        val activeHomeScrollHaze = homeTabActive && progressiveScrollBlur && !isListAtTop
+        var homeScrollHazeActive by remember { mutableStateOf(false) }
+        LaunchedEffect(homeTabActive, activeHomeScrollHaze) {
+            if (!homeTabActive) {
+                homeScrollHazeActive = false
+            } else if (activeHomeScrollHaze) {
+                homeScrollHazeActive = true
+            } else {
+                kotlinx.coroutines.delay(220L)
+                homeScrollHazeActive = false
+            }
+        }
+
         Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             state = pullToRefreshState,
             enabled = isListAtTop,
-            modifier = Modifier.fillMaxSize().then(if (progressiveScrollBlur) Modifier.hazeSource(state = homeScrollHaze) else Modifier),
+            modifier = Modifier.fillMaxSize().then(if (homeScrollHazeActive) Modifier.hazeSource(state = homeScrollHaze) else Modifier),
             indicator = {
                 OxytocinPullToRefreshIndicator(
                     state = pullToRefreshState,
@@ -2105,7 +2118,7 @@ private fun ModernScrollableContent(
         }
         chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
             hazeState = homeScrollHaze,
-            visible = progressiveScrollBlur && !isListAtTop,
+            visible = homeTabActive && progressiveScrollBlur && !isListAtTop,
             modifier = Modifier.align(Alignment.TopCenter),
         )
         }

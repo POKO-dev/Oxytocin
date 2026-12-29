@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -85,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,8 @@ import androidx.compose.ui.zIndex
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon as RhythmGlyphIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -183,7 +188,12 @@ fun InfinityPillButton(
 
     val boxMod = modifier
         .defaultMinSize(minHeight = size.height)
-        .infinityPress(interactionSource = interactionSource, enabled = enabled)
+        .oxytocinPillPhysics(
+            interactionSource = interactionSource,
+            shape = shape,
+            enabled = enabled,
+            glowColor = if (tone == InfinityButtonTone.DANGER) palette.danger else null,
+        )
         .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
         .then(
             if (bgColor != null) {
@@ -303,7 +313,12 @@ private fun InfinityIconPillAny(
     Box(
         modifier = modifier
             .size(size)
-            .infinityPress(interactionSource = interactionSource, enabled = enabled)
+            .oxytocinPillPhysics(
+                interactionSource = interactionSource,
+                shape = CircleShape,
+                enabled = enabled,
+                glowColor = if (tone == InfinityButtonTone.DANGER) palette.danger else null,
+            )
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .then(
                 if (accentBg != null) {
@@ -408,8 +423,7 @@ fun <K> InfinityFloatingDock(
                 iconSize = if (compact) 19.dp else 22.dp,
             )
         }
-    val enhancedEnabled = LocalEnhancedTexturesEnabled.current
-    val dockReturnSpec = if (enhancedEnabled) InfinityMotion.rubberReturnSpring<Float>() else InfinityMotion.elasticReturnSpring<Float>()
+    val dockReturnSpec = InfinityMotion.elasticReturnSpring<Float>()
     InfinitySurface(
             variant = InfinitySurfaceVariant.BAR,
             shape = CircleShape,
@@ -537,8 +551,8 @@ fun <K> InfinityFloatingDock(
                             .width(slotWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                scaleX = 1f + stretchRatio * (if (enhancedEnabled) 0.11f else 0.06f)
-                                scaleY = 1f - stretchRatio * (if (enhancedEnabled) 0.06f else 0.04f)
+                                scaleX = 1f + stretchRatio * 0.06f
+                                scaleY = 1f - stretchRatio * 0.04f
                                 val deltaPx = abs(targetLensPx - lensOffsetPx)
                                 val blurX = if (!dockReducedMotion && deltaPx > 2f) {
                                     (deltaPx / 55f).coerceIn(0f, 1.6f) * this.density
@@ -754,6 +768,7 @@ fun <K> InfinitySegmentedRail(
     hazeState: HazeState? = LocalInfinityHazeState.current,
     selectionTint: Color? = null,
     foreground: Color? = null,
+    pagerPositionProvider: (() -> Float)? = null,
 ) {
     if (items.isEmpty()) return
     val palette = InfinityTokens.palette()
@@ -763,9 +778,18 @@ fun <K> InfinitySegmentedRail(
     val scrollState = rememberScrollState()
 
     val pillHeight = if (compact) 38.dp else 44.dp
+    val pillHeightPx = with(density) { pillHeight.roundToPx() }
     val trackPadPx = with(density) { 4.dp.toPx() }
-    val bounds = remember { mutableStateMapOf<Any?, Pair<Float, Float>>() }
-    val activeBounds = bounds[selected]
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val selectedIndex = items.indexOfFirst { it.id == selected }.coerceAtLeast(0)
+    val activeBounds = bounds[selectedIndex]
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(items.size) {
+        val staleKeys = bounds.keys.filter { it >= items.size }
+        staleKeys.forEach { bounds.remove(it) }
+    }
 
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     var isScrubbing by remember { mutableStateOf(false) }
@@ -778,8 +802,8 @@ fun <K> InfinitySegmentedRail(
         label = "inf_seg_scrub_scale",
     )
 
-    // Instantly and smoothly center the active segment whenever selection or layout updates
-    LaunchedEffect(selected, activeBounds, viewportWidthPx, fullWidth) {
+    // Keep the active segment centered in scrollable rails after layout and maxValue settle.
+    LaunchedEffect(selectedIndex, activeBounds, viewportWidthPx, scrollState.maxValue, fullWidth) {
         if (fullWidth || viewportWidthPx <= 0 || activeBounds == null) return@LaunchedEffect
         val itemCenter = activeBounds.first + activeBounds.second * 0.5f + trackPadPx
         val desiredScroll = (itemCenter - viewportWidthPx * 0.5f)
@@ -794,9 +818,9 @@ fun <K> InfinitySegmentedRail(
         val contentX = vpX + scrollState.value - trackPadPx
         var bestItem: InfinitySegmentItem<K>? = null
         var bestDist = Float.MAX_VALUE
-        for (it in items) {
-            if (it.disabled) continue
-            val b = bounds[it.id] ?: continue
+        items.forEachIndexed { idx, it ->
+            if (it.disabled) return@forEachIndexed
+            val b = bounds[idx] ?: return@forEachIndexed
             val left = b.first
             val right = b.first + b.second
             if (contentX in left..right) return it
@@ -809,8 +833,7 @@ fun <K> InfinitySegmentedRail(
         return bestItem
     }
 
-    val segEnhanced = LocalEnhancedTexturesEnabled.current
-    val segReturnSpec = if (segEnhanced) InfinityMotion.rubberReturnSpring<Float>() else InfinityMotion.elasticReturnSpring<Float>()
+    val segReturnSpec = InfinityMotion.elasticReturnSpring<Float>()
     InfinitySurface(
         variant = InfinitySurfaceVariant.BAR,
         shape = CircleShape,
@@ -841,8 +864,15 @@ fun <K> InfinitySegmentedRail(
                             if (!movedTooFar && !scrubActive) {
                                 scrubActive = true
                                 isScrubbing = true
-                                lastScrubbedId = selected
-                                performInfinityHaptic(view, InfinityHapticKind.GESTURE_START)
+                                val startHit = pickSegmentAtViewportX(startPos.x)
+                                if (startHit != null && startHit.id != latestSelected) {
+                                    lastScrubbedId = startHit.id
+                                    performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                    latestOnSelect(startHit.id)
+                                } else {
+                                    lastScrubbedId = startHit?.id ?: latestSelected
+                                    performInfinityHaptic(view, InfinityHapticKind.GESTURE_START)
+                                }
                             }
                         }
 
@@ -874,7 +904,7 @@ fun <K> InfinitySegmentedRail(
                                 if (hit != null && hit.id != lastScrubbedId) {
                                     lastScrubbedId = hit.id
                                     performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                                    onSelect(hit.id)
+                                    latestOnSelect(hit.id)
                                 }
                             }
                         }
@@ -928,33 +958,74 @@ fun <K> InfinitySegmentedRail(
                 ),
         ) {
             if (activeBounds != null) {
-                val segLensSpec = if (segEnhanced) InfinityMotion.rubberPressSpring<Float>() else InfinityMotion.lensSpring<Float>()
-                val targetX by animateFloatAsState(
-                    targetValue = activeBounds.first,
-                    animationSpec = segLensSpec,
-                    label = "inf_seg_lens_x",
-                )
-                val targetW by animateFloatAsState(
-                    targetValue = activeBounds.second,
-                    animationSpec = segLensSpec,
-                    label = "inf_seg_lens_w",
-                )
+                val segLensSpec = InfinityMotion.lensSpring<Float>()
+                val pillX = remember { Animatable(activeBounds.first) }
+                val pillW = remember { Animatable(activeBounds.second) }
+                var hasSnappedInitial by remember { mutableStateOf(false) }
+
+                LaunchedEffect(pagerPositionProvider == null, activeBounds) {
+                    if (pagerPositionProvider != null) {
+                        hasSnappedInitial = true
+                        return@LaunchedEffect
+                    }
+                    if (!hasSnappedInitial) {
+                        pillX.snapTo(activeBounds.first)
+                        pillW.snapTo(activeBounds.second)
+                        hasSnappedInitial = true
+                    } else {
+                        launch { pillX.animateTo(activeBounds.first, animationSpec = segLensSpec) }
+                        launch { pillW.animateTo(activeBounds.second, animationSpec = segLensSpec) }
+                    }
+                }
+
                 val segReducedMotion = LocalOxytocinReducedMotion.current
                 val segHdr = LocalOxytocinHdrConfig.current
                 val baseLensFill = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
                 val resolvedLensFill = if (segHdr.uiHdrActive) {
                     baseLensFill.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, segHdr)
                 } else baseLensFill
+
+                fun computePillRect(): Pair<Float, Float> {
+                    if (pagerPositionProvider == null) {
+                        return pillX.value to pillW.value
+                    }
+                    val maxIdx = (items.size - 1).coerceAtLeast(0)
+                    val pos = pagerPositionProvider().coerceIn(0f, maxIdx.toFloat())
+                    val lo = floor(pos).toInt().coerceIn(0, maxIdx)
+                    val hi = ceil(pos).toInt().coerceIn(0, maxIdx)
+                    val frac = (pos - lo).coerceIn(0f, 1f)
+                    val bLo = bounds[lo] ?: activeBounds
+                    val bHi = bounds[hi] ?: bLo
+                    val left = bLo.first + (bHi.first - bLo.first) * frac
+                    val width = bLo.second + (bHi.second - bLo.second) * frac
+                    return left to width
+                }
+
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(targetX.roundToInt(), 0) }
-                        .width(with(density) { targetW.toDp() })
-                        .height(pillHeight)
+                        .layout { measurable, _ ->
+                            val (leftF, widthF) = computePillRect()
+                            val wPx = widthF.roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(wPx, pillHeightPx))
+                            layout(wPx, pillHeightPx) {
+                                placeable.place(leftF.roundToInt(), 0)
+                            }
+                        }
                         .graphicsLayer {
-                            val deltaPx = abs(activeBounds.first - targetX)
-                            val blurX = if (!segReducedMotion && deltaPx > 2f) {
-                                (deltaPx / 60f).coerceIn(0f, 1.6f) * this.density
-                            } else 0f
+                            val blurX = if (segReducedMotion) {
+                                0f
+                            } else if (pagerPositionProvider != null) {
+                                val maxIdx = (items.size - 1).coerceAtLeast(0)
+                                val pos = pagerPositionProvider().coerceIn(0f, maxIdx.toFloat())
+                                val frac = pos - floor(pos)
+                                val midTravel = kotlin.math.sin(frac * kotlin.math.PI.toFloat())
+                                (midTravel * 1.1f).coerceIn(0f, 1.1f) * this.density
+                            } else {
+                                val deltaPx = abs(activeBounds.first - pillX.value)
+                                if (deltaPx > 2f) {
+                                    (deltaPx / 60f).coerceIn(0f, 1.6f) * this.density
+                                } else 0f
+                            }
                             renderEffect = OxytocinMotionBlurCache.directional(
                                 blurX,
                                 0f,
@@ -986,7 +1057,7 @@ fun <K> InfinitySegmentedRail(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val segHdr = LocalOxytocinHdrConfig.current
-                items.forEach { item ->
+                items.forEachIndexed { index, item ->
                     val isSelected = item.id == selected
                     val labelColor = foreground ?: palette.foreground
                     val activeLabelColor = if (segHdr.uiHdrActive && palette.isDark) {
@@ -1008,7 +1079,7 @@ fun <K> InfinitySegmentedRail(
                             .then(if (fullWidth) Modifier.weight(1f) else Modifier)
                             .height(pillHeight)
                             .onGloballyPositioned { coords ->
-                                bounds[item.id] = coords.positionInParent().x to coords.size.width.toFloat()
+                                bounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
                             }
                             .clip(CircleShape)
                             .infinityPress(src, enabled = !item.disabled && !isScrubbing)
@@ -1020,7 +1091,13 @@ fun <K> InfinitySegmentedRail(
                                 performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
                                 onSelect(item.id)
                             }
-                            .padding(horizontal = if (compact) 14.dp else 18.dp)
+                            .padding(
+                                horizontal = when {
+                                    fullWidth -> 8.dp
+                                    compact -> 14.dp
+                                    else -> 18.dp
+                                }
+                            )
                             .zIndex(1f),
                         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1037,7 +1114,7 @@ fun <K> InfinitySegmentedRail(
                             text = item.label,
                             color = textColor,
                             fontSize = if (compact) 13.sp else 14.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -1076,11 +1153,17 @@ fun <K> InfinitySubSegmentedRail(
     val scrollState = rememberScrollState()
     val trackHeight = InfinityTokens.SubSegmentHeight
     val innerPadPx = with(density) { 3.dp.toPx() }
-    val bounds = remember { mutableStateMapOf<Any?, Pair<Float, Float>>() }
-    val activeBounds = bounds[selected]
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val selectedIndex = items.indexOfFirst { it.id == selected }.coerceAtLeast(0)
+    val activeBounds = bounds[selectedIndex]
     var viewportWidthPx by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(selected, activeBounds, viewportWidthPx, fullWidth) {
+    LaunchedEffect(items.size) {
+        val staleKeys = bounds.keys.filter { it >= items.size }
+        staleKeys.forEach { bounds.remove(it) }
+    }
+
+    LaunchedEffect(selectedIndex, activeBounds, viewportWidthPx, scrollState.maxValue, fullWidth) {
         if (fullWidth || viewportWidthPx <= 0 || activeBounds == null) return@LaunchedEffect
         val itemCenter = activeBounds.first + activeBounds.second * 0.5f + innerPadPx
         val desiredScroll = (itemCenter - viewportWidthPx * 0.5f)
@@ -1091,7 +1174,6 @@ fun <K> InfinitySubSegmentedRail(
         }
     }
 
-    val subEnhanced = LocalEnhancedTexturesEnabled.current
     InfinitySurface(
         variant = InfinitySurfaceVariant.PILL,
         shape = CircleShape,
@@ -1109,27 +1191,37 @@ fun <K> InfinitySubSegmentedRail(
                 .padding(start = 3.dp, top = 3.dp, bottom = 3.dp, end = if (fullWidth) 3.dp else 12.dp),
         ) {
             if (activeBounds != null) {
-                val subLensSpec = if (subEnhanced) InfinityMotion.rubberPressSpring<Float>() else InfinityMotion.lensSpring<Float>()
-                val lensX by animateFloatAsState(
-                    targetValue = activeBounds.first,
-                    animationSpec = subLensSpec,
-                    label = "inf_subseg_x",
-                )
-                val lensW by animateFloatAsState(
-                    targetValue = activeBounds.second,
-                    animationSpec = subLensSpec,
-                    label = "inf_subseg_w",
-                )
+                val subLensSpec = InfinityMotion.lensSpring<Float>()
+                val pillX = remember { Animatable(activeBounds.first) }
+                val pillW = remember { Animatable(activeBounds.second) }
+                var hasSnappedInitial by remember { mutableStateOf(false) }
+
+                LaunchedEffect(activeBounds) {
+                    if (!hasSnappedInitial) {
+                        pillX.snapTo(activeBounds.first)
+                        pillW.snapTo(activeBounds.second)
+                        hasSnappedInitial = true
+                    } else {
+                        launch { pillX.animateTo(activeBounds.first, animationSpec = subLensSpec) }
+                        launch { pillW.animateTo(activeBounds.second, animationSpec = subLensSpec) }
+                    }
+                }
+
                 val subHdr = LocalOxytocinHdrConfig.current
                 val baseSubLens = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
                 val resolvedSubLens = if (subHdr.uiHdrActive) {
                     baseSubLens.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, subHdr)
                 } else baseSubLens
+                val pillHeightPx = with(density) { (trackHeight - 6.dp).roundToPx() }
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(lensX.roundToInt(), 0) }
-                        .width(with(density) { lensW.toDp() })
-                        .height(trackHeight - 6.dp)
+                        .layout { measurable, _ ->
+                            val wPx = pillW.value.roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(wPx, pillHeightPx))
+                            layout(wPx, pillHeightPx) {
+                                placeable.place(pillX.value.roundToInt(), 0)
+                            }
+                        }
                         .clip(CircleShape)
                         .background(
                             resolvedSubLens,
@@ -1149,7 +1241,7 @@ fun <K> InfinitySubSegmentedRail(
                 } else palette.foreground
                 val disabledSubFg = palette.foreground.copy(alpha = 0.35f).convert(activeSubFg.colorSpace)
                 val mutedSubFg = palette.mutedForeground.convert(activeSubFg.colorSpace)
-                items.forEach { item ->
+                items.forEachIndexed { index, item ->
                     val isSelected = item.id == selected
                     val fg by animateHdrColorAsState(
                         targetValue = when {
@@ -1166,7 +1258,7 @@ fun <K> InfinitySubSegmentedRail(
                             .then(if (fullWidth) Modifier.weight(1f) else Modifier)
                             .height(trackHeight - 6.dp)
                             .onGloballyPositioned { coords ->
-                                bounds[item.id] = coords.positionInParent().x to coords.size.width.toFloat()
+                                bounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
                             }
                             .clip(CircleShape)
                             .infinityPress(src, enabled = !item.disabled)
@@ -1195,7 +1287,7 @@ fun <K> InfinitySubSegmentedRail(
                             text = item.label,
                             color = fg,
                             fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -1286,10 +1378,9 @@ fun InfinitySwitch(
     val trackH = 30.dp
     val thumbSize = 24.dp
     val pad = 3.dp
-    val enhancedSwitch = LocalEnhancedTexturesEnabled.current
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) trackW - thumbSize - pad else pad,
-        animationSpec = if (enhancedSwitch) InfinityMotion.rubberPressSpring() else InfinityMotion.switchSpring(),
+        animationSpec = InfinityMotion.switchSpring(),
         label = "inf_switch_x",
     )
     val baseCheckedTrack = if (palette.isDark) palette.accent else palette.primary

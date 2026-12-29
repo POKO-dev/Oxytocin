@@ -205,10 +205,12 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_INFINITY_BLUR_ENABLED = "infinity_blur_enabled"
         private const val KEY_ENHANCED_TEXTURES_ENABLED = "oxytocin_enhanced_textures_enabled"
         private const val KEY_BUTTON_GLOW = "oxytocin_button_glow"
+        private const val KEY_PILL_PHYSICS_ENABLED = "oxytocin_pill_physics_enabled"
         private const val KEY_MINI_PLAYER_GLOW = "oxytocin_mini_player_glow"
         private const val KEY_ENHANCED_TEXTURES_SCOPE = "oxytocin_enhanced_textures_scope"
         private const val KEY_OXYTOCIN_CUTE_CATS_ENABLED = "oxytocin_cute_cats_enabled"
         private const val KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED = "oxytocin_experimental_hdr_enabled"
+        private const val KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL = "oxytocin_connected_artwork_pull"
         private const val KEY_OXYTOCIN_HDR_SCOPE = "oxytocin_hdr_scope"
         private const val KEY_OXYTOCIN_HDR_PEAK_HEADROOM = "oxytocin_hdr_peak_headroom"
         private const val KEY_OXYTOCIN_HDR_TONE_MAPPING = "oxytocin_hdr_tone_mapping"
@@ -1050,6 +1052,9 @@ class AppSettings private constructor(context: Context) {
     private val _buttonGlow = MutableStateFlow(prefs.getBoolean(KEY_BUTTON_GLOW, false))
     val buttonGlow: StateFlow<Boolean> = _buttonGlow.asStateFlow()
 
+    private val _pillPhysicsEnabled = MutableStateFlow(prefs.getBoolean(KEY_PILL_PHYSICS_ENABLED, false))
+    val pillPhysicsEnabled: StateFlow<Boolean> = _pillPhysicsEnabled.asStateFlow()
+
     private val _miniPlayerGlow = MutableStateFlow(prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false))
     val miniPlayerGlow: StateFlow<Boolean> = _miniPlayerGlow.asStateFlow()
 
@@ -1063,6 +1068,9 @@ class AppSettings private constructor(context: Context) {
 
     private val _experimentalHdrEnabled = MutableStateFlow(prefs.getBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, false))
     val experimentalHdrEnabled: StateFlow<Boolean> = _experimentalHdrEnabled.asStateFlow()
+
+    private val _connectedArtworkPullEnabled = MutableStateFlow(prefs.getBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, false))
+    val connectedArtworkPullEnabled: StateFlow<Boolean> = _connectedArtworkPullEnabled.asStateFlow()
 
     private val _hdrScope = MutableStateFlow(prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING")
     val hdrScope: StateFlow<String> = _hdrScope.asStateFlow()
@@ -3039,6 +3047,11 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _buttonGlow.value = enabled
     }
 
+    fun setPillPhysicsEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_PILL_PHYSICS_ENABLED, enabled) }
+        _pillPhysicsEnabled.value = enabled
+    }
+
     fun setMiniPlayerGlow(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_MINI_PLAYER_GLOW, enabled) }
         _miniPlayerGlow.value = enabled
@@ -3058,6 +3071,11 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     fun setExperimentalHdrEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, enabled) }
         _experimentalHdrEnabled.value = enabled
+    }
+
+    fun setConnectedArtworkPullEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, enabled) }
+        _connectedArtworkPullEnabled.value = enabled
     }
 
     fun setHdrScope(scope: String) {
@@ -6502,10 +6520,12 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _infinityBlurEnabled.value = prefs.getBoolean(KEY_INFINITY_BLUR_ENABLED, true)
         _enhancedTexturesEnabled.value = prefs.getBoolean(KEY_ENHANCED_TEXTURES_ENABLED, false)
         _buttonGlow.value = prefs.getBoolean(KEY_BUTTON_GLOW, false)
+        _pillPhysicsEnabled.value = prefs.getBoolean(KEY_PILL_PHYSICS_ENABLED, false)
         _miniPlayerGlow.value = prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false)
         _enhancedTexturesScope.value = prefs.getString(KEY_ENHANCED_TEXTURES_SCOPE, "ENTIRE_APP") ?: "ENTIRE_APP"
         _cuteCatsEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CUTE_CATS_ENABLED, false)
         _experimentalHdrEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, false)
+        _connectedArtworkPullEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, false)
         _hdrScope.value = prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING"
         _hdrPeakHeadroom.value = prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 8.0f)
         _hdrToneMapping.value = prefs.getString(KEY_OXYTOCIN_HDR_TONE_MAPPING, "VIVID") ?: "VIVID"

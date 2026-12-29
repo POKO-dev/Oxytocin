@@ -9,10 +9,17 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFloatingTopHeader
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderBarHeight
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinTopProgressiveBlurOverlay
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinAlertDialog
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -449,79 +456,62 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
         else -> "Protect your library, settings, and stats from accidental loss."
     }
 
-    val headerBlendHeight = 24.dp
-    val headerBlendBaseColor = MaterialTheme.colorScheme.surface
-
-    Scaffold(
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Transparent)
-            ) {
-                androidx.compose.material3.TopAppBar(
-                    title = {},
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier.padding(start = 12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = RhythmIcons.Back,
-                                    contentDescription = stringResource(R.string.cd_back),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(25.dp)
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface
-                    )
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(headerBlendHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    headerBlendBaseColor,
-                                    headerBlendBaseColor.copy(alpha = 0.72f),
-                                    headerBlendBaseColor.copy(alpha = 0.32f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-            }
+    val statusBarsTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
+    val backupPalette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
+    val lazyListState = rememberSaveable(
+        saver = LazyListStateSaver
+    ) {
+        androidx.compose.foundation.lazy.LazyListState()
+    }
+    val isScrolled by remember {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0
         }
-    ) { paddingValues ->
-        val lazyListState = rememberSaveable(
-            saver = LazyListStateSaver
-        ) {
-            androidx.compose.foundation.lazy.LazyListState()
+    }
+    var scrollHazeActive by remember { mutableStateOf(false) }
+    LaunchedEffect(progressiveScrollBlur, isScrolled) {
+        if (!progressiveScrollBlur) {
+            scrollHazeActive = false
+        } else if (isScrolled) {
+            scrollHazeActive = true
+        } else {
+            kotlinx.coroutines.delay(220L)
+            scrollHazeActive = false
         }
+    }
+    val scrollHazeState = rememberHazeState()
 
-        LazyColumn(
-            state = lazyListState,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .offset(y = -headerBlendHeight)
-                .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 24.dp),
-            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .then(
+                    if (progressiveScrollBlur) Modifier.hazeSource(state = scrollHazeState) else Modifier
+                )
         ) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(backupPalette.background)
+            ) {
+                chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow(
+                    modifier = Modifier.fillMaxWidth(),
+                    depth = 300.dp,
+                )
+            }
+
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                contentPadding = PaddingValues(
+                    top = statusBarsTop + chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderBarHeight + 8.dp,
+                    bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
 
             item {
                 Column(
@@ -749,6 +739,22 @@ fun BackupRestoreSettingsScreen(onBackClick: () -> Unit) {
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+        }
+        OxytocinTopProgressiveBlurOverlay(
+            hazeState = scrollHazeState,
+            visible = isScrolled,
+            progressiveEnabled = progressiveScrollBlur,
+            strength = {
+                if (lazyListState.firstVisibleItemIndex > 0) 1f
+                else (lazyListState.firstVisibleItemScrollOffset / 80f).coerceIn(0f, 1f)
+            },
+        )
+        OxytocinFloatingTopHeader(
+            title = stringResource(R.string.settings_backup_settings),
+            showBackButton = true,
+            onBackClick = onBackClick,
+            hazeState = if (scrollHazeActive) scrollHazeState else null,
+        )
     }
 
     if (showBackupSelectionSheet) {

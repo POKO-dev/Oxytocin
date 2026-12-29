@@ -22,8 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.launch
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +41,7 @@ import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.data.model.*
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.screens.player.PlayerScreen
 import kotlin.math.roundToInt
 
@@ -214,7 +218,70 @@ fun RhythmPlayerSheet(
         }
 
         val maxCornerRadius = 32.dp
-        val sheetShape = remember(maxCornerRadius, expansionFractionProvider) {
+        val maxCornerPx = with(density) { maxCornerRadius.toPx() }
+        val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+
+        var sheetRootOffsetInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        var measuredCapsuleInRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        var measuredMiniArtInRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        var measuredHeroArtInRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
+        fun toLocalMorphRect(rect: androidx.compose.ui.geometry.Rect, cornerPx: Float): PlayerMorphGeometry.MorphRect {
+            return PlayerMorphGeometry.MorphRect(
+                left = rect.left - sheetRootOffsetInRoot.x,
+                top = rect.top - sheetRootOffsetInRoot.y,
+                right = rect.right - sheetRootOffsetInRoot.x,
+                bottom = rect.bottom - sheetRootOffsetInRoot.y,
+                cornerRadius = cornerPx,
+            )
+        }
+
+        val fallbackCapsule = PlayerMorphGeometry.MorphRect(
+            left = with(density) { 16.dp.toPx() },
+            top = collapsedOffsetState.floatValue,
+            right = (screenWidthPx - with(density) { 16.dp.toPx() }).coerceAtLeast(1f),
+            bottom = screenHeightState.floatValue - miniBottomOffsetState.floatValue,
+            cornerRadius = with(density) { 28.dp.toPx() },
+        )
+        val collapsedCapsuleRect = measuredCapsuleInRoot?.takeIf { it.width > 8f && it.height > 8f }?.let {
+            toLocalMorphRect(it, with(density) { 28.dp.toPx() })
+        } ?: fallbackCapsule
+        val expandedFullRect = PlayerMorphGeometry.MorphRect(
+            left = 0f,
+            top = 0f,
+            right = screenWidthPx,
+            bottom = screenHeightState.floatValue,
+            cornerRadius = 0f,
+        )
+        val fallbackMiniArt = PlayerMorphGeometry.MorphRect(
+            left = collapsedCapsuleRect.left + with(density) { 10.dp.toPx() },
+            top = collapsedCapsuleRect.top + (collapsedCapsuleRect.height - with(density) { 52.dp.toPx() }) * 0.5f,
+            right = collapsedCapsuleRect.left + with(density) { 62.dp.toPx() },
+            bottom = collapsedCapsuleRect.top + (collapsedCapsuleRect.height + with(density) { 52.dp.toPx() }) * 0.5f,
+            cornerRadius = with(density) { 18.dp.toPx() },
+        )
+        val miniArtRect = measuredMiniArtInRoot?.takeIf { it.width > 4f && it.height > 4f }?.let {
+            toLocalMorphRect(it, with(density) { 18.dp.toPx() })
+        } ?: fallbackMiniArt
+        val fallbackHeroArt = PlayerMorphGeometry.MorphRect(
+            left = 0f,
+            top = 0f,
+            right = screenWidthPx,
+            bottom = screenHeightState.floatValue * 0.62f,
+            cornerRadius = 0f,
+        )
+        val heroArtRect = measuredHeroArtInRoot?.takeIf { it.width > 24f && it.height > 24f }?.let {
+            toLocalMorphRect(it, 0f)
+        }
+        val resolvedHeroArt = heroArtRect ?: fallbackHeroArt
+        val hasMeasuredMorphArt = song.artworkUri != null
+
+        val latestCollapsedCapsule by rememberUpdatedState(collapsedCapsuleRect)
+        val latestExpandedFull by rememberUpdatedState(expandedFullRect)
+        val latestMiniArt by rememberUpdatedState(miniArtRect)
+        val latestHeroArt by rememberUpdatedState(resolvedHeroArt)
+
+        val sheetShape = remember(maxCornerRadius, expansionFractionProvider, isInfinityTheme) {
             object : androidx.compose.ui.graphics.Shape {
                 override fun createOutline(
                     size: androidx.compose.ui.geometry.Size,
@@ -222,6 +289,25 @@ fun RhythmPlayerSheet(
                     density: androidx.compose.ui.unit.Density
                 ): androidx.compose.ui.graphics.Outline {
                     val exp = expansionFractionProvider()
+                    if (isInfinityTheme) {
+                        val shell = PlayerMorphGeometry.interpolateShell(
+                            collapsed = latestCollapsedCapsule,
+                            expanded = latestExpandedFull,
+                            fraction = exp,
+                        )
+                        val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
+                        val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop + 1f, size.height)
+                        val r = shell.cornerRadius.coerceAtLeast(0f)
+                        return androidx.compose.ui.graphics.Outline.Rounded(
+                            androidx.compose.ui.geometry.RoundRect(
+                                left = shell.left,
+                                top = localTop,
+                                right = shell.right,
+                                bottom = localBottom,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                            )
+                        )
+                    }
                     val cornerBlend = FullPlayerCompositionPolicy.cornerBlendProgress(exp)
                     val smoothBlend = cornerBlend * cornerBlend
                     val topPx = with(density) { (maxCornerRadius * (1f - smoothBlend)).toPx() }
@@ -244,9 +330,28 @@ fun RhythmPlayerSheet(
             }
         }
 
+        var isLyricsVisible by remember { mutableStateOf(false) }
+        val connectedBridge = chromahub.rhythm.app.shared.presentation.infinity.LocalConnectedArtworkPullBridge.current
+        LaunchedEffect(connectedBridge, isLyricsVisible) {
+            connectedBridge?.isPlayerLyricsVisible = isLyricsVisible
+        }
+        LaunchedEffect(connectedBridge, connectedBridge?.enabled) {
+            val bridge = connectedBridge ?: return@LaunchedEffect
+            if (!bridge.enabled) {
+                bridge.resetMotion()
+                return@LaunchedEffect
+            }
+            snapshotFlow {
+                Triple(offsetAnim.value, expansionFractionProvider(), isDraggingSheet || offsetAnim.isRunning)
+            }.collect { (offPx, exp, moving) ->
+                bridge.playerOffsetPx = offPx
+                bridge.expansionFraction = exp
+                bridge.isDraggingOrAnimating = moving
+            }
+        }
         val dragModifier = Modifier.draggable(
             orientation = Orientation.Vertical,
-            enabled = !isExpanded || gesturePlayerSwipeDismiss,
+            enabled = !isExpanded || (gesturePlayerSwipeDismiss && !isLyricsVisible),
             onDragStarted = {
                 isDraggingSheet = true
                 dragVelocityTracker.resetTracking()
@@ -292,6 +397,13 @@ fun RhythmPlayerSheet(
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }
+        val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+        val travelRimColor = if (hdr.uiHdrActive) {
+            Color.White.toOxytocinHdrRole(
+                chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN,
+                hdr,
+            )
+        } else Color.White
         val isTablet = windowScreenWidthDp() >= 600
 
         // Threshold-only derived states: recomposition occurs only when crossing 0.15f/0.25f/visibility.
@@ -335,12 +447,295 @@ fun RhythmPlayerSheet(
             }
         }
 
+        val playerContentBlock: @Composable () -> Unit = {
+            WithoutPlatformOverscroll {
+                PlayerScreen(
+                    song = song,
+                    isPlaying = isPlaying,
+                    progress = progress,
+                    location = location,
+                    queuePosition = queuePosition,
+                    queueTotal = queueTotal,
+                    onPlayPause = onPlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onSeek = onSeek,
+                    onLyricsSeek = onLyricsSeek,
+                    onBack = onCollapse,
+                    onLocationClick = onLocationClick,
+                    onQueueClick = onQueueClick,
+                    locations = locations,
+                    onLocationSelect = onLocationSelect,
+                    volume = volume,
+                    isMuted = isMuted,
+                    onVolumeChange = onVolumeChange,
+                    onToggleMute = onToggleMute,
+                    onMaxVolume = onMaxVolume,
+                    onRefreshDevices = onRefreshDevices,
+                    onStopDeviceMonitoring = onStopDeviceMonitoring,
+                    onToggleShuffle = { onToggleShuffle() },
+                    onToggleRepeat = { onToggleRepeat() },
+                    onToggleFavorite = { onToggleFavorite() },
+                    onAddToPlaylist = onAddToPlaylist,
+                    isShuffleEnabled = isShuffleEnabled,
+                    repeatMode = repeatMode,
+                    isFavorite = isFavorite,
+                    showLyrics = showLyrics,
+                    onlineOnlyLyrics = onlineOnlyLyrics,
+                    lyrics = lyrics,
+                    isLoadingLyrics = isLoadingLyrics,
+                    onRetryLyrics = onRetryLyrics,
+                    onEditLyrics = onEditLyrics,
+                    onPickLyricsFile = onPickLyricsFile,
+                    onSaveLyrics = onSaveLyrics,
+                    playlists = playlists,
+                    queue = queue,
+                    onSongClick = onSongClick,
+                    onSongClickAtIndex = onSongClickAtIndex,
+                    onRemoveFromQueueAtIndex = onRemoveFromQueueAtIndex,
+                    onMoveQueueItem = onMoveQueueItem,
+                    onAddSongsToQueue = onAddSongsToQueue,
+                    onNavigateToLibrary = onNavigateToLibrary,
+                    showAddToPlaylistSheet = showAddToPlaylistSheet,
+                    onAddToPlaylistSheetDismiss = onAddToPlaylistSheetDismiss,
+                    onAddSongToPlaylist = onAddSongToPlaylist,
+                    onCreatePlaylist = onCreatePlaylist,
+                    onShowCreatePlaylistDialog = onShowCreatePlaylistDialog,
+                    onClearQueue = onClearQueue,
+                    isMediaLoading = isMediaLoading,
+                    isSeeking = isSeeking,
+                    onShowAlbumBottomSheet = onShowAlbumBottomSheet,
+                    songs = songs,
+                    albums = albums,
+                    artists = artists,
+                    onPlayAlbumSongs = onPlayAlbumSongs,
+                    onShuffleAlbumSongs = onShuffleAlbumSongs,
+                    onPlayArtistSongs = onPlayArtistSongs,
+                    onShuffleArtistSongs = onShuffleArtistSongs,
+                    appSettings = appSettings,
+                    musicViewModel = musicViewModel,
+                    navController = navController,
+                    isStreamingMode = isStreamingMode,
+                    swipeToDismissEnabled = false,
+                    expansionFractionProvider = expansionFractionProvider,
+                    onHeroArtworkBoundsInRoot = { rect ->
+                        if (rect.width > 24f && rect.height > 24f) {
+                            measuredHeroArtInRoot = rect
+                        }
+                    },
+                    heroArtworkAlphaProvider = null,
+                    onLyricsVisibleChanged = { isLyricsVisible = it },
+                )
+            }
+        }
+
+        if (isInfinityTheme) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        sheetRootOffsetInRoot = coords.positionInRoot()
+                    }
+                    .offset { IntOffset(0, offsetAnim.value.roundToInt()) }
+            ) {
+                val baseHeightModifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val targetHeight = if (keepFullLayoutHeight) {
+                            screenHeightState.floatValue.roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+                        } else {
+                            miniPlayerHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
+                        }
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = targetHeight, maxHeight = targetHeight)
+                        )
+                        layout(placeable.width, placeable.height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+
+                val sheetContainerModifier = baseHeightModifier
+                    .graphicsLayer {
+                        clip = keepFullLayoutHeight
+                        shape = sheetShape
+                    }
+                    .drawBehind {
+                        val exp = expansionFractionProvider()
+                        if (isExpanded || exp > 0.005f) {
+                            val shell = PlayerMorphGeometry.interpolateShell(latestCollapsedCapsule, latestExpandedFull, exp)
+                            val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
+                            val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop, size.height)
+                            drawRoundRect(
+                                color = surfaceContainerColor,
+                                topLeft = androidx.compose.ui.geometry.Offset(shell.left, localTop),
+                                size = androidx.compose.ui.geometry.Size(shell.width, (localBottom - localTop).coerceAtLeast(0f)),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(shell.cornerRadius, shell.cornerRadius),
+                            )
+                        }
+                    }
+                    .then(dragModifier)
+
+                Box(modifier = sheetContainerModifier) {
+                    // Layer A: Floating MiniPlayer always mounted so HazeEffectNode retains its live layer and coordinates
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(miniPlayerHeight)
+                            .zIndex(if (isBelowQuarterExpansion) 2f else 0f)
+                            .graphicsLayer {
+                                val exp = expansionFractionProvider()
+                                if (exp <= 0.004f) {
+                                    translationY = 0f
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    alpha = 1f
+                                    renderEffect = null
+                                } else {
+                                    val exitP = (exp / 0.18f).coerceIn(0f, 1f)
+                                    translationY = -exitP * 10.dp.toPx()
+                                    val sc = 1f - exitP * 0.025f
+                                    scaleX = sc
+                                    scaleY = sc
+                                    alpha = (1f - exitP * exitP).coerceIn(0f, 1f)
+                                    val blurPx = if (!reducedMotion && exitP in 0.02f..0.96f) {
+                                        exitP * 5.dp.toPx()
+                                    } else 0f
+                                    renderEffect = if (blurPx > 0.25f) {
+                                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                            .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                    } else null
+                                }
+                            }
+                            .clickable(enabled = isMiniClickable) {
+                                onExpand()
+                            }
+                    ) {
+                        MiniPlayer(
+                            song = song,
+                            isPlaying = isPlaying,
+                            progress = progress,
+                            onPlayPause = onPlayPause,
+                            onPlayerClick = onExpand,
+                            onSkipNext = onSkipNext,
+                            onSkipPrevious = onSkipPrevious,
+                            onDismiss = onMiniPlayerDismiss,
+                            isMediaLoading = isMediaLoading,
+                            verticalDragEnabled = false,
+                            isVisible = isBelowQuarterExpansion,
+                            onCapsuleBoundsInRoot = { rect ->
+                                if (!keepFullLayoutHeight && rect.width > 8f && rect.height > 8f) {
+                                    measuredCapsuleInRoot = rect
+                                }
+                            },
+                            onArtworkBoundsInRoot = { rect ->
+                                if (!keepFullLayoutHeight && rect.width > 4f && rect.height > 4f) {
+                                    measuredMiniArtInRoot = rect
+                                }
+                            },
+                            artworkAlphaProvider = null,
+                            shellAlphaProvider = null,
+                            chromeRevealProvider = null,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    // Layer B: Full-screen PlayerScreen with constant full-height measure so it never re-layouts mid-drag
+                    Box(
+                        modifier = Modifier
+                            .zIndex(if (!isBelowQuarterExpansion) 1f else 0f)
+                            .layout { measurable, constraints ->
+                                val fullHeight = screenHeightPx.roundToInt().coerceAtLeast(1)
+                                val placeable = measurable.measure(
+                                    constraints.copy(
+                                        minWidth = constraints.maxWidth,
+                                        maxWidth = constraints.maxWidth,
+                                        minHeight = fullHeight,
+                                        maxHeight = fullHeight,
+                                    )
+                                )
+                                val layoutHeight = constraints.maxHeight.coerceIn(0, fullHeight)
+                                layout(placeable.width, layoutHeight) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                            .graphicsLayer {
+                                val exp = expansionFractionProvider()
+                                if (exp <= 0.002f) {
+                                    alpha = 0f
+                                    renderEffect = null
+                                } else {
+                                    val reveal = ((exp - 0.05f) / 0.19f).coerceIn(0f, 1f)
+                                    alpha = reveal
+                                    val easeOutExp = 1f - (1f - exp) * (1f - exp)
+                                    val sc = 0.94f + 0.06f * easeOutExp
+                                    scaleX = sc
+                                    scaleY = sc
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.28f)
+                                    translationY = (1f - exp) * 24.dp.toPx()
+                                    val velY = if (isDraggingSheet) liveDragVelocityY else if (offsetAnim.isRunning) offsetAnim.velocity else 0f
+                                    val (_, blurY) = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurPolicy
+                                        .computeDirectionalBlurPx(
+                                            velocityXPxPerSec = 0f,
+                                            velocityYPxPerSec = velY * 0.55f,
+                                            density = this.density,
+                                            maxBlurDp = 3.2f,
+                                            reducedMotion = reducedMotion,
+                                        )
+                                    val travelBlur = if (!reducedMotion && exp in 0.05f..0.97f) {
+                                        kotlin.math.sin(exp * kotlin.math.PI).toFloat() * 1.4f * this.density
+                                    } else 0f
+                                    renderEffect = if (exp <= 0.05f || exp >= 0.985f) {
+                                        null
+                                    } else {
+                                        chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                            .directional(0f, maxOf(blurY, travelBlur), android.graphics.Shader.TileMode.CLAMP)
+                                    }
+                                }
+                            }
+                    ) {
+                        if (shouldRenderExpandedPlayer) {
+                            playerContentBlock()
+                        }
+                    }
+
+                    // HDR specular travel rim always mounted; draws strictly mid-flight
+                    androidx.compose.foundation.layout.Spacer(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(4f)
+                            .drawBehind {
+                                val exp = expansionFractionProvider()
+                                if (exp !in 0.005f..0.995f) return@drawBehind
+                                val rimAlpha = 0.36f * PlayerMorphGeometry.computeTravelRimAlpha(exp)
+                                if (rimAlpha > 0.005f) {
+                                    val shell = PlayerMorphGeometry.interpolateShell(latestCollapsedCapsule, latestExpandedFull, exp)
+                                    val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
+                                    val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop, size.height)
+                                    val strokePx = 1.dp.toPx()
+                                    val inset = strokePx * 0.5f
+                                    val r = (shell.cornerRadius - inset).coerceAtLeast(0f)
+                                    drawRoundRect(
+                                        color = travelRimColor.copy(alpha = rimAlpha),
+                                        topLeft = androidx.compose.ui.geometry.Offset(shell.left + inset, localTop + inset),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            (shell.width - strokePx).coerceAtLeast(0f),
+                                            (localBottom - localTop - strokePx).coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+                                    )
+                                }
+                            }
+                    )
+                }
+            }
+        } else {
+        // Legacy non-Infinity themes preserved untouched
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(0, offsetAnim.value.roundToInt()) }
         ) {
-            // Keep child layout height constant while opening/closing so sheet animations clip in GPU graphicsLayer.
             val baseHeightModifier = Modifier
                 .fillMaxWidth()
                 .layout { measurable, constraints ->
@@ -394,9 +789,7 @@ fun RhythmPlayerSheet(
                     .then(dragModifier)
             }
 
-            Box(
-                modifier = sheetContainerModifier
-            ) {
+            Box(modifier = sheetContainerModifier) {
                 val miniPlayerContainerModifier = if (isTabletCompact) {
                     Modifier
                         .fillMaxWidth()
@@ -418,9 +811,7 @@ fun RhythmPlayerSheet(
                         }
                 }
 
-                Box(
-                    modifier = miniPlayerContainerModifier
-                ) {
+                Box(modifier = miniPlayerContainerModifier) {
                     MiniPlayer(
                         song = song,
                         isPlaying = isPlaying,
@@ -457,89 +848,15 @@ fun RhythmPlayerSheet(
                         }
                         .graphicsLayer {
                             val exp = expansionFractionProvider()
-                            alpha = if (isInfinityTheme) {
-                                ((exp - 0.06f) / 0.24f).coerceIn(0f, 1f)
-                            } else {
-                                FullPlayerCompositionPolicy.expandedPlayerAlpha(exp)
-                            }
+                            alpha = FullPlayerCompositionPolicy.expandedPlayerAlpha(exp)
                         }
                 ) {
                     if (shouldRenderExpandedPlayer) {
-                        WithoutPlatformOverscroll {
-                            PlayerScreen(
-                        song = song,
-                        isPlaying = isPlaying,
-                        progress = progress,
-                        location = location,
-                        queuePosition = queuePosition,
-                        queueTotal = queueTotal,
-                        onPlayPause = onPlayPause,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeek = onSeek,
-                        onLyricsSeek = onLyricsSeek,
-                        onBack = onCollapse,
-                        onLocationClick = onLocationClick,
-                        onQueueClick = onQueueClick,
-                        locations = locations,
-                        onLocationSelect = onLocationSelect,
-                        volume = volume,
-                        isMuted = isMuted,
-                        onVolumeChange = onVolumeChange,
-                        onToggleMute = onToggleMute,
-                        onMaxVolume = onMaxVolume,
-                        onRefreshDevices = onRefreshDevices,
-                        onStopDeviceMonitoring = onStopDeviceMonitoring,
-                        onToggleShuffle = { onToggleShuffle() },
-                        onToggleRepeat = { onToggleRepeat() },
-                        onToggleFavorite = { onToggleFavorite() },
-                        onAddToPlaylist = onAddToPlaylist,
-                        isShuffleEnabled = isShuffleEnabled,
-                        repeatMode = repeatMode,
-                        isFavorite = isFavorite,
-                        showLyrics = showLyrics,
-                        onlineOnlyLyrics = onlineOnlyLyrics,
-                        lyrics = lyrics,
-                        isLoadingLyrics = isLoadingLyrics,
-                        onRetryLyrics = onRetryLyrics,
-                        onEditLyrics = onEditLyrics,
-                        onPickLyricsFile = onPickLyricsFile,
-                        onSaveLyrics = onSaveLyrics,
-                        playlists = playlists,
-                        queue = queue,
-                        onSongClick = onSongClick,
-                        onSongClickAtIndex = onSongClickAtIndex,
-                        onRemoveFromQueueAtIndex = onRemoveFromQueueAtIndex,
-                        onMoveQueueItem = onMoveQueueItem,
-                        onAddSongsToQueue = onAddSongsToQueue,
-                        onNavigateToLibrary = onNavigateToLibrary,
-                        showAddToPlaylistSheet = showAddToPlaylistSheet,
-                        onAddToPlaylistSheetDismiss = onAddToPlaylistSheetDismiss,
-                        onAddSongToPlaylist = onAddSongToPlaylist,
-                        onCreatePlaylist = onCreatePlaylist,
-                        onShowCreatePlaylistDialog = onShowCreatePlaylistDialog,
-                        onClearQueue = onClearQueue,
-                        isMediaLoading = isMediaLoading,
-                        isSeeking = isSeeking,
-                        onShowAlbumBottomSheet = onShowAlbumBottomSheet,
-                        songs = songs,
-                        albums = albums,
-                        artists = artists,
-                        onPlayAlbumSongs = onPlayAlbumSongs,
-                        onShuffleAlbumSongs = onShuffleAlbumSongs,
-                        onPlayArtistSongs = onPlayArtistSongs,
-                        onShuffleArtistSongs = onShuffleArtistSongs,
-                        appSettings = appSettings,
-                        musicViewModel = musicViewModel,
-                        navController = navController,
-                        isStreamingMode = isStreamingMode,
-                                swipeToDismissEnabled = false,
-                                expansionFractionProvider = expansionFractionProvider
-                            )
-                        }
+                        playerContentBlock()
                     }
                 }
             }
+        }
         }
     }
 }

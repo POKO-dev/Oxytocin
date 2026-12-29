@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -42,7 +43,9 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,15 +78,16 @@ import chromahub.rhythm.app.shared.data.repository.ReRhythm
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SheetAdaptiveType
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.StandardBottomSheetHeader
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonSize
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonType
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonWeighted
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedButton
 import chromahub.rhythm.app.shared.presentation.components.common.ShareColorSchemeRow
 import chromahub.rhythm.app.shared.presentation.components.common.ShareShapePickerRow
+import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsShareCardRenderer
 import chromahub.rhythm.app.shared.presentation.components.lyrics.ShareColorSwatch
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import kotlinx.coroutines.Dispatchers
@@ -223,13 +227,14 @@ internal fun ReRhythmShareSheet(
         }
 
         val actionButtons: @Composable () -> Unit = {
-            RhythmGroupedButton(
+            val btnPalette = InfinityTokens.palette()
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                size = RhythmButtonSize.Large
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RhythmButtonWeighted(
+                InfinityPillButton(
                     onClick = {
-                        if (!ready || saving) return@RhythmButtonWeighted
+                        if (!ready || saving) return@InfinityPillButton
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.MEDIUM)
                         saving = true
                         scope.launch {
@@ -240,21 +245,33 @@ internal fun ReRhythmShareSheet(
                                 context,
                                 if (saved) R.string.recap_share_saved
                                 else R.string.recap_share_failed,
-                                Toast.LENGTH_SHORT
+                                Toast.LENGTH_SHORT,
                             ).show()
                         }
                     },
-                    type = RhythmButtonType.Tonal,
-                    size = RhythmButtonSize.Large,
-                    text = stringResource(R.string.recap_share_save),
-                    icon = MaterialSymbolIcon("download"),
                     enabled = ready && !saving,
-                    isFirst = true,
-                    isLast = false
-                )
-                RhythmButtonWeighted(
+                    tone = InfinityButtonTone.SURFACE,
+                    size = InfinityButtonSize.LG,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbolIcon("download"),
+                        contentDescription = null,
+                        tint = btnPalette.foreground,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.recap_share_save),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = btnPalette.foreground,
+                        maxLines = 1,
+                    )
+                }
+                InfinityPillButton(
                     onClick = {
-                        if (!ready) return@RhythmButtonWeighted
+                        if (!ready) return@InfinityPillButton
                         HapticUtils.performHapticFeedback(context, haptic, HapticType.MEDIUM)
                         scope.launch {
                             val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
@@ -266,19 +283,31 @@ internal fun ReRhythmShareSheet(
                                 Toast.makeText(
                                     context,
                                     R.string.recap_share_failed,
-                                    Toast.LENGTH_SHORT
+                                    Toast.LENGTH_SHORT,
                                 ).show()
                             }
                         }
                     },
-                    type = RhythmButtonType.Filled,
-                    size = RhythmButtonSize.Large,
-                    text = stringResource(R.string.recap_share_share),
-                    icon = MaterialSymbolIcon("share"),
                     enabled = ready,
-                    isFirst = false,
-                    isLast = true
-                )
+                    tone = InfinityButtonTone.ACCENT,
+                    size = InfinityButtonSize.LG,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbolIcon("share"),
+                        contentDescription = null,
+                        tint = btnPalette.onPrimary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.recap_share_share),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = btnPalette.onPrimary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 

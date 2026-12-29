@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -93,16 +94,12 @@ import chromahub.rhythm.app.ui.theme.MusicDimensions
 import chromahub.rhythm.app.util.windowScreenHeightDp
 import chromahub.rhythm.app.util.windowScreenWidthDp
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -1373,12 +1370,42 @@ private fun LocalNavigationContent(
     val playerExpansionFraction = remember {
         mutableFloatStateOf(if (currentRoute == Screen.Player.route) 1f else 0f)
     }
+    val connectedArtworkPullEnabled by appSettings.connectedArtworkPullEnabled.collectAsState()
+    val connectedArtworkBridge = remember {
+        chromahub.rhythm.app.shared.presentation.infinity.ConnectedArtworkPullBridge()
+    }
+    LaunchedEffect(connectedArtworkPullEnabled) {
+        connectedArtworkBridge.enabled = connectedArtworkPullEnabled
+        if (!connectedArtworkPullEnabled) connectedArtworkBridge.resetMotion()
+    }
     val isPlayerOccluded by remember {
         derivedStateOf { playerExpansionFraction.floatValue >= 0.985f }
+    }
+    var navArtistChooserCandidates by remember { mutableStateOf<List<Artist>>(emptyList()) }
+    var navArtistChooserOnSelect by remember { mutableStateOf<((Artist) -> Unit)?>(null) }
+
+    if (navArtistChooserCandidates.isNotEmpty() && navArtistChooserOnSelect != null) {
+        chromahub.rhythm.app.shared.presentation.components.bottomsheets.ArtistChooserBottomSheet(
+            candidateArtists = navArtistChooserCandidates,
+            onDismiss = {
+                navArtistChooserCandidates = emptyList()
+                navArtistChooserOnSelect = null
+            },
+            onArtistSelected = { chosen ->
+                val handler = navArtistChooserOnSelect
+                navArtistChooserCandidates = emptyList()
+                navArtistChooserOnSelect = null
+                handler?.invoke(chosen)
+            },
+            haptic = haptic,
+            albums = albums,
+            songs = songs,
+        )
     }
 
     CompositionLocalProvider(
         chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded provides isPlayerOccluded,
+        chromahub.rhythm.app.shared.presentation.infinity.LocalConnectedArtworkPullBridge provides connectedArtworkBridge,
     ) {
     Scaffold(
         modifier = modifier,
@@ -1646,17 +1673,23 @@ private fun LocalNavigationContent(
                         .zIndex(1f)
                         .graphicsLayer {
                             val p = playerExpansionFraction.floatValue.coerceIn(0f, 1f)
-                            alpha = (1f - p * 3.8f).coerceIn(0f, 1f)
-                            translationY = p * 28.dp.toPx()
+                            val dockExit = (p / 0.32f).coerceIn(0f, 1f)
+                            translationY = dockExit * 136.dp.toPx()
+                            alpha = if (dockExit < 0.99f) 1f else 0f
+                            val blurPx = if (dockExit in 0.02f..0.98f) dockExit * 6.dp.toPx() else 0f
+                            renderEffect = if (blurPx > 0.25f) {
+                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                    .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                            } else null
                         },
                     enter = slideInVertically(
-                        initialOffsetY = { fullHeight -> fullHeight / 2 },
+                        initialOffsetY = { fullHeight -> fullHeight },
                         animationSpec = InfinityMotion.sheetSpring()
-                    ) + fadeIn(animationSpec = InfinityMotion.baseTween()),
+                    ),
                     exit = slideOutVertically(
-                        targetOffsetY = { fullHeight -> fullHeight / 2 },
-                        animationSpec = InfinityMotion.baseTween()
-                    ) + fadeOut(animationSpec = InfinityMotion.fastTween())
+                        targetOffsetY = { fullHeight -> fullHeight },
+                        animationSpec = InfinityMotion.fastTween()
+                    )
                 ) {
                     if (floatingNavigationBar) {
                         val libraryRoute = Screen.Library.createRoute(firstVisibleLibraryTab)
@@ -1861,27 +1894,77 @@ private fun LocalNavigationContent(
                 if (showingHome) lastRootTabRoute = Screen.Home.route
                 else if (showingLibrary) lastRootTabRoute = libraryPattern
             }
+            val showHomeTab = showingHome || (showingSearch && lastRootTabRoute == Screen.Home.route)
+            val showLibraryTab = showingLibrary || (showingSearch && lastRootTabRoute == libraryPattern)
+            val anyRootVisible = showHomeTab || showLibraryTab
+            val targetTabIsLibrary = showLibraryTab
+            var settledRootIsLibrary by rememberSaveable {
+                mutableStateOf(startDestination.substringBefore("?") == Screen.Library.route.substringBefore("?"))
+            }
+            var activeRootIsLibrary by rememberSaveable { mutableStateOf(settledRootIsLibrary) }
+            LaunchedEffect(showLibraryTab, activeRootIsLibrary, showingSearch, connectedArtworkBridge) {
+                connectedArtworkBridge.isLibraryBehindPlayer = showLibraryTab && activeRootIsLibrary && !showingSearch
+            }
+            var wasRootVisible by remember { mutableStateOf(anyRootVisible) }
+            val rootTabAlpha = remember { Animatable(1f) }
+            val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
+            val animatorScale = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinAnimatorScale.current
+            LaunchedEffect(anyRootVisible, targetTabIsLibrary) {
+                if (!anyRootVisible) {
+                    wasRootVisible = false
+                    rootTabAlpha.snapTo(1f)
+                } else if (!wasRootVisible) {
+                    settledRootIsLibrary = targetTabIsLibrary
+                    activeRootIsLibrary = targetTabIsLibrary
+                    wasRootVisible = true
+                    rootTabAlpha.snapTo(1f)
+                } else if (targetTabIsLibrary != activeRootIsLibrary) {
+                    if (rootTabAlpha.value < 0.999f) {
+                        rootTabAlpha.snapTo((1f - rootTabAlpha.value).coerceIn(0f, 1f))
+                    } else {
+                        rootTabAlpha.snapTo(0f)
+                    }
+                    settledRootIsLibrary = activeRootIsLibrary
+                    activeRootIsLibrary = targetTabIsLibrary
+                    val dur = if (reducedMotion) 0 else InfinityMotion.resolveDuration(250, animatorScale)
+                    if (dur <= 0) {
+                        rootTabAlpha.snapTo(1f)
+                    } else {
+                        rootTabAlpha.animateTo(1f, tween(durationMillis = dur, easing = InfinityMotion.EasePhysical))
+                    }
+                    settledRootIsLibrary = activeRootIsLibrary
+                }
+            }
             val searchRecede by animateFloatAsState(
                 targetValue = if (showingSearch) 1f else 0f,
                 animationSpec = InfinityMotion.baseTween(),
                 label = "search_root_tab_recede",
             )
-            if (showingHome || showingLibrary || showingSearch) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val r = searchRecede
-                            alpha = 1f - r * 0.65f
-                            scaleX = 1f - r * 0.015f
-                            scaleY = scaleX
-                        },
-                ) {
+            // Keep Home and Library warm behind Settings/Detail routes to eliminate black flash on back.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(InfinityTokens.palette().background)
+                    .graphicsLayer {
+                        val r = searchRecede
+                        alpha = 1f
+                        scaleX = 1f - r * 0.018f
+                        scaleY = scaleX
+                        val blurPx = if (!reducedMotion && r > 0.01f) r * 3.5.dp.toPx() else 0f
+                        renderEffect = if (blurPx > 0.25f) {
+                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                .isotropicClamp(blurPx)
+                        } else null
+                    },
+            ) {
                 tabStateHolder.SaveableStateProvider("home") {
                     PersistentLocalTab(
-                        visible = showingHome || (showingSearch && lastRootTabRoute == Screen.Home.route),
+                        isTarget = !activeRootIsLibrary,
+                        isOutgoing = !settledRootIsLibrary && activeRootIsLibrary,
+                        anyRootVisible = anyRootVisible,
                         active = currentRoute == Screen.Home.route && !isPlayerOccluded,
                         direction = -1,
+                        revealState = rootTabAlpha.asState(),
                     ) {
                         HomeScreen(
                                 musicViewModel = viewModel,
@@ -2057,9 +2140,12 @@ private fun LocalNavigationContent(
                 }
                 tabStateHolder.SaveableStateProvider("library") {
                     PersistentLocalTab(
-                        visible = showingLibrary || (showingSearch && lastRootTabRoute == libraryPattern),
+                        isTarget = activeRootIsLibrary,
+                        isOutgoing = settledRootIsLibrary && !activeRootIsLibrary,
+                        anyRootVisible = anyRootVisible,
                         active = currentRoute == libraryPattern && !isPlayerOccluded,
                         direction = 1,
+                        revealState = rootTabAlpha.asState(),
                     ) {
                         LibraryScreen(
                             songs = displaySongs,
@@ -2319,7 +2405,6 @@ private fun LocalNavigationContent(
                             }) else null
                         )
                     }
-                }
                 }
             }
 
@@ -3104,18 +3189,27 @@ private fun LocalNavigationContent(
                         onGoToArtist = { song ->
                             val separatorEnabled = appSettings.artistSeparatorEnabled.value
                             val delimiters = appSettings.artistSeparatorDelimiters.value.ifBlank { AppSettings.DEFAULT_ARTIST_SEPARATOR_DELIMITERS }
-                            val candidates = ArtistSeparator.splitArtistNames(
-                                song.artist,
-                                delimiters = delimiters,
-                                enabled = separatorEnabled
+                            val resolvedCandidates = chromahub.rhythm.app.shared.presentation.components.bottomsheets.resolveCollaborationArtistCandidates(
+                                rawArtist = song.artist,
+                                artists = artists,
+                                albums = albums,
+                                songs = songs,
+                                userDelimiters = delimiters,
+                                separatorEnabled = separatorEnabled,
                             )
-                            val artistName = candidates.firstOrNull()?.trim().orEmpty().ifBlank { song.artist.trim() }
-                            if (artistName.isNotBlank()) {
+                            val navigateStreamingArtist: (String) -> Unit = { artistName ->
                                 val streamingSong = albumSongsById[song.id]
                                 val artistId = streamingSong?.artist?.trim() ?: artistName
                                 navController.navigate(StreamingRoutes.artist(artistId, artistName)) {
                                     launchSingleTop = true
                                 }
+                            }
+                            if (resolvedCandidates.size > 1) {
+                                navArtistChooserCandidates = resolvedCandidates
+                                navArtistChooserOnSelect = { chosen -> navigateStreamingArtist(chosen.name) }
+                            } else {
+                                val artistName = resolvedCandidates.firstOrNull()?.name?.trim().orEmpty().ifBlank { song.artist.trim() }
+                                if (artistName.isNotBlank()) navigateStreamingArtist(artistName)
                             }
                         },
                         onPlayerClick = {
@@ -3702,22 +3796,29 @@ private fun LocalNavigationContent(
                         onGoToArtist = { song ->
                             val separatorEnabled = appSettings.artistSeparatorEnabled.value
                             val delimiters = appSettings.artistSeparatorDelimiters.value.ifBlank { AppSettings.DEFAULT_ARTIST_SEPARATOR_DELIMITERS }
-                            val candidates = ArtistSeparator.splitArtistNames(
-                                song.artist,
-                                delimiters = delimiters,
-                                enabled = separatorEnabled
+                            val resolvedCandidates = chromahub.rhythm.app.shared.presentation.components.bottomsheets.resolveCollaborationArtistCandidates(
+                                rawArtist = song.artist,
+                                artists = artists,
+                                albums = albums,
+                                songs = songs,
+                                userDelimiters = delimiters,
+                                separatorEnabled = separatorEnabled,
                             )
-                            val artistName = candidates.firstOrNull()?.trim().orEmpty().ifBlank { song.artist.trim() }
-                            if (artistName.isNotBlank()) {
+                            val navigateStreamingArtist: (String) -> Unit = { artistName ->
                                 val streamingSong = playlistTracksById[song.id]
-                                val artistId = streamingSong?.artist?.trim()?.let { name ->
-                                    name
-                                } ?: artistName
+                                val artistId = streamingSong?.artist?.trim() ?: artistName
                                 navController.navigate(
                                     StreamingRoutes.artist(artistId, artistName)
                                 ) {
                                     launchSingleTop = true
                                 }
+                            }
+                            if (resolvedCandidates.size > 1) {
+                                navArtistChooserCandidates = resolvedCandidates
+                                navArtistChooserOnSelect = { chosen -> navigateStreamingArtist(chosen.name) }
+                            } else {
+                                val artistName = resolvedCandidates.firstOrNull()?.name?.trim().orEmpty().ifBlank { song.artist.trim() }
+                                if (artistName.isNotBlank()) navigateStreamingArtist(artistName)
                             }
                         },
                         onShare = { song ->
@@ -3958,19 +4059,26 @@ private fun LocalNavigationContent(
                             onGoToArtist = { song ->
                                 val separatorEnabled = appSettings.artistSeparatorEnabled.value
                                 val delimiters = appSettings.artistSeparatorDelimiters.value.ifBlank { chromahub.rhythm.app.shared.data.model.AppSettings.DEFAULT_ARTIST_SEPARATOR_DELIMITERS }
-                                val candidates = ArtistSeparator.splitArtistNames(
-                                    song.artist,
-                                    delimiters = delimiters,
-                                    enabled = separatorEnabled
+                                val resolvedCandidates = chromahub.rhythm.app.shared.presentation.components.bottomsheets.resolveCollaborationArtistCandidates(
+                                    rawArtist = song.artist,
+                                    artists = artists,
+                                    albums = albums,
+                                    songs = songs,
+                                    userDelimiters = delimiters,
+                                    separatorEnabled = separatorEnabled,
                                 )
-                                val artistRouteName = candidates.firstOrNull { candidate ->
-                                    artists.any { it.name.equals(candidate, ignoreCase = true) }
-                                } ?: candidates.firstOrNull()?.trim().orEmpty().ifBlank {
-                                    song.artist.trim()
-                                }
-
-                                if (artistRouteName.isNotBlank()) {
-                                    navController.navigate(Screen.ArtistDetail.createRoute(artistRouteName))
+                                if (resolvedCandidates.size > 1) {
+                                    navArtistChooserCandidates = resolvedCandidates
+                                    navArtistChooserOnSelect = { chosen ->
+                                        navController.navigate(Screen.ArtistDetail.createRoute(chosen.name))
+                                    }
+                                } else {
+                                    val artistRouteName = resolvedCandidates.firstOrNull()?.name?.trim().orEmpty().ifBlank {
+                                        song.artist.trim()
+                                    }
+                                    if (artistRouteName.isNotBlank()) {
+                                        navController.navigate(Screen.ArtistDetail.createRoute(artistRouteName))
+                                    }
                                 }
                             },
                             onShare = { song ->
@@ -4373,18 +4481,26 @@ private fun LocalNavigationContent(
                         onGoToArtist = { song ->
                             val separatorEnabled = appSettings.artistSeparatorEnabled.value
                             val delimiters = appSettings.artistSeparatorDelimiters.value.ifBlank { chromahub.rhythm.app.shared.data.model.AppSettings.DEFAULT_ARTIST_SEPARATOR_DELIMITERS }
-                            val candidates = chromahub.rhythm.app.util.ArtistSeparator.splitArtistNames(
-                                song.artist,
-                                delimiters = delimiters,
-                                enabled = separatorEnabled
+                            val resolvedCandidates = chromahub.rhythm.app.shared.presentation.components.bottomsheets.resolveCollaborationArtistCandidates(
+                                rawArtist = song.artist,
+                                artists = artists,
+                                albums = albums,
+                                songs = songs,
+                                userDelimiters = delimiters,
+                                separatorEnabled = separatorEnabled,
                             )
-                            val artistRouteName = candidates.firstOrNull { candidate ->
-                                artists.any { it.name.equals(candidate, ignoreCase = true) }
-                            } ?: candidates.firstOrNull()?.trim().orEmpty().ifBlank {
-                                song.artist.trim()
-                            }
-                            if (artistRouteName.isNotBlank()) {
-                                navController.navigate(Screen.ArtistDetail.createRoute(artistRouteName))
+                            if (resolvedCandidates.size > 1) {
+                                navArtistChooserCandidates = resolvedCandidates
+                                navArtistChooserOnSelect = { chosen ->
+                                    navController.navigate(Screen.ArtistDetail.createRoute(chosen.name))
+                                }
+                            } else {
+                                val artistRouteName = resolvedCandidates.firstOrNull()?.name?.trim().orEmpty().ifBlank {
+                                    song.artist.trim()
+                                }
+                                if (artistRouteName.isNotBlank()) {
+                                    navController.navigate(Screen.ArtistDetail.createRoute(artistRouteName))
+                                }
                             }
                         },
                         onShare = { song ->
@@ -4778,42 +4894,72 @@ internal val LocalLibraryTabActive = compositionLocalOf { true }
 
 @Composable
 private fun PersistentLocalTab(
-    visible: Boolean,
+    isTarget: Boolean,
+    isOutgoing: Boolean,
+    anyRootVisible: Boolean,
     active: Boolean,
     direction: Int,
+    revealState: androidx.compose.runtime.State<Float>,
     content: @Composable () -> Unit,
 ) {
     val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
-    val revealState = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (visible) InfinityMotion.travelTween() else InfinityMotion.baseTween(),
-        label = "local_tab_reveal",
-    )
+    val isPlaced by remember(anyRootVisible, isTarget, isOutgoing, revealState) {
+        derivedStateOf {
+            anyRootVisible && (isTarget || (isOutgoing && revealState.value < 0.999f))
+        }
+    }
     CompositionLocalProvider(
         LocalLibraryTabActive provides active,
-        LocalTabTitleReveal provides revealState,
+        LocalTabTitleReveal provides (if (isTarget) revealState else null),
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
-                .zIndex(if (visible) 1f else 0f)
+                .zIndex(if (isTarget) 1f else 0f)
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        if (visible || revealState.value > 0f) placeable.place(0, 0)
+                        if (isPlaced) placeable.place(0, 0)
                     }
                 }
                 .graphicsLayer {
-                    val reveal = revealState.value
-                    alpha = reveal
-                    translationX = direction * (1f - reveal) * 23.dp.toPx()
-                    scaleX = 0.986f + 0.014f * reveal
-                    scaleY = scaleX
-                    val unsettled = (1f - reveal).coerceIn(0f, 1f)
-                    val blurX = if (!reducedMotion && unsettled in 0.04f..0.96f) {
-                        kotlin.math.sin(unsettled * kotlin.math.PI).toFloat() * 2.4f * density
-                    } else 0f
-                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                        .directional(blurX, 0f, android.graphics.Shader.TileMode.CLAMP)
+                    if (!isPlaced) {
+                        alpha = 0f
+                        translationX = 0f
+                        scaleX = 1f
+                        scaleY = 1f
+                        renderEffect = null
+                    } else if (!isTarget) {
+                        val p = revealState.value.coerceIn(0f, 1f)
+                        val tOut = ((p - 0.08f) / (0.78f - 0.08f)).coerceIn(0f, 1f)
+                        val outEase = tOut * tOut * (3f - 2f * tOut)
+                        alpha = 1f - outEase
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = direction * p * 10.dp.toPx()
+                        val outBlur = if (!reducedMotion && p in 0.04f..0.96f) {
+                            val tB = ((p - 0.04f) / (0.72f - 0.04f)).coerceIn(0f, 1f)
+                            tB * tB * (3f - 2f * tB) * 1.8f * density
+                        } else 0f
+                        renderEffect = if (outBlur > 0.25f) {
+                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                .isotropicClamp(outBlur)
+                        } else null
+                    } else {
+                        val p = revealState.value.coerceIn(0f, 1f)
+                        val settle = (1f - p).coerceIn(0f, 1f)
+                        val tIn = (p / 0.62f).coerceIn(0f, 1f)
+                        alpha = tIn * tIn * (3f - 2f * tIn)
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = direction * settle * 10.dp.toPx()
+                        val blurPx = if (!reducedMotion && settle > 0.02f) {
+                            settle * settle * 2.2f * density
+                        } else 0f
+                        renderEffect = if (blurPx > 0.25f) {
+                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                .isotropicClamp(blurPx)
+                        } else null
+                    }
                 },
         ) {
             content()

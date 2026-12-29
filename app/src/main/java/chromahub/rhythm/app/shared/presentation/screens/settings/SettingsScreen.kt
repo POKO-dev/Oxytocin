@@ -10,6 +10,8 @@ import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityHazeState
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinFloatingTopHeader
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinTopProgressiveBlurOverlay
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
@@ -152,7 +154,13 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import chromahub.rhythm.app.shared.presentation.infinity.LocalInfinityBlurEnabled
+import chromahub.rhythm.app.shared.presentation.infinity.hdrTransparent
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinProgressiveBackdropBlur
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -301,166 +309,89 @@ fun SettingsScreen(
     ) {
         LazyListState()
     }
-    val showCollapsedTitle by remember {
+    val statusBarsTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val headerBarHeight = chromahub.rhythm.app.shared.presentation.infinity.OxytocinHeaderBarHeight
+    val isScrolled by remember {
         derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 130
+            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val needsSettingsScrollHaze = progressiveScrollBlur && !isSearchActive && isScrolled
+    var settingsScrollHazeActive by remember { mutableStateOf(false) }
+    LaunchedEffect(needsSettingsScrollHaze) {
+        if (needsSettingsScrollHaze) {
+            settingsScrollHazeActive = true
+        } else {
+            kotlinx.coroutines.delay(220L)
+            settingsScrollHazeActive = false
         }
     }
 
     val backdropHazeState = rememberHazeState()
     val settingsScrollHaze = rememberHazeState()
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(settingsPalette.background)) {
-            InfinityAmbientHeaderGlow(
-                modifier = Modifier.fillMaxWidth(),
-                leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
-                rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
-                depth = 320.dp,
-                pulse = { bpmPulse },
-            )
-        }
-
-        CompositionLocalProvider(LocalInfinityHazeState provides backdropHazeState) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (progressiveScrollBlur) Modifier.hazeSource(state = settingsScrollHaze) else Modifier)
-                .statusBarsPadding()
         ) {
-            // === Compact Glass Top Bar (Back + Collapsed Title + Grid/List Segmented Toggle) ===
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = horizontalPad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (!isTablet) {
-                    val backInteraction = remember { MutableInteractionSource() }
-                    val backPressed by backInteraction.collectIsPressedAsState()
-                    val backScale by animateFloatAsState(
-                        targetValue = if (backPressed) InfinityMotion.PRESS_SCALE else 1f,
-                        animationSpec = InfinityMotion.fastTween(),
-                        label = "settings_back_scale"
-                    )
-                    InfinitySurface(
-                        variant = InfinitySurfaceVariant.PILL,
-                        shape = CircleShape,
-                        customTint = settingsPalette.fillCard,
-                        borderWidth = 0.dp,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .graphicsLayer {
-                                scaleX = backScale
-                                scaleY = backScale
-                            }
-                            .clickable(
-                                interactionSource = backInteraction,
-                                indication = null
-                            ) {
-                                if (isSearchActive) {
-                                    searchQuery = ""
-                                } else {
-                                    HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
-                                    onBackClick()
-                                }
-                            }
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = RhythmIcons.Navigation.Back,
-                                contentDescription = stringResource(R.string.cd_back),
-                                tint = settingsPalette.foreground,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = showCollapsedTitle || isSearchActive,
-                    enter = fadeIn(InfinityMotion.fastTween()),
-                    exit = fadeOut(InfinityMotion.fastTween()),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    OxytocinBlurAnimatedText(
-                        text = context.getString(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp
-                        ),
-                        color = settingsPalette.foreground,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (!(showCollapsedTitle || isSearchActive)) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+            Box(Modifier.matchParentSize().hazeSource(state = backdropHazeState).background(settingsPalette.background)) {
+                InfinityAmbientHeaderGlow(
+                    modifier = Modifier.fillMaxWidth(),
+                    leftColor = if (currentSong?.artworkUri != null) trackAmbient.seamLeft else null,
+                    rightColor = if (currentSong?.artworkUri != null) trackAmbient.accent else null,
+                    depth = 320.dp,
+                    pulse = { bpmPulse },
+                )
             }
 
+            CompositionLocalProvider(LocalInfinityHazeState provides backdropHazeState) {
             if (isSearchActive) {
-                OxytocinSettingsSearchPill(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    hint = context.getString(R.string.search_settings_hint),
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = horizontalPad)
-                        .padding(top = 4.dp, bottom = 10.dp)
-                )
-                SettingsSearchResults(
-                    results = searchResults,
-                    query = searchQuery,
-                    onResultClick = { result ->
-                        SettingHighlightController.requestHighlight(
-                            settingKey = result.settingKey,
-                            title = result.title
-                        )
-                        if (result.route != null) {
-                            onNavigateTo(result.route)
-                        }
-                        searchQuery = ""
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = horizontalPad)
-                )
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(top = headerBarHeight)
+                ) {
+                    OxytocinSettingsSearchPill(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        hint = context.getString(R.string.search_settings_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPad)
+                            .padding(top = 4.dp, bottom = 10.dp)
+                    )
+                    SettingsSearchResults(
+                        results = searchResults,
+                        query = searchQuery,
+                        onResultClick = { result ->
+                            SettingHighlightController.requestHighlight(
+                                settingKey = result.settingKey,
+                                title = result.title
+                            )
+                            if (result.route != null) {
+                                onNavigateTo(result.route)
+                            }
+                            searchQuery = ""
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPad)
+                    )
+                }
             } else {
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = PaddingValues(
+                        top = statusBarsTop + headerBarHeight + 4.dp,
                         bottom = 28.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()
                     ),
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(horizontal = horizontalPad)
                 ) {
-                    // Clean Editorial Header (no eyebrow version pill)
-                    item(key = "settings_editorial_header") {
-                        Text(
-                            text = context.getString(R.string.settings_title),
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.9).sp
-                            ),
-                            color = settingsPalette.foreground,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .oxytocinTabTitleMotion()
-                                .graphicsLayer {
-                                    alpha = if (lazyListState.firstVisibleItemIndex > 0) 0f
-                                        else (1f - lazyListState.firstVisibleItemScrollOffset / 130f).coerceIn(0f, 1f)
-                                }
-                                .padding(top = 6.dp, bottom = 14.dp),
-                        )
-                    }
-
                     // Frosted Inline Search Pill
                     item(key = "settings_search_pill") {
                         OxytocinSettingsSearchPill(
@@ -594,15 +525,30 @@ fun SettingsScreen(
         }
         }
 
-        chromahub.rhythm.app.shared.presentation.infinity.OxytocinScrollBlurEdge(
+        val scrollStrength = {
+            if (lazyListState.firstVisibleItemIndex > 0) 1f
+            else (lazyListState.firstVisibleItemScrollOffset / 80f).coerceIn(0f, 1f)
+        }
+        OxytocinTopProgressiveBlurOverlay(
             hazeState = settingsScrollHaze,
-            visible = progressiveScrollBlur && !isSearchActive &&
-                (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0),
-            modifier = Modifier.statusBarsPadding().padding(top = 58.dp),
-            strength = {
-                if (lazyListState.firstVisibleItemIndex > 0) 1f
-                else (lazyListState.firstVisibleItemScrollOffset / 80f).coerceIn(0f, 1f)
+            visible = !isSearchActive && isScrolled,
+            progressiveEnabled = progressiveScrollBlur,
+            strength = scrollStrength,
+        )
+
+        OxytocinFloatingTopHeader(
+            title = context.getString(R.string.settings_title),
+            showBackButton = !isTablet,
+            onBackClick = {
+                if (isSearchActive) {
+                    searchQuery = ""
+                } else {
+                    HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
+                    onBackClick()
+                }
             },
+            hazeState = if (settingsScrollHazeActive) settingsScrollHaze else null,
+            horizontalPadding = horizontalPad,
         )
         CompositionLocalProvider(LocalInfinityHazeState provides null) {
         if (showDefaultScreenDialog) {

@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
@@ -72,15 +73,15 @@ import chromahub.rhythm.app.shared.data.repository.ReRhythm
 import chromahub.rhythm.app.shared.data.repository.ReRhythmAlbum
 import chromahub.rhythm.app.shared.data.repository.ReRhythmMath
 import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveShapeTarget
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonSize
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonType
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonWeighted
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmCardGroup
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedButton
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShape
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShapeFor
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsShareCardRenderer
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
@@ -1536,38 +1537,55 @@ internal fun ReRhythmSummarySlide(
                     .padding(horizontal = metrics.horizontalGutter, vertical = actionPadding),
                 contentAlignment = Alignment.Center
             ) {
-                RhythmGroupedButton(
+                Row(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth(),
-                    size = RhythmButtonSize.Large
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    RhythmButtonWeighted(
+                    val btnPalette = InfinityTokens.palette()
+                    InfinityPillButton(
                         onClick = onReplay,
-                        weight = 0.42f,
-                        type = RhythmButtonType.Tonal,
-                        size = RhythmButtonSize.Large,
-                        text = stringResource(R.string.recap_summary_replay),
-                        icon = MaterialSymbolIcon("replay"),
-                        isFirst = true,
-                        isLast = false,
-                        height = actionHeight,
-                        containerColor = tonal,
-                        contentColor = onTonal
-                    )
-                    RhythmButtonWeighted(
+                        tone = InfinityButtonTone.SURFACE,
+                        size = InfinityButtonSize.LG,
+                        modifier = Modifier.weight(0.42f).height(actionHeight),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbolIcon("replay"),
+                            contentDescription = null,
+                            tint = btnPalette.foreground,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.recap_summary_replay),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = btnPalette.foreground,
+                            maxLines = 1,
+                        )
+                    }
+                    InfinityPillButton(
                         onClick = onShare,
-                        weight = 0.58f,
-                        type = RhythmButtonType.Filled,
-                        size = RhythmButtonSize.Large,
-                        text = stringResource(R.string.recap_summary_share),
-                        icon = MaterialSymbolIcon("share"),
-                        isFirst = false,
-                        isLast = true,
-                        height = actionHeight,
-                        containerColor = primary,
-                        contentColor = onPrimary
-                    )
+                        tone = InfinityButtonTone.ACCENT,
+                        size = InfinityButtonSize.LG,
+                        modifier = Modifier.weight(0.58f).height(actionHeight),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbolIcon("share"),
+                            contentDescription = null,
+                            tint = btnPalette.onPrimary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.recap_summary_share),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = btnPalette.onPrimary,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

@@ -14,8 +14,8 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
-import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +33,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +87,7 @@ import chromahub.rhythm.app.shared.data.model.ArtistArtworkSource
 import chromahub.rhythm.app.shared.data.model.Artist
 import chromahub.rhythm.app.shared.data.model.Song
 import chromahub.rhythm.app.shared.presentation.components.common.M3PlaceholderType
-import chromahub.rhythm.app.shared.presentation.components.common.M3CircularLoader
+import chromahub.rhythm.app.shared.presentation.components.common.InfinitySpinner
 import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveShapeTarget
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShapeFor
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSongMenuContent
@@ -232,27 +233,17 @@ fun ArtistDetailScreen(
         }
 
         value = withContext(Dispatchers.Default) {
-            fun splitArtistNames(artistNameStr: String): List<String> {
-                return chromahub.rhythm.app.util.ArtistSeparator.splitArtistNames(
-                    artistName = artistNameStr,
-                    delimiters = artistSeparatorDelimiters,
-                    enabled = artistSeparatorEnabled
-                )
+            fun matchesArtistField(raw: String?): Boolean {
+                if (raw.isNullOrBlank() || raw.equals("<unknown>", ignoreCase = true)) return false
+                return chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(
+                    artistString = raw,
+                    userDelimiters = artistSeparatorDelimiters,
+                    separatorEnabled = artistSeparatorEnabled,
+                ).any { it.equals(artistName, ignoreCase = true) }
             }
 
             fun songMatchesArtist(song: Song): Boolean {
-                val artistField = if (groupByAlbumArtist) {
-                    val explicitAlbumArtist = song.albumArtist?.trim().orEmpty()
-                    if (explicitAlbumArtist.isNotBlank() && !explicitAlbumArtist.equals("<unknown>", ignoreCase = true)) {
-                        explicitAlbumArtist
-                    } else {
-                        song.artist
-                    }
-                } else {
-                    song.artist
-                }
-
-                return splitArtistNames(artistField).any { it.equals(artistName, ignoreCase = true) }
+                return matchesArtistField(song.artist) || matchesArtistField(song.albumArtist)
             }
 
             val songs = allSongs.filter(::songMatchesArtist)
@@ -319,12 +310,14 @@ fun ArtistDetailScreen(
     }
 
     val imageRefreshRequestedArtistIds = remember { mutableStateListOf<String>() }
+    val validCurrentArtworkUri = currentArtworkUri?.takeUnless { ImageUtils.isGeneratedPlaceholderUri(it) }
     LaunchedEffect(artist?.id, artist?.artworkUri, artistOverride) {
         if (artistOverride != null) {
             return@LaunchedEffect
         }
         val currentArtist = artist ?: return@LaunchedEffect
-        if (currentArtist.artworkUri == null && !imageRefreshRequestedArtistIds.contains(currentArtist.id)) {
+        val validArtistArt = currentArtist.artworkUri?.takeUnless { ImageUtils.isGeneratedPlaceholderUri(it) }
+        if (validArtistArt == null && !imageRefreshRequestedArtistIds.contains(currentArtist.id)) {
             imageRefreshRequestedArtistIds.add(currentArtist.id)
             viewModel.refreshArtistImage(currentArtist.id)
         }
@@ -332,7 +325,12 @@ fun ArtistDetailScreen(
 
     val totalDuration = remember(rawArtistSongs) { rawArtistSongs.sumOf { it.duration } }
     val artistArtworkSource by appSettings.artistArtworkSource.collectAsState()
-    val displayArtworkUri = if (artistArtworkSource == ArtistArtworkSource.DISABLED) null else (currentArtworkUri ?: rawArtistSongs.firstNotNullOfOrNull { it.artworkUri })
+    val displayArtworkUri = remember(artistArtworkSource, validCurrentArtworkUri, rawArtistAlbums, rawArtistSongs) {
+        if (artistArtworkSource == ArtistArtworkSource.DISABLED) null
+        else validCurrentArtworkUri
+            ?: rawArtistAlbums.firstNotNullOfOrNull { it.artworkUri?.takeUnless(ImageUtils::isGeneratedPlaceholderUri) }
+            ?: rawArtistSongs.firstNotNullOfOrNull { it.artworkUri?.takeUnless(ImageUtils::isGeneratedPlaceholderUri) }
+    }
     val artistPalette = InfinityTokens.palette()
     val backgroundColor = artistPalette.background
     val artistArtShape = CircleShape
@@ -623,7 +621,12 @@ fun ArtistDetailScreen(
                                             .padding(vertical = 24.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        M3CircularLoader(modifier = Modifier.size(48.dp), color = artistPalette.foreground, strokeWidth = 4f)
+                                        InfinitySpinner(
+                                            modifier = Modifier.size(42.dp),
+                                            color = artistPalette.foreground,
+                                            trackColor = artistPalette.fillBar,
+                                            strokeWidth = 3.dp,
+                                        )
                                     }
                                 }
                             }
@@ -733,12 +736,19 @@ fun ArtistDetailScreen(
         }
         val songsCount = rawArtistSongs.size.takeIf { it > 0 } ?: artist?.numberOfTracks ?: 0
         val albumsCount = artistAlbums.size.takeIf { it > 0 } ?: artist?.numberOfAlbums ?: 0
+        val artworkTransition = chromahub.rhythm.app.shared.presentation.infinity.LocalAlbumArtworkTransition.current
         OxytocinDetailPage(
             title = artistName,
             subtitle = "$albumsCount albums · $songsCount tracks · ${formatDuration(totalDuration, useHoursFormat)}",
             bottomPadding = (LocalMiniPlayerPadding.current.calculateBottomPadding() + 24.dp).coerceAtLeast(100.dp),
-            onBack = onBack,
+            onBack = {
+                artworkTransition?.cancel()
+                onBack()
+            },
+            artworkUri = displayArtworkUri,
+            isCircularArtwork = true,
             onEditArtwork = if (artist != null) ({ showCustomizeImageDialog = true }) else null,
+            transitionKey = "artist:${artistName.trim().lowercase()}",
             artwork = {
                 if (displayArtworkUri != null) {
                     AsyncImage(
@@ -750,7 +760,11 @@ fun ArtistDetailScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Box(Modifier.fillMaxSize().background(artistPalette.fillCard))
+                    chromahub.rhythm.app.shared.presentation.components.common.ArtistPlaceholder(
+                        name = artistName,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = CircleShape,
+                    )
                 }
             },
             sortContent = { dismiss ->
@@ -764,30 +778,47 @@ fun ArtistDetailScreen(
             },
         ) {
             if (isArtistContentLoading) {
-                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { M3CircularLoader(modifier = Modifier.size(42.dp)) } }
+                item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        InfinitySpinner(
+                            modifier = Modifier.size(38.dp),
+                            color = artistPalette.accent,
+                            trackColor = artistPalette.fillBar,
+                            strokeWidth = 3.dp,
+                        )
+                    }
+                }
             } else {
                 if (artistSongs.isNotEmpty()) {
                     item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            InfinityPillButton(
-                                onClick = {
-                                    if (isArtistActive) viewModel.togglePlayPause()
-                                    else { onPlayAll(artistSongs); onPlayerClick() }
-                                },
-                                modifier = Modifier.weight(1f),
-                                tone = InfinityButtonTone.ACCENT,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                OxytocinIcons.PlayPauseMorph(isPlaying = isArtistPlaying, tint = artistPalette.onPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (isArtistPlaying) stringResource(R.string.action_pause) else if (isArtistActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all), maxLines = 1)
+                                InfinityPillButton(
+                                    onClick = {
+                                        if (isArtistActive) viewModel.togglePlayPause()
+                                        else { onPlayAll(artistSongs); onPlayerClick() }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    tone = InfinityButtonTone.ACCENT,
+                                ) {
+                                    OxytocinIcons.PlayPauseMorph(isPlaying = isArtistPlaying, tint = artistPalette.onPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (isArtistPlaying) stringResource(R.string.action_pause) else if (isArtistActive) stringResource(R.string.action_resume) else stringResource(R.string.action_play_all), maxLines = 1)
+                                }
+                                InfinityPillButton(onClick = { onShufflePlay(artistSongs); onPlayerClick() }, modifier = Modifier.weight(1f)) {
+                                    Icon(imageVector = RhythmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.action_shuffle), maxLines = 1)
+                                }
                             }
-                            InfinityPillButton(onClick = { onShufflePlay(artistSongs); onPlayerClick() }, modifier = Modifier.weight(1f)) {
-                                Icon(imageVector = RhythmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.action_shuffle), maxLines = 1)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
                             InfinityPillButton(onClick = { onAddToQueueAll(artistSongs) }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(imageVector = RhythmIcons.Queue, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -798,6 +829,7 @@ fun ArtistDetailScreen(
                 }
                 if (artistAlbums.isNotEmpty()) {
                     item {
+                        Spacer(Modifier.height(6.dp))
                         ArtistAlbumsSection(
                             artistAlbums = artistAlbums,
                             viewModel = viewModel,
@@ -810,7 +842,7 @@ fun ArtistDetailScreen(
                 }
                 if (artistSongs.isNotEmpty()) {
                     item { ArtistSongsSectionHeader(songsCount = artistSongs.size, context = context) }
-                    itemsIndexed(artistSongs, key = { _, song -> "artist_song_${song.id}" }) { _, song ->
+                    itemsIndexed(artistSongs, key = { _, song -> "artist_song_${song.id}" }) { idx, song ->
                         OxytocinDetailSongRow(
                             song = song,
                             subtitle = song.album,
@@ -821,11 +853,21 @@ fun ArtistDetailScreen(
                             onMoreClick = if (showPlayNextAction || showAddToQueueAction || showToggleFavoriteAction || showAddToPlaylistAction || showSongInfoAction) {
                                 { selectedDetailSong = song }
                             } else null,
+                            index = idx,
+                            totalCount = artistSongs.size,
                         )
                     }
                 }
                 if (artistDescription != null) {
-                    item { AboutArtistSection(description = artistDescription!!, modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) }
+                    item {
+                        chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface(
+                            variant = chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant.CARD,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                        ) {
+                            AboutArtistSection(description = artistDescription!!, modifier = Modifier.padding(20.dp))
+                        }
+                    }
                 }
             }
         }
@@ -1413,17 +1455,24 @@ private fun ArtistSongItem(
                         )
                     }
 
+                    val menuHdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+                    val menuRim = run {
+                        val base = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                        if (menuHdr.uiHdrActive) base.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN, menuHdr) else base
+                    }
                     DropdownMenu(
                         expanded = showDropdown,
                         onDismissRequest = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                             showDropdown = false
                         },
+                        containerColor = palette.fallbackSheet,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .widthIn(min = 220.dp)
-                            .background(palette.fillCard)
+                            .border(0.75.dp, menuRim, RoundedCornerShape(24.dp))
                             .padding(4.dp),
-                        shape = RoundedCornerShape(20.dp)
+                        shape = RoundedCornerShape(24.dp)
                     ) {
                         RhythmSongMenuContent(
                             song = song,

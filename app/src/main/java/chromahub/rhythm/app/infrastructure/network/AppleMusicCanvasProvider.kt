@@ -303,6 +303,36 @@ object AppleMusicCanvasProvider {
             }
         }
 
+    fun peekBySongArtist(
+        song: String,
+        artist: String,
+        album: String? = null,
+        storefront: String = "us",
+    ): CanvasArtwork? {
+        val cleanSong = normalizeCanvasSongTitle(song)
+        val cleanArtist = normalizeCanvasArtistName(artist)
+        val cleanAlbum = album?.let { normalizeCanvasAlbumTitle(it) }?.takeIf { it.isNotBlank() }
+        val key = cacheKey("song", cleanSong, cleanArtist, cleanAlbum ?: "", storefront)
+        val (hit, cached) = getCached(key)
+        if (hit && cached != null) return cached
+        if (!cleanAlbum.isNullOrBlank()) {
+            return peekByAlbumArtist(cleanAlbum, cleanArtist, storefront)?.copy(name = song)
+        }
+        return null
+    }
+
+    fun peekByAlbumArtist(
+        album: String,
+        artist: String,
+        storefront: String = "us",
+    ): CanvasArtwork? {
+        val cleanAlbum = normalizeCanvasAlbumTitle(album)
+        val cleanArtist = normalizeCanvasArtistName(artist)
+        val key = cacheKey("album", cleanAlbum, cleanArtist, storefront)
+        val (hit, cached) = getCached(key)
+        return if (hit) cached else null
+    }
+
     suspend fun getBySongArtist(
         song: String,
         artist: String,

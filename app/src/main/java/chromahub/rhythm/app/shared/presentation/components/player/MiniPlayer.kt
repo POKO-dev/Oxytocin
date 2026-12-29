@@ -28,6 +28,11 @@ fun MiniPlayer(
     isMediaLoading: Boolean = false,
     verticalDragEnabled: Boolean = true,
     isVisible: Boolean = true,
+    onCapsuleBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onArtworkBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    artworkAlphaProvider: (() -> Float)? = null,
+    chromeRevealProvider: (() -> Float)? = null,
+    shellAlphaProvider: (() -> Float)? = null,
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings.getInstance(context) }
@@ -46,6 +51,11 @@ fun MiniPlayer(
             isMediaLoading = isMediaLoading,
             verticalDragEnabled = verticalDragEnabled,
             isVisible = isVisible,
+            onCapsuleBoundsInRoot = onCapsuleBoundsInRoot,
+            onArtworkBoundsInRoot = onArtworkBoundsInRoot,
+            artworkAlphaProvider = artworkAlphaProvider,
+            chromeRevealProvider = chromeRevealProvider,
+            shellAlphaProvider = shellAlphaProvider,
             modifier = modifier
         )
         "EXPRESSIVE" -> ExpressiveMiniPlayer(

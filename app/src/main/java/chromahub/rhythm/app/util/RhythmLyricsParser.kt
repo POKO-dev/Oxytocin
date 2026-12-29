@@ -42,6 +42,34 @@ object RhythmLyricsParser {
         ROMANIZATION
     }
 
+    private val htmlEntityRegex = Regex("&(apos|quot|lt|gt|amp|nbsp|#(\\d+)|#[xX]([0-9a-fA-F]+));")
+
+    /** Decodes named and numeric XML/HTML entities in a single pass without double-decoding. */
+    fun decodeLyricsEntities(text: String): String {
+        if ('&' !in text) return text
+        return htmlEntityRegex.replace(text) { m ->
+            when {
+                m.groupValues[2].isNotEmpty() -> {
+                    val cp = m.groupValues[2].toIntOrNull()
+                    if (cp != null && Character.isValidCodePoint(cp)) String(Character.toChars(cp)) else m.value
+                }
+                m.groupValues[3].isNotEmpty() -> {
+                    val cp = m.groupValues[3].toIntOrNull(16)
+                    if (cp != null && Character.isValidCodePoint(cp)) String(Character.toChars(cp)) else m.value
+                }
+                else -> when (m.groupValues[1]) {
+                    "apos" -> "'"
+                    "quot" -> "\""
+                    "lt" -> "<"
+                    "gt" -> ">"
+                    "amp" -> "&"
+                    "nbsp" -> " "
+                    else -> m.value
+                }
+            }
+        }
+    }
+
     /**
     * Parses Rhythm word-by-word lyrics JSON into structured format
     * @param jsonContent JSON string containing word-by-word lyrics data
@@ -60,7 +88,7 @@ object RhythmLyricsParser {
             
             val parsedLines = rhythmLyricsLines.mapNotNull { line ->
                 var words = line.text?.mapNotNull { word ->
-                    val text = word.text.orEmpty().trim()
+                    val text = decodeLyricsEntities(word.text.orEmpty().trim())
                     if (text.isEmpty()) return@mapNotNull null
                     WordByWordWord(
                         text = text,
@@ -121,7 +149,7 @@ object RhythmLyricsParser {
                     var romanization: String? = null
                     
                     line.backgroundText?.forEach { bgText ->
-                        val trimmedBg = bgText.trim()
+                        val trimmedBg = decodeLyricsEntities(bgText.trim())
                         if (trimmedBg.isEmpty()) return@forEach
                         
                         val kind = inferSupplementalKind(
@@ -867,7 +895,7 @@ object RhythmLyricsParser {
             val translationRegex = Regex("<text[^>]*?\\bfor=[\"']([^\"']+)[\"'][^>]*>(.*?)</text>", RegexOption.DOT_MATCHES_ALL)
             for (match in translationRegex.findAll(ttmlContent)) {
                 val key = match.groupValues[1].trim()
-                val text = match.groupValues[2].replace(Regex("<[^>]*>"), "").trim()
+                val text = decodeLyricsEntities(match.groupValues[2].replace(Regex("<[^>]*>"), "").trim())
                 if (key.isNotEmpty() && text.isNotEmpty()) {
                     translationsMap[key] = text
                 }
@@ -907,7 +935,7 @@ object RhythmLyricsParser {
                 if (spans.isNotEmpty()) {
                     for ((spanIdx, spanMatch) in spans.withIndex()) {
                         val spanAttrsStr = spanMatch.groupValues[1]
-                        val spanText = spanMatch.groupValues[2].replace(Regex("<[^>]*>"), "").trim()
+                        val spanText = decodeLyricsEntities(spanMatch.groupValues[2].replace(Regex("<[^>]*>"), "").trim())
                         if (spanText.isEmpty()) continue
 
                         val spanAttrs = mutableMapOf<String, String>()
@@ -930,7 +958,7 @@ object RhythmLyricsParser {
                     }
                 }
 
-                val cleanText = innerContent.replace(Regex("<[^>]*>"), "").trim()
+                val cleanText = decodeLyricsEntities(innerContent.replace(Regex("<[^>]*>"), "").trim())
                 if (cleanText.isEmpty() && words.isEmpty()) continue
 
                 val finalWords = if (words.isNotEmpty()) words else listOf(

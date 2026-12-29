@@ -20,8 +20,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,18 +35,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -85,13 +76,9 @@ import chromahub.rhythm.app.shared.presentation.components.bottomsheets.Adaptive
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.StandardBottomSheetHeader
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
-import chromahub.rhythm.app.shared.presentation.components.common.CookieHorizontalSlider
-import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveButtonGroup
 import chromahub.rhythm.app.shared.presentation.components.common.HeaderAction
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmMenuItem
-import chromahub.rhythm.app.shared.presentation.components.common.SmallTabAnimation
-import chromahub.rhythm.app.shared.presentation.components.common.horizontalEdgeBlend
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.viper.ViperSegmentedRow
@@ -99,8 +86,17 @@ import chromahub.rhythm.app.shared.presentation.components.viper.ViperSliderRow
 import chromahub.rhythm.app.shared.presentation.components.viper.formatDb
 import chromahub.rhythm.app.shared.presentation.components.viper.formatHz
 import chromahub.rhythm.app.shared.presentation.components.viper.formatPercent
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
+import chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
-import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.safeGetQuantityString
@@ -280,63 +276,52 @@ fun ViperSettingsScreen(
         viperRepo.updateConfig(transform)
     }
 
-    var showContent by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { showContent = true }
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (showContent) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
-        label = "viperContentAlpha"
-    )
-    val contentOffset by animateFloatAsState(
-        targetValue = if (showContent) 0f else 30f,
-        animationSpec = tween(durationMillis = 450),
-        label = "viperContentOffset"
-    )
+    val palette = InfinityTokens.palette()
+    val hdr = LocalOxytocinHdrConfig.current
+    val accentColor = if (hdr.uiHdrActive) {
+        palette.accent.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+    } else {
+        palette.accent
+    }
 
     val presetsContent: @Composable () -> Unit = {
-        val presetRowState = rememberLazyListState()
-        LazyRow(
-            state = presetRowState,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(end = 8.dp),
-            modifier = Modifier.horizontalEdgeBlend(lazyListState = presetRowState, fadeWidth = 14.dp)
-        ) {
-            itemsIndexed(viperPresets, key = { _, preset -> preset.key }) { index, preset ->
-                val isSelected = selectedPreset == preset.key
-                SmallTabAnimation(
-                    index = index,
-                    selectedIndex = viperPresets.indexOfFirst { it.key == selectedPreset },
-                    title = stringResource(preset.titleRes),
-                    selectedColor = MaterialTheme.colorScheme.primaryContainer,
-                    onSelectedColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    unselectedColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    onUnselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = {
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                        applyViperPreset(viperRepo, preset.key)
-                        selectedPreset = preset.key
-                    },
-                    content = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = preset.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(preset.titleRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                )
+        val customLabel = stringResource(R.string.eq_preset_type_custom)
+        val presetItems = remember(viperPresets, selectedPreset, customLabel, context) {
+            buildList {
+                if (selectedPreset == null || viperPresets.none { it.key == selectedPreset }) {
+                    add(
+                        InfinitySegmentItem(
+                            id = "__CUSTOM__",
+                            label = customLabel,
+                            icon = MaterialSymbolIcon("tune", filled = true),
+                        )
+                    )
+                }
+                viperPresets.forEach { preset ->
+                    add(
+                        InfinitySegmentItem(
+                            id = preset.key,
+                            label = context.getString(preset.titleRes),
+                            icon = preset.icon,
+                        )
+                    )
+                }
             }
         }
+        val activeKey = selectedPreset?.takeIf { key -> viperPresets.any { it.key == key } } ?: "__CUSTOM__"
+        InfinitySegmentedRail(
+            items = presetItems,
+            selected = activeKey,
+            onSelect = { key ->
+                if (key != "__CUSTOM__") {
+                    HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                    applyViperPreset(viperRepo, key)
+                    selectedPreset = key
+                }
+            },
+            compact = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     val outputItems = listOf(
@@ -346,15 +331,20 @@ fun ViperSettingsScreen(
             description = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    ExpressiveButtonGroup(
-                        items = outputDeviceLabels,
-                        selectedIndex = when (viperConfig.activeOutputDevice) {
+                    val outputSegments = remember(outputDeviceLabels) {
+                        outputDeviceLabels.mapIndexed { idx, label ->
+                            InfinitySegmentItem(id = idx, label = label)
+                        }
+                    }
+                    InfinitySegmentedRail(
+                        items = outputSegments,
+                        selected = when (viperConfig.activeOutputDevice) {
                             ViperOutputDevice.SPEAKER -> 0
                             ViperOutputDevice.HEADSET -> 1
                             ViperOutputDevice.BLUETOOTH -> 2
                             ViperOutputDevice.USB -> 3
                         },
-                        onItemClick = { index ->
+                        onSelect = { index ->
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                             viperRepo.switchDeviceProfile(
                                 when (index) {
@@ -365,7 +355,8 @@ fun ViperSettingsScreen(
                                 }
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -394,14 +385,19 @@ fun ViperSettingsScreen(
             description = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    ExpressiveButtonGroup(
-                        items = uiModeLabels,
-                        selectedIndex = when (uiMode) {
+                    val uiSegments = remember(uiModeLabels) {
+                        uiModeLabels.mapIndexed { idx, label ->
+                            InfinitySegmentItem(id = idx, label = label)
+                        }
+                    }
+                    InfinitySegmentedRail(
+                        items = uiSegments,
+                        selected = when (uiMode) {
                             ViperUiMode.SIMPLE -> 0
                             ViperUiMode.MODERATE -> 1
                             ViperUiMode.EXPERT -> 2
                         },
-                        onItemClick = { index ->
+                        onSelect = { index ->
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                             viperRepo.setUiMode(
                                 when (index) {
@@ -411,7 +407,9 @@ fun ViperSettingsScreen(
                                 }
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        compact = true,
+                        fullWidth = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -434,65 +432,65 @@ fun ViperSettingsScreen(
         )
         if (masterEnabled && fireEqualizer.enabled) {
             val currentPreset = if (fireEqualizer.presetName == "Bass") "Bass Booster" else fireEqualizer.presetName
+            val isEqCustom = fireEqualizer.presetName == "Custom" || currentPreset !in eqPresetKeys
+            val eqCustomLabel = stringResource(R.string.eq_preset_type_custom)
             add(
                 viperParamItem(title = stringResource(R.string.viper_label_equalizer_preset)) {
-                    ExpressiveButtonGroup(
-                        items = eqPresetLabels.map { stringResource(it) },
-                        selectedIndex = if (fireEqualizer.presetName == "Custom") {
-                            -1
-                        } else {
-                            eqPresetKeys.indexOf(currentPreset).coerceAtLeast(0)
-                        },
-                        onItemClick = { index ->
-                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                            val name = eqPresetKeys[index]
-                            onUpdate {
-                                it.copy(
-                                    fireEqualizer = it.fireEqualizer.copy(
-                                        presetName = name,
-                                        bands = FireEqualizerConfig.BUILTIN_PRESETS[name] ?: List(10) { 0.0f }
+                    val eqItems = remember(eqPresetKeys, eqPresetLabels, isEqCustom, eqCustomLabel, context) {
+                        buildList {
+                            if (isEqCustom) {
+                                add(InfinitySegmentItem(id = "Custom", label = eqCustomLabel))
+                            }
+                            eqPresetKeys.forEachIndexed { idx, key ->
+                                add(InfinitySegmentItem(id = key, label = context.getString(eqPresetLabels[idx])))
+                            }
+                        }
+                    }
+                    InfinitySegmentedRail(
+                        items = eqItems,
+                        selected = if (isEqCustom) "Custom" else currentPreset,
+                        onSelect = { name ->
+                            if (name != "Custom") {
+                                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                                onUpdate {
+                                    it.copy(
+                                        fireEqualizer = it.fireEqualizer.copy(
+                                            presetName = name,
+                                            bands = FireEqualizerConfig.BUILTIN_PRESETS[name] ?: List(10) { 0.0f }
+                                        )
                                     )
-                                )
+                                }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             )
             add(
                 viperParamItem(title = stringResource(R.string.viper_section_tone_frequencies)) {
                     val frequencies = FireEqualizerConfig.FREQUENCIES_10
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (index in 0 until minOf(frequencies.size, fireEqualizer.bands.size)) {
                             val label = if (frequencies[index] >= 1000) {
                                 "${frequencies[index] / 1000}k"
                             } else {
                                 "${frequencies[index]}"
                             }
-                            val bandColor = when (index) {
-                                0, 1 -> MaterialTheme.colorScheme.secondary
-                                in 2..7 -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.tertiary
-                            }
-                            val bandThumbColor = when (index) {
-                                0, 1 -> MaterialTheme.colorScheme.onSecondary
-                                in 2..7 -> MaterialTheme.colorScheme.onPrimary
-                                else -> MaterialTheme.colorScheme.onTertiary
-                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Text(
                                     text = label,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = palette.foreground,
                                     textAlign = TextAlign.End,
-                                    modifier = Modifier.width(48.dp)
+                                    modifier = Modifier.width(42.dp)
                                 )
-                                CookieHorizontalSlider(
+                                InfinitySlider(
                                     value = fireEqualizer.bands[index],
                                     onValueChange = { level ->
                                         val updated = fireEqualizer.bands.toMutableList()
@@ -504,18 +502,13 @@ fun ViperSettingsScreen(
                                         }
                                     },
                                     valueRange = -12.0f..12.0f,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(36.dp),
-                                    activeTrackColor = bandColor,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    thumbColor = bandThumbColor
+                                    modifier = Modifier.weight(1f),
                                 )
                                 Text(
                                     text = formatDb(fireEqualizer.bands[index]),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = bandColor,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accentColor,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier.width(56.dp)
                                 )
@@ -938,21 +931,26 @@ fun ViperSettingsScreen(
         if (masterEnabled && convolver.enabled) {
             add(
                 viperParamItem(title = stringResource(R.string.viper_convolver_preset)) {
-                    ExpressiveButtonGroup(
-                        items = convolverPresets,
-                        selectedIndex = convolverPresets.indexOf(convolver.kernelName).coerceAtLeast(0),
-                        onItemClick = { index ->
+                    val convolverItems = remember(convolverPresets) {
+                        convolverPresets.map { InfinitySegmentItem(id = it, label = it) }
+                    }
+                    val activeKernel = convolver.kernelName.takeIf { it in convolverPresets } ?: convolverPresets.first()
+                    InfinitySegmentedRail(
+                        items = convolverItems,
+                        selected = activeKernel,
+                        onSelect = { kernel ->
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                             onUpdate {
                                 it.copy(
                                     convolver = it.convolver.copy(
-                                        kernelName = convolverPresets[index],
+                                        kernelName = kernel,
                                         irUri = null
                                     )
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -960,17 +958,20 @@ fun ViperSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
+                        InfinityPillButton(
                             onClick = { customIrLauncher.launch(arrayOf("audio/*", "*/*")) },
-                            modifier = Modifier.weight(1f)
+                            tone = InfinityButtonTone.SURFACE,
+                            size = InfinityButtonSize.SM,
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(
                                 text = if (!convolver.irUri.isNullOrBlank()) "Change Custom IR (.wav/.irs)" else "Load Custom IR (.wav/.irs)",
-                                maxLines = 1
+                                color = palette.foreground,
+                                maxLines = 1,
                             )
                         }
                         if (!convolver.irUri.isNullOrBlank()) {
-                            OutlinedButton(
+                            InfinityPillButton(
                                 onClick = {
                                     onUpdate {
                                         it.copy(
@@ -980,9 +981,14 @@ fun ViperSettingsScreen(
                                             )
                                         )
                                     }
-                                }
+                                },
+                                tone = InfinityButtonTone.SURFACE,
+                                size = InfinityButtonSize.SM,
                             ) {
-                                Text(stringResource(R.string.ui_clear))
+                                Text(
+                                    stringResource(R.string.ui_clear),
+                                    color = palette.foreground,
+                                )
                             }
                         }
                     }
@@ -1340,9 +1346,9 @@ fun ViperSettingsScreen(
                         imageVector = MaterialSymbolIcon("developer_board", filled = true),
                         contentDescription = null,
                         tint = if (masterEnabled) {
-                            MaterialTheme.colorScheme.primary
+                            accentColor
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            palette.mutedForeground
                         },
                         modifier = Modifier.size(35.dp)
                     )
@@ -1355,6 +1361,7 @@ fun ViperSettingsScreen(
                         },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
+                        color = palette.foreground,
                         modifier = Modifier.weight(1f)
                     )
                     TunerAnimatedSwitch(
@@ -1369,12 +1376,7 @@ fun ViperSettingsScreen(
         }
     ) { modifier ->
         LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = contentAlpha
-                    translationY = contentOffset
-                },
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = if (isTablet) 28.dp else 20.dp,
                 end = if (isTablet) 28.dp else 20.dp,
@@ -1388,7 +1390,7 @@ fun ViperSettingsScreen(
                     Text(
                         text = stringResource(R.string.viper_profiles_title),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = accentColor
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     presetsContent()
@@ -1427,13 +1429,18 @@ fun ViperSettingsScreen(
             onDismiss = { showMenu = false },
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 62.dp, end = 16.dp),
         ) {
+                val dangerColor = if (hdr.uiHdrActive) {
+                    palette.danger.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+                } else {
+                    palette.danger
+                }
                 RhythmGroupedMenuContent(
                     items = listOf(
                         RhythmMenuItem(
                             title = stringResource(R.string.viper_engine_status_title),
                             icon = MaterialSymbolIcon("insights", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            iconContainerColor = accentColor.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+                            iconTint = accentColor,
                             onClick = {
                                 showMenu = false
                                 openSheet = ViperSheet.ENGINE_STATUS
@@ -1442,8 +1449,8 @@ fun ViperSettingsScreen(
                         RhythmMenuItem(
                             title = stringResource(R.string.viper_backup_sharing),
                             icon = MaterialSymbolIcon("save", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            iconContainerColor = palette.fillBar,
+                            iconTint = palette.foreground,
                             onClick = {
                                 showMenu = false
                                 openSheet = ViperSheet.PROFILE_IO
@@ -1452,8 +1459,8 @@ fun ViperSettingsScreen(
                         RhythmMenuItem(
                             title = stringResource(R.string.bottomsheet_reset),
                             icon = MaterialSymbolIcon("restart_alt", filled = true),
-                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                            iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                            iconContainerColor = dangerColor.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+                            iconTint = dangerColor,
                             isDestructive = true,
                             onClick = {
                                 showMenu = false
@@ -1567,7 +1574,7 @@ fun ViperSettingsScreen(
                 showImportField = false
             },
             scrollState = profileSheetScrollState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = palette.fallbackSheet
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 StandardBottomSheetHeader(
@@ -1592,7 +1599,9 @@ fun ViperSettingsScreen(
                             LinearProgressIndicator(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
+                                    .padding(bottom = 8.dp),
+                                color = accentColor,
+                                trackColor = palette.fillBar,
                             )
                         }
 
@@ -1604,14 +1613,14 @@ fun ViperSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(120.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(14.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                         }
 
                         Material3SettingsGroup(
                             items = backupItems,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            containerColor = palette.fillCard
                         )
                     }
                 }
@@ -1620,13 +1629,18 @@ fun ViperSettingsScreen(
     }
 
     if (showResetDialog) {
+        val dangerColor = if (hdr.uiHdrActive) {
+            palette.danger.toOxytocinHdrRole(OxytocinHdrRole.CONTROL_ACTIVE, hdr)
+        } else {
+            palette.danger
+        }
         OxytocinAlertDialog(
             onDismissRequest = { showResetDialog = false },
             icon = {
                 Icon(
                     imageVector = MaterialSymbolIcon("restart_alt", filled = true),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = dangerColor,
                     modifier = Modifier.size(28.dp)
                 )
             },
@@ -1634,18 +1648,19 @@ fun ViperSettingsScreen(
                 Text(
                     text = stringResource(R.string.bottomsheet_reset),
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = palette.foreground
                 )
             },
             text = {
                 Text(
                     text = stringResource(R.string.viper_reset_confirm_desc),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.mutedForeground
                 )
             },
             confirmButton = {
-                Button(
+                InfinityPillButton(
                     onClick = {
                         showResetDialog = false
                         HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
@@ -1657,33 +1672,39 @@ fun ViperSettingsScreen(
                             Toast.LENGTH_SHORT
                         ).show()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    shape = RoundedCornerShape(20.dp)
+                    tone = InfinityButtonTone.DANGER,
+                    size = InfinityButtonSize.MD,
                 ) {
                     Icon(
                         imageVector = MaterialSymbolIcon("restart_alt", filled = true),
                         contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.bottomsheet_reset))
+                    Text(
+                        stringResource(R.string.bottomsheet_reset),
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                InfinityPillButton(
                     onClick = { showResetDialog = false },
-                    shape = RoundedCornerShape(20.dp)
+                    tone = InfinityButtonTone.SURFACE,
+                    size = InfinityButtonSize.MD,
                 ) {
                     Icon(
                         imageVector = MaterialSymbolIcon("close", filled = true),
                         contentDescription = null,
+                        tint = palette.foreground,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.dialog_cancel))
+                    Text(
+                        stringResource(R.string.dialog_cancel),
+                        color = palette.foreground,
+                    )
                 }
             },
             shape = RoundedCornerShape(28.dp)
@@ -1696,7 +1717,7 @@ private fun ViperSectionGroup(section: ViperSection) {
     Material3SettingsGroup(
         title = stringResource(section.titleRes),
         items = section.items,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+        containerColor = InfinityTokens.palette().fillCard
     )
 }
 

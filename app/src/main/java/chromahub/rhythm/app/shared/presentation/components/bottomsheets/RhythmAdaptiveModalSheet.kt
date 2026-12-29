@@ -7,10 +7,12 @@ package chromahub.rhythm.app.shared.presentation.components.bottomsheets
 
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinOverlayTextMotion
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,6 +74,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
 import chromahub.rhythm.app.util.DevicePosture
 import chromahub.rhythm.app.util.rememberDevicePosture
 import chromahub.rhythm.app.util.windowScreenHeightDp
@@ -478,11 +482,17 @@ fun RhythmAdaptiveModalSheet(
                         .heightIn(max = (screenHeight * 0.90f).dp)
                         .graphicsLayer {
                             val p = dialogReveal.value
-                            alpha = p.coerceIn(0f, 1f)
-                            val s = 0.95f + 0.05f * p
+                            val unsettled = (1f - p).coerceIn(0f, 1f)
+                            alpha = if (p > 0.04f) 1f else 0f
+                            val s = 0.94f + 0.06f * p
                             scaleX = s
                             scaleY = s
-                            translationY = (1f - p) * 10.dp.toPx()
+                            translationY = unsettled * 16.dp.toPx()
+                            val blurPx = if (!reducedMotion && unsettled > 0.02f) unsettled * 6.dp.toPx() else 0f
+                            renderEffect = if (blurPx > 0.25f) {
+                                chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                    .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                            } else null
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -555,10 +565,37 @@ fun RhythmAdaptiveModalSheet(
             properties = properties
         ) {
             chromahub.rhythm.app.shared.presentation.infinity.SyncDialogWindowHdrMode()
+            val sheetReducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
+            val sheetReveal = remember { Animatable(if (sheetReducedMotion) 1f else 0f) }
+            LaunchedEffect(sheetReducedMotion) {
+                if (!sheetReducedMotion) {
+                    sheetReveal.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 240, easing = InfinityMotion.EasePhysical),
+                    )
+                } else {
+                    sheetReveal.snapTo(1f)
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
+                    .oxytocinGlassSheen(
+                        shape = resolvedShape,
+                        subtle = true,
+                        variant = InfinitySurfaceVariant.SHEET,
+                    )
+                    .graphicsLayer {
+                        val p = sheetReveal.value
+                        val unsettled = (1f - p).coerceIn(0f, 1f)
+                        translationY = unsettled * 14.dp.toPx()
+                        val blurPx = if (!sheetReducedMotion && unsettled > 0.02f) unsettled * 5.dp.toPx() else 0f
+                        renderEffect = if (blurPx > 0.25f) {
+                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                                .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                        } else null
+                    }
             ) {
                 OxytocinOverlayTextMotion { scope.content() }
             }

@@ -162,49 +162,49 @@ object MiniPlayerMotion {
         direction: TrackChangeDirection,
         isExpressive: Boolean
     ): ContentTransform {
-        val enterSlideFactor = if (direction == TrackChangeDirection.FORWARD) 0.40f else -0.40f
-        val exitSlideFactor = if (direction == TrackChangeDirection.FORWARD) -0.35f else 0.35f
-
-        val enterOffsetSpring = if (isExpressive) {
-            spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.76f, stiffness = 420f)
-        } else {
-            spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.90f, stiffness = 650f)
-        }
-
-        val enterFloatSpring = if (isExpressive) {
-            spring<Float>(dampingRatio = 0.76f, stiffness = 420f)
-        } else {
-            spring<Float>(dampingRatio = 0.90f, stiffness = 650f)
-        }
+        val enterSlideFactor = if (direction == TrackChangeDirection.FORWARD) 0.42f else -0.42f
+        val exitSlideFactor = if (direction == TrackChangeDirection.FORWARD) -0.42f else 0.42f
 
         val enterSlide = if (direction == TrackChangeDirection.NONE) {
             slideInHorizontally(
                 initialOffsetX = { 0 },
-                animationSpec = enterOffsetSpring
+                animationSpec = if (isExpressive) {
+                    tween(durationMillis = 240, easing = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EasePhysical)
+                } else {
+                    spring(dampingRatio = 0.90f, stiffness = 650f)
+                }
             )
         } else {
             slideInHorizontally(
                 initialOffsetX = { (it * enterSlideFactor).toInt() },
-                animationSpec = enterOffsetSpring
+                animationSpec = if (isExpressive) {
+                    tween(durationMillis = 240, easing = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EasePhysical)
+                } else {
+                    spring(dampingRatio = 0.90f, stiffness = 650f)
+                }
             )
         }
 
         val enterScale = scaleIn(
-            initialScale = if (isExpressive) 0.90f else 0.96f,
-            animationSpec = enterFloatSpring
+            initialScale = if (isExpressive) 0.92f else 0.96f,
+            animationSpec = if (isExpressive) {
+                tween(durationMillis = 240, easing = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EasePhysical)
+            } else {
+                spring(dampingRatio = 0.90f, stiffness = 650f)
+            }
         )
 
-        val enterFade = fadeIn(
-            animationSpec = tween(
-                durationMillis = MiniPlayerMotionTokens.DurationShort4,
-                easing = MiniPlayerMotionTokens.EasingEmphasizedDecelerate
+        val exitOffsetSpec = if (isExpressive) {
+            tween<androidx.compose.ui.unit.IntOffset>(
+                durationMillis = 200,
+                easing = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EaseExit
             )
-        )
-
-        val exitOffsetSpec = tween<androidx.compose.ui.unit.IntOffset>(
-            durationMillis = MiniPlayerMotionTokens.DurationShort4,
-            easing = MiniPlayerMotionTokens.EasingEmphasizedAccelerate
-        )
+        } else {
+            tween<androidx.compose.ui.unit.IntOffset>(
+                durationMillis = MiniPlayerMotionTokens.DurationShort4,
+                easing = MiniPlayerMotionTokens.EasingEmphasizedAccelerate
+            )
+        }
 
         val exitSlide = if (direction == TrackChangeDirection.NONE) {
             slideOutHorizontally(
@@ -221,11 +221,25 @@ object MiniPlayerMotion {
         val exitScale = scaleOut(
             targetScale = if (isExpressive) 0.92f else 0.96f,
             animationSpec = tween(
-                durationMillis = MiniPlayerMotionTokens.DurationShort4,
-                easing = MiniPlayerMotionTokens.EasingEmphasizedAccelerate
+                durationMillis = if (isExpressive) 200 else MiniPlayerMotionTokens.DurationShort4,
+                easing = if (isExpressive) {
+                    chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EaseExit
+                } else {
+                    MiniPlayerMotionTokens.EasingEmphasizedAccelerate
+                }
             )
         )
 
+        if (isExpressive) {
+            return (enterSlide + enterScale).togetherWith(exitSlide + exitScale)
+        }
+
+        val enterFade = fadeIn(
+            animationSpec = tween(
+                durationMillis = MiniPlayerMotionTokens.DurationShort4,
+                easing = MiniPlayerMotionTokens.EasingEmphasizedDecelerate
+            )
+        )
         val exitFade = fadeOut(
             animationSpec = tween(
                 durationMillis = MiniPlayerMotionTokens.DurationShort3,

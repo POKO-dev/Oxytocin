@@ -300,4 +300,186 @@ object ArtistSeparator {
         }
         return result
     }
+
+    /** Exact character span of a single artist inside the original artist credit string. */
+    data class ArtistNameSpan(
+        val name: String,
+        val start: Int,
+        val end: Int,
+    )
+
+    // Ordered longest-first so compound band names match before shorter substrings.
+    private val PROTECTED_ARTIST_NAMES = listOf(
+        "Bruce Springsteen & The E Street Band",
+        "Tom Petty and the Heartbreakers",
+        "Crosby, Stills, Nash & Young",
+        "Daryl Hall & John Oates",
+        "Nick Cave & The Bad Seeds",
+        "Bob Marley & The Wailers",
+        "Siouxsie and the Banshees",
+        "Florence + The Machine",
+        "Crosby, Stills & Nash",
+        "Sly & The Family Stone",
+        "Hootie & the Blowfish",
+        "Echo & the Bunnymen",
+        "Tyler, The Creator",
+        "Earth, Wind & Fire",
+        "Simon & Garfunkel",
+        "Ike & Tina Turner",
+        "Kool & The Gang",
+        "Above & Beyond",
+        "Mumford & Sons",
+        "Of Mice & Men",
+        "Tegan and Sara",
+        "Brooks & Dunn",
+        "Hall & Oates",
+        "A${'$'}AP Rocky",
+        "A${'$'}AP Ferg",
+        "21 Savage",
+        "${'$'}uicideboy${'$'}",
+        "R.E.M.",
+        "B.o.B",
+        "AC/DC",
+        "+44",
+    ).sortedByDescending { it.length }
+
+    private val COLLAB_DEFAULT_DELIMITERS = listOf(
+        "featuring",
+        "feat.",
+        "feat",
+        "ft.",
+        "ft",
+        "with",
+        "×",
+        " x ",
+        ";",
+        "/",
+        ",",
+        "&",
+    )
+
+    private val protectedPatternCache: List<Pair<String, Regex>> by lazy {
+        PROTECTED_ARTIST_NAMES.map { name ->
+            val escaped = Regex.escape(name)
+            val startsWord = name.firstOrNull()?.let { it.isLetterOrDigit() || it == '_' } == true
+            val endsWord = name.lastOrNull()?.let { it.isLetterOrDigit() || it == '_' } == true
+            val prefix = if (startsWord) "(?<![\\p{L}\\p{N}_])" else ""
+            val suffix = if (endsWord) "(?![\\p{L}\\p{N}_])" else ""
+            name to "$prefix$escaped$suffix".toRegex(RegexOption.IGNORE_CASE)
+        }
+    }
+
+    /**
+     * Splits collaboration credits (including commas, ampersands, slashes, semicolons,
+     * `feat.`, `ft.`, `featuring`, `with`, ` x `, and user-configured delimiters) while
+     * protecting canonical band/artist names and preserving original casing.
+     */
+    fun splitCollaborationArtists(
+        artistString: String?,
+        userDelimiters: String = DEFAULT_DELIMITERS,
+        separatorEnabled: Boolean = true,
+    ): List<String> {
+        if (artistString.isNullOrBlank()) return emptyList()
+        val raw = artistString.trim()
+        val protectedMatches = mutableListOf<String>()
+        var masked = raw
+
+        for ((_, regex) in protectedPatternCache) {
+            masked = regex.replace(masked) { match ->
+                val idx = protectedMatches.size
+                protectedMatches.add(match.value)
+                "$PLACEHOLDER_PREFIX$idx$PLACEHOLDER_SUFFIX"
+            }
+        }
+
+        // Preserve user-escaped delimiters such as AC\/DC before splitting.
+        val userTokens = if (separatorEnabled) parseDelimiters(userDelimiters) else emptyList()
+        val allTokens = buildList {
+            addAll(userTokens)
+            addAll(COLLAB_DEFAULT_DELIMITERS)
+        }.map { if (it == " x ") " x " else it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+        val escapedMatches = mutableListOf<String>()
+        val escapedBuilder = StringBuilder(masked.length)
+        val sortedForEscape = allTokens.map { it.trim() }.filter { it.isNotEmpty() }.sortedByDescending { it.length }
+        var i = 0
+        while (i < masked.length) {
+            val c = masked[i]
+            if (c == ESCAPE_CHAR && i + 1 < masked.length) {
+                val remaining = masked.substring(i + 1)
+                val hit = sortedForEscape.firstOrNull { remaining.startsWith(it, ignoreCase = true) }
+                if (hit != null) {
+                    val idx = escapedMatches.size
+                    escapedMatches.add(masked.substring(i + 1, i + 1 + hit.length))
+                    escapedBuilder.append("\u0003\u0004").append(idx).append("\u0005")
+                    i += 1 + hit.length
+                    continue
+                }
+            }
+            escapedBuilder.append(c)
+            i++
+        }
+
+        // Build regex honoring spaced " x " separately so names like "Phoenix" / "The xx" stay intact.
+        val regexKey = "collab::" + allTokens.sorted().joinToString("|||")
+        val regex = regexCache.getOrPut(regexKey) {
+            val sorted = allTokens.sortedByDescending { it.length }
+            val pattern = sorted.joinToString("|") { token ->
+                if (token == " x ") {
+                    "\\s+x\\s+"
+                } else {
+                    val esc = Regex.escape(token)
+                    val startsWord = token.firstOrNull()?.let { it.isLetterOrDigit() || it == '_' } == true
+                    val endsWord = token.lastOrNull()?.let { it.isLetterOrDigit() || it == '_' } == true
+                    val prefix = if (startsWord) "(?<![\\p{L}\\p{N}_])" else ""
+                    val suffix = if (endsWord) "(?![\\p{L}\\p{N}_])" else ""
+                    "$prefix$esc$suffix"
+                }
+            }
+            pattern.toRegex(RegexOption.IGNORE_CASE)
+        }
+
+        val seenLower = HashSet<String>()
+        val results = mutableListOf<String>()
+        for (segment in regex.split(escapedBuilder.toString())) {
+            var restored = segment
+            for ((idx, original) in escapedMatches.withIndex()) {
+                restored = restored.replace("\u0003\u0004$idx\u0005", original)
+            }
+            for ((idx, original) in protectedMatches.withIndex()) {
+                restored = restored.replace("$PLACEHOLDER_PREFIX$idx$PLACEHOLDER_SUFFIX", original)
+            }
+            val cleaned = cleanArtistSegment(restored)
+            if (cleaned.isNotBlank() && seenLower.add(cleaned.lowercase())) {
+                results.add(cleaned)
+            }
+        }
+        return if (results.isEmpty()) listOf(raw) else results
+    }
+
+    /**
+     * Locates exact non-overlapping character spans `[start, end)` for each collaboration
+     * artist inside [raw], suitable for inline clickable Compose annotations.
+     */
+    fun findCollaborationArtistSpans(
+        raw: String,
+        userDelimiters: String = DEFAULT_DELIMITERS,
+        separatorEnabled: Boolean = true,
+    ): List<ArtistNameSpan> {
+        if (raw.isBlank()) return emptyList()
+        val artists = splitCollaborationArtists(raw, userDelimiters, separatorEnabled)
+        if (artists.isEmpty()) return emptyList()
+        val spans = mutableListOf<ArtistNameSpan>()
+        var cursor = 0
+        for (name in artists) {
+            val idx = raw.indexOf(name, startIndex = cursor, ignoreCase = true)
+            if (idx >= 0) {
+                spans.add(ArtistNameSpan(name = name, start = idx, end = idx + name.length))
+                cursor = idx + name.length
+            }
+        }
+        return spans
+    }
 }

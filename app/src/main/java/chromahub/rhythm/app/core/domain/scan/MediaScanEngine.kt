@@ -618,6 +618,8 @@ class MediaScanEngine(
                     path = entity.path
                 )
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error during media scan", e)
             _scanProgress.value = ScanProgress(0, 0, ScanPhase.Error, 0)

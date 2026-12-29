@@ -542,10 +542,17 @@ internal fun SingleCardExplorerContent(
             itemsForActivePath.filter { it.type == ExplorerItemType.FILE && it.song != null }.mapNotNull { it.song }
         }
         val localListState = if (activePath == currentPath) listState else rememberLazyListState()
+        val explorerSortReaction = rememberSortReactionModifier(
+            triggerKey = explorerSortOrder,
+            secondaryKey = activePath,
+            onReact = { if (localListState.firstVisibleItemIndex > 0) localListState.scrollToItem(0) },
+        )
 
         LazyColumn(
             state = localListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(explorerSortReaction),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -617,27 +624,29 @@ internal fun SingleCardExplorerContent(
                     items = storageItems,
                     key = { _, item -> "storage_${item.path}" }
                 ) { index, item ->
-                    ExplorerItemCard(
-                        onFolderActions = onFolderActions,
-                        item = item,
-                        onItemClick = {
-                            HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                            onPathChanged(item.path)
-                        },
-                        onSongClick = onSongClick,
-                        onAddToPlaylist = onAddToPlaylist,
-                        onAddToQueue = onAddToQueue,
-                        onShowSongInfo = onShowSongInfo,
-                        onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
-                        haptics = haptics,
-                        isPinned = false,
-                        onPinToggle = null,
-                        onPlayFolder = null,
-                        onAddFolderToQueue = null,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        itemShape = groupedLibraryItemShape(index, storageItems.size)
-                    )
+                    Box(modifier = Modifier.animateItem()) {
+                        ExplorerItemCard(
+                            onFolderActions = onFolderActions,
+                            item = item,
+                            onItemClick = {
+                                HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                onPathChanged(item.path)
+                            },
+                            onSongClick = onSongClick,
+                            onAddToPlaylist = onAddToPlaylist,
+                            onAddToQueue = onAddToQueue,
+                            onShowSongInfo = onShowSongInfo,
+                            onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
+                            haptics = haptics,
+                            isPinned = false,
+                            onPinToggle = null,
+                            onPlayFolder = null,
+                            onAddFolderToQueue = null,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            itemShape = groupedLibraryItemShape(index, storageItems.size)
+                        )
+                    }
                 }
             }
 
@@ -693,41 +702,43 @@ internal fun SingleCardExplorerContent(
                         items = pinnedFolderItems,
                         key = { _, item -> "pinned_${item.path}" }
                     ) { index, item ->
-                        ExplorerItemCard(
-                            onFolderActions = onFolderActions,
-                            item = item,
-                            onItemClick = {
-                                HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
-                                onPathChanged(item.path)
-                            },
-                            onSongClick = onSongClick,
-                            onAddToPlaylist = onAddToPlaylist,
-                            onAddToQueue = onAddToQueue,
-                            onShowSongInfo = onShowSongInfo,
-                            onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
-                            haptics = haptics,
-                            isPinned = true,
-                            onPinToggle = {
-                                appSettings.removeFolderFromPinned(item.path)
-                            },
-                            onPlayFolder = { folderItem ->
-                                val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
-                                if (folderSongs.isNotEmpty()) {
-                                    folderSongsForPlaylist = folderSongs
-                                    playlistNamePrefix = folderItem.name
-                                    showCreatePlaylistDialog = true
-                                }
-                            },
-                            onAddFolderToQueue = { folderItem ->
-                                val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
-                                if (folderSongs.isNotEmpty()) {
-                                    musicViewModel.addSongsToQueue(folderSongs)
-                                }
-                            },
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                            itemShape = groupedLibraryItemShape(index, pinnedFolderItems.size)
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            ExplorerItemCard(
+                                onFolderActions = onFolderActions,
+                                item = item,
+                                onItemClick = {
+                                    HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                                    onPathChanged(item.path)
+                                },
+                                onSongClick = onSongClick,
+                                onAddToPlaylist = onAddToPlaylist,
+                                onAddToQueue = onAddToQueue,
+                                onShowSongInfo = onShowSongInfo,
+                                onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
+                                haptics = haptics,
+                                isPinned = true,
+                                onPinToggle = {
+                                    appSettings.removeFolderFromPinned(item.path)
+                                },
+                                onPlayFolder = { folderItem ->
+                                    val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
+                                    if (folderSongs.isNotEmpty()) {
+                                        folderSongsForPlaylist = folderSongs
+                                        playlistNamePrefix = folderItem.name
+                                        showCreatePlaylistDialog = true
+                                    }
+                                },
+                                onAddFolderToQueue = { folderItem ->
+                                    val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
+                                    if (folderSongs.isNotEmpty()) {
+                                        musicViewModel.addSongsToQueue(folderSongs)
+                                    }
+                                },
+                                currentSong = currentSong,
+                                isPlaying = isPlaying,
+                                itemShape = groupedLibraryItemShape(index, pinnedFolderItems.size)
+                            )
+                        }
                     }
                 }
             }
@@ -743,76 +754,78 @@ internal fun SingleCardExplorerContent(
                         }
                     }
                 ) { index, item ->
-                    ExplorerItemCard(
-                        onFolderActions = onFolderActions,
-                        item = item,
-                        onItemClick = {
-                            HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
+                    Box(modifier = Modifier.animateItem()) {
+                        ExplorerItemCard(
+                            onFolderActions = onFolderActions,
+                            item = item,
+                            onItemClick = {
+                                HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
 
-                            when (item.type) {
-                                ExplorerItemType.STORAGE, ExplorerItemType.FOLDER -> {
-                                    onPathChanged(item.path)
-                                }
-                                ExplorerItemType.FILE -> {
-                                    item.song?.let { song ->
-                                        if (isSelectionMode) {
-                                            onSongSelectionToggle(song)
-                                        } else {
-                                            val songIndex = pathFolderSongs.indexOfFirst {
-                                                it.id == song.id || (it.path != null && it.path == song.path)
-                                            }
-                                            if (songIndex >= 0) {
-                                                onPlayQueueFromIndex(pathFolderSongs, songIndex)
+                                when (item.type) {
+                                    ExplorerItemType.STORAGE, ExplorerItemType.FOLDER -> {
+                                        onPathChanged(item.path)
+                                    }
+                                    ExplorerItemType.FILE -> {
+                                        item.song?.let { song ->
+                                            if (isSelectionMode) {
+                                                onSongSelectionToggle(song)
                                             } else {
-                                                onPlayQueueFromIndex(listOf(song), 0)
+                                                val songIndex = pathFolderSongs.indexOfFirst {
+                                                    it.id == song.id || (it.path != null && it.path == song.path)
+                                                }
+                                                if (songIndex >= 0) {
+                                                    onPlayQueueFromIndex(pathFolderSongs, songIndex)
+                                                } else {
+                                                    onPlayQueueFromIndex(listOf(song), 0)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        },
-                        onSongClick = onSongClick,
-                        onAddToPlaylist = onAddToPlaylist,
-                        onAddToQueue = onAddToQueue,
-                        onShowSongInfo = onShowSongInfo,
-                        onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
-                        haptics = haptics,
-                        isPinned = pinnedFolders.contains(item.path),
-                        onPinToggle = if (item.type == ExplorerItemType.FOLDER) {
-                            {
-                                if (pinnedFolders.contains(item.path)) {
-                                    appSettings.removeFolderFromPinned(item.path)
-                                } else {
-                                    appSettings.addFolderToPinned(item.path)
+                            },
+                            onSongClick = onSongClick,
+                            onAddToPlaylist = onAddToPlaylist,
+                            onAddToQueue = onAddToQueue,
+                            onShowSongInfo = onShowSongInfo,
+                            onAddToBlacklist = { song -> appSettings.addToBlacklist(song.id) },
+                            haptics = haptics,
+                            isPinned = pinnedFolders.contains(item.path),
+                            onPinToggle = if (item.type == ExplorerItemType.FOLDER) {
+                                {
+                                    if (pinnedFolders.contains(item.path)) {
+                                        appSettings.removeFolderFromPinned(item.path)
+                                    } else {
+                                        appSettings.addFolderToPinned(item.path)
+                                    }
                                 }
-                            }
-                        } else null,
-                        onPlayFolder = if (item.type == ExplorerItemType.FOLDER) {
-                            { folderItem ->
-                                val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
-                                if (folderSongs.isNotEmpty()) {
-                                    folderSongsForPlaylist = folderSongs
-                                    playlistNamePrefix = folderItem.name
-                                    showCreatePlaylistDialog = true
+                            } else null,
+                            onPlayFolder = if (item.type == ExplorerItemType.FOLDER) {
+                                { folderItem ->
+                                    val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
+                                    if (folderSongs.isNotEmpty()) {
+                                        folderSongsForPlaylist = folderSongs
+                                        playlistNamePrefix = folderItem.name
+                                        showCreatePlaylistDialog = true
+                                    }
                                 }
-                            }
-                        } else null,
-                        onAddFolderToQueue = if (item.type == ExplorerItemType.FOLDER) {
-                            { folderItem ->
-                                val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
-                                if (folderSongs.isNotEmpty()) {
-                                    musicViewModel.addSongsToQueue(folderSongs)
+                            } else null,
+                            onAddFolderToQueue = if (item.type == ExplorerItemType.FOLDER) {
+                                { folderItem ->
+                                    val folderSongs = findSongsInFolder(folderItem.path, songPathMap, songs, context)
+                                    if (folderSongs.isNotEmpty()) {
+                                        musicViewModel.addSongsToQueue(folderSongs)
+                                    }
                                 }
-                            }
-                        } else null,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        itemShape = groupedLibraryItemShape(index, itemsForActivePath.size),
-                        isSelected = item.song?.let { selectedSongIds.contains(it.id) } ?: false,
-                        isSelectionMode = isSelectionMode,
-                        selectionIndex = item.song?.let { multiSelectionState?.getSelectionIndex(it.id) },
-                        onLongPress = { item.song?.let { onSongLongPress(it) } }
-                    )
+                            } else null,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            itemShape = groupedLibraryItemShape(index, itemsForActivePath.size),
+                            isSelected = item.song?.let { selectedSongIds.contains(it.id) } ?: false,
+                            isSelectionMode = isSelectionMode,
+                            selectionIndex = item.song?.let { multiSelectionState?.getSelectionIndex(it.id) },
+                            onLongPress = { item.song?.let { onSongLongPress(it) } }
+                        )
+                    }
                 }
             }
 

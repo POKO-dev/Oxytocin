@@ -139,6 +139,16 @@ fun OxytocinQuickSetupScreen(
         }.toTypedArray()
     }
 
+    fun finishQuickSetup(reason: String) {
+        val hasWhitelist = appSettings.whitelistedFolders.value.isNotEmpty() ||
+            appSettings.whitelistedSongs.value.isNotEmpty()
+        if (appSettings.mediaScanMode.value == MediaScanMode.WHITELIST && !hasWhitelist) {
+            appSettings.setMediaScanMode(MediaScanMode.BLACKLIST)
+        }
+        musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = reason)
+        onFinish()
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -151,9 +161,7 @@ fun OxytocinQuickSetupScreen(
         if (audioGranted) {
             if (finishAfterPermission) {
                 finishAfterPermission = false
-                appSettings.requestFullMediaRescanOnNextLaunch(reason = "quick_setup_permission_granted")
-                musicViewModel.refreshLibrary(showMediaScanLoader = false)
-                onFinish()
+                finishQuickSetup(reason = "quick_setup_permission_granted")
             }
         } else {
             finishAfterPermission = false
@@ -474,9 +482,7 @@ fun OxytocinQuickSetupScreen(
                     performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
                     if (hasAudioPermissionNow()) {
                         localAudioGranted = true
-                        appSettings.requestFullMediaRescanOnNextLaunch(reason = "quick_setup_start_listening")
-                        musicViewModel.refreshLibrary(showMediaScanLoader = false)
-                        onFinish()
+                        finishQuickSetup(reason = "quick_setup_start_listening")
                     } else {
                         finishAfterPermission = true
                         permissionLauncher.launch(audioPermissions)

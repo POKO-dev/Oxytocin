@@ -111,3 +111,98 @@ fun WithoutPlatformOverscroll(content: @Composable () -> Unit) {
         content()
     }
 }
+
+/**
+ * Pure geometry helpers driving the continuous shared-bounds morph from the floating
+ * mini-player capsule and thumbnail into the full-screen player shell and hero cover.
+ */
+object PlayerMorphGeometry {
+
+    data class MorphRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val cornerRadius: Float,
+    ) {
+        val width: Float get() = (right - left).coerceAtLeast(0f)
+        val height: Float get() = (bottom - top).coerceAtLeast(0f)
+        val centerX: Float get() = (left + right) * 0.5f
+        val centerY: Float get() = (top + bottom) * 0.5f
+    }
+
+    data class UniformCropArtTransform(
+        val translationX: Float,
+        val translationY: Float,
+        val scale: Float,
+        val clipWidthRatio: Float,
+        val clipHeightRatio: Float,
+        val cornerRadiusPx: Float,
+        val overlayAlpha: Float,
+    )
+
+    private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+    private fun easePhysical(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return 1f - (1f - x) * (1f - x) * (1f - x)
+    }
+
+    /**
+     * Interpolates the player container shell smoothly from [collapsed] capsule into [expanded] full screen.
+     */
+    fun interpolateShell(
+        collapsed: MorphRect,
+        expanded: MorphRect,
+        fraction: Float,
+    ): MorphRect {
+        val p = fraction.coerceIn(0f, 1f)
+        val e = lerp(p, easePhysical(p), 0.35f)
+        return MorphRect(
+            left = lerp(collapsed.left, expanded.left, e),
+            top = lerp(collapsed.top, expanded.top, p),
+            right = lerp(collapsed.right, expanded.right, e),
+            bottom = lerp(collapsed.bottom, expanded.bottom, e),
+            cornerRadius = lerp(collapsed.cornerRadius, expanded.cornerRadius, p * p),
+        )
+    }
+
+    /**
+     * Computes GPU transform placing a single artwork layer laid out at [heroArt] onto the
+     * interpolated path from [miniArt] (`fraction = 0f`) to [heroArt] (`fraction = 1f`),
+     * preserving uniform crop aspect ratio via symmetric pre-scale clip ratios.
+     */
+    fun interpolateArtworkTransform(
+        miniArt: MorphRect,
+        heroArt: MorphRect,
+        fraction: Float,
+    ): UniformCropArtTransform {
+        val p = fraction.coerceIn(0f, 1f)
+        val curCx = lerp(miniArt.centerX, heroArt.centerX, p)
+        val curCy = lerp(miniArt.centerY, heroArt.centerY, p)
+        val curW = lerp(miniArt.width.coerceAtLeast(1f), heroArt.width.coerceAtLeast(1f), p)
+        val curH = lerp(miniArt.height.coerceAtLeast(1f), heroArt.height.coerceAtLeast(1f), p)
+        val heroW = heroArt.width.coerceAtLeast(1f)
+        val heroH = heroArt.height.coerceAtLeast(1f)
+        val scale = maxOf(curW / heroW, curH / heroH).coerceIn(0.05f, 4f)
+        val clipWidthRatio = (curW / (heroW * scale)).coerceIn(0.05f, 1f)
+        val clipHeightRatio = (curH / (heroH * scale)).coerceIn(0.05f, 1f)
+        val cornerPx = lerp(miniArt.cornerRadius, heroArt.cornerRadius, p)
+        val dissolve = if (p <= 0.82f) 1f else (1f - (p - 0.82f) / 0.16f).coerceIn(0f, 1f)
+        return UniformCropArtTransform(
+            translationX = curCx - heroArt.centerX,
+            translationY = curCy - heroArt.centerY,
+            scale = scale,
+            clipWidthRatio = clipWidthRatio,
+            clipHeightRatio = clipHeightRatio,
+            cornerRadiusPx = cornerPx,
+            overlayAlpha = dissolve,
+        )
+    }
+
+    /** Bell-shaped travel specular rim alpha peaking mid-flight and vanishing at rest (0f and 1f). */
+    fun computeTravelRimAlpha(fraction: Float): Float {
+        val p = fraction.coerceIn(0f, 1f)
+        return kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+    }
+}

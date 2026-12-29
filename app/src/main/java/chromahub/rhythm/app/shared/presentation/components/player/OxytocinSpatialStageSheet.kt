@@ -17,6 +17,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.slideInHorizontally
@@ -203,11 +204,12 @@ fun OxytocinSpatialStageSheet(
                     renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
                         .directional(0f, blurY, android.graphics.Shader.TileMode.CLAMP)
                 },
-            enter = slideInVertically(InfinityMotion.sheetSpring()) { (it * 0.28f).roundToInt() } +
-                fadeIn(InfinityMotion.readingTween(200)),
-            exit = slideOutVertically(InfinityMotion.fastTween()) { (it * 0.24f).roundToInt() } +
-                fadeOut(InfinityMotion.fastTween()),
+            enter = slideInVertically(InfinityMotion.sheetSpring()) { it },
+            exit = slideOutVertically(InfinityMotion.fastTween()) { it },
         ) {
+            val sheetSettledVisible = visible &&
+                transition.currentState == EnterExitState.Visible &&
+                transition.targetState == EnterExitState.Visible
             Box(
                 Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
                     .oxytocinQuickActionsGlass(
@@ -323,14 +325,14 @@ fun OxytocinSpatialStageSheet(
                                     .height(tabViewportHeight),
                                 transitionSpec = {
                                     val dir = if (targetState) -1 else 1
-                                    (fadeIn(InfinityMotion.baseTween()) +
-                                        slideInHorizontally(InfinityMotion.baseTween()) { (it * 0.06f * dir).roundToInt() }) togetherWith
-                                        (fadeOut(InfinityMotion.fastTween()) +
-                                            slideOutHorizontally(InfinityMotion.fastTween()) { (-it * 0.05f * dir).roundToInt() }) using
+                                    slideInHorizontally(InfinityMotion.baseTween()) { (it * 0.14f * dir).roundToInt() } togetherWith
+                                        slideOutHorizontally(InfinityMotion.fastTween()) { (-it * 0.12f * dir).roundToInt() } using
                                         SizeTransform(clip = true)
                                 },
                                 label = "stage_sheet_tab_body",
                             ) { showingSignal ->
+                                val tabSettledVisible = transition.currentState == EnterExitState.Visible &&
+                                    transition.targetState == EnterExitState.Visible
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -454,14 +456,24 @@ fun OxytocinSpatialStageSheet(
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(STUDIO_BG_COLOR),
                                 ) {
-                                    androidx.compose.runtime.key(enableHdrSurface) {
-                                        AndroidView(
-                                            factory = { glView },
-                                            update = { viewRef ->
-                                                viewRef.updateHdrHeadroom(stageHdrHeadroom)
-                                            },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                    val showGlSurface = sheetSettledVisible && tabSettledVisible && abs(dragOffset.value) < 4f
+                                    if (showGlSurface) {
+                                        androidx.compose.runtime.key(enableHdrSurface) {
+                                            AndroidView(
+                                                factory = {
+                                                    glView.onResume()
+                                                    glView.wakeRenderLoop(continuous = isPlaying || draggingListener)
+                                                    glView
+                                                },
+                                                update = { viewRef ->
+                                                    viewRef.updateHdrHeadroom(stageHdrHeadroom)
+                                                },
+                                                onRelease = { viewRef ->
+                                                    viewRef.onPause()
+                                                },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     }
 
                                     // Gesture overlay: orbit studio OR drag listener head directly in Room mode

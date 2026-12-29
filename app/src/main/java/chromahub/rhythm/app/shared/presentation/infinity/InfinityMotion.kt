@@ -8,6 +8,7 @@ package chromahub.rhythm.app.shared.presentation.infinity
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -29,27 +30,53 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.tanh
 
 enum class InfinityHapticKind {
     TICK,
@@ -321,6 +348,18 @@ object InfinityMotion {
         stiffness = 340f,
     )
 
+    /** Weighted non-iOS Oxytocin elastomer compression spring for pills and small buttons. */
+    fun <T> pillCompressSpring(): SpringSpec<T> = spring(
+        dampingRatio = 0.62f,
+        stiffness = 520f,
+    )
+
+    /** Weighted rebound spring tuned for crisp settle without floppy jelly bounce. */
+    fun <T> pillReboundSpring(): SpringSpec<T> = spring(
+        dampingRatio = 0.56f,
+        stiffness = 440f,
+    )
+
     fun <T> springSpec(): SpringSpec<T> = tactileSpring()
 
     /** Critically-damped sheet lift/tuck spring — crisp and grounded with zero floppy bounce. */
@@ -337,8 +376,8 @@ object InfinityMotion {
 }
 
 /**
- * Applies calibrated active press compression. When Enhanced Textures is enabled,
- * engages elastic rubber squish-and-rebound physics.
+ * Applies grounded active press compression across general rows, cards, and containers.
+ * Elastic elastomer squish and HDR press bloom live exclusively in [oxytocinPillPhysics].
  */
 fun Modifier.infinityPress(
     interactionSource: MutableInteractionSource? = null,
@@ -348,76 +387,284 @@ fun Modifier.infinityPress(
     if (!enabled) return@composed this
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val enhancedRubber = LocalEnhancedTexturesEnabled.current
-    val scaleX by animateFloatAsState(
-        targetValue = when {
-            !pressed -> 1f
-            enhancedRubber -> 1.022f
-            else -> pressedScale
-        },
-        animationSpec = if (enhancedRubber) InfinityMotion.rubberPressSpring() else InfinityMotion.pressSpring(),
-        label = "infinity_press_scale_x",
-    )
-    val scaleY by animateFloatAsState(
-        targetValue = when {
-            !pressed -> 1f
-            enhancedRubber -> 0.935f
-            else -> pressedScale
-        },
-        animationSpec = if (enhancedRubber) InfinityMotion.rubberPressSpring() else InfinityMotion.pressSpring(),
-        label = "infinity_press_scale_y",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = InfinityMotion.pressSpring(),
+        label = "infinity_press_scale",
     )
     this.graphicsLayer {
-        this.scaleX = scaleX
-        this.scaleY = scaleY
+        scaleX = scale
+        scaleY = scale
     }
+}
+
+/**
+ * Scoped tactile elastic rubber drag-stretch physics + localized HDR optical bloom for pills and
+ * small action buttons. When Pill Physics (or Enhanced Textures) is OFF, falls back to a clean
+ * grounded press with zero drag, stretch, or bloom.
+ * Never apply to bottom navigation dock, mini-player capsule, segmented rails, cards, rows, or sheets.
+ */
+fun Modifier.oxytocinPillPhysics(
+    interactionSource: MutableInteractionSource? = null,
+    shape: Shape = CircleShape,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.94f,
+    glowColor: Color? = null,
+    consumeDrag: Boolean = true,
+): Modifier = composed {
+    if (!enabled) return@composed this
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val pillPhysics = LocalPillPhysicsEnabled.current
+    val reducedMotion = LocalOxytocinReducedMotion.current
+    val hdr = LocalOxytocinHdrConfig.current
+    val palette = InfinityTokens.palette()
+    val view = LocalView.current
+    val engageElastomer = pillPhysics && !reducedMotion
+
+    if (!engageElastomer) {
+        val pressProgress by animateFloatAsState(
+            targetValue = if (pressed) 1f else 0f,
+            animationSpec = InfinityMotion.pressSpring(),
+            label = "oxytocin_pill_press",
+        )
+        return@composed this.graphicsLayer {
+            val s = 1f - pressProgress * (1f - pressedScale)
+            scaleX = s
+            scaleY = s
+        }
+    }
+
+    val scope = rememberCoroutineScope()
+    val pressAnim = remember { Animatable(0f) }
+    val dragXAnim = remember { Animatable(0f) }
+    val dragYAnim = remember { Animatable(0f) }
+    val stretchXAnim = remember { Animatable(0f) }
+    val stretchYAnim = remember { Animatable(0f) }
+    val touchNormX = remember { mutableFloatStateOf(0.5f) }
+    val touchNormY = remember { mutableFloatStateOf(0.5f) }
+    val pillSizePx = remember { mutableStateOf(IntSize.Zero) }
+    val isPointerActive = remember { mutableStateOf(false) }
+    val reboundJob = remember { mutableStateOf<Job?>(null) }
+
+    // Fallback for keyboard / accessibility activation where no pointer gesture fires.
+    LaunchedEffect(pressed) {
+        if (!isPointerActive.value) {
+            if (pressed) {
+                reboundJob.value?.cancel()
+                pressAnim.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 920f))
+            } else {
+                pressAnim.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 460f))
+            }
+        }
+    }
+
+    this
+        .onSizeChanged { pillSizePx.value = it }
+        // IMPORTANT: pointerInput sits BEFORE graphicsLayer so ch.position stays in stationary parent coordinates.
+        .pointerInput(engageElastomer, consumeDrag) {
+            awaitPointerEventScope {
+                val wideTravelPx = 7.dp.toPx()
+                val compactTravelPx = 9.dp.toPx()
+                val softnessPx = 56.dp.toPx()
+                val slopPx = viewConfiguration.touchSlop * 0.65f
+                val dragPass = if (consumeDrag) PointerEventPass.Main else PointerEventPass.Initial
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startPos = down.position
+                    val pointerId = down.id
+                    val downUptime = SystemClock.uptimeMillis()
+                    var hasDragged = false
+                    var tensionTickFired = false
+
+                    isPointerActive.value = true
+                    reboundJob.value?.cancel()
+
+                    val sz = pillSizePx.value
+                    val isWide = sz.width > sz.height * 1.35f
+                    val maxTravelPx = if (isWide) wideTravelPx else compactTravelPx
+                    if (sz.width > 0 && sz.height > 0) {
+                        touchNormX.floatValue = (startPos.x / sz.width.toFloat()).coerceIn(0.08f, 0.92f)
+                        touchNormY.floatValue = (startPos.y / sz.height.toFloat()).coerceIn(0.08f, 0.92f)
+                    } else {
+                        touchNormX.floatValue = 0.5f
+                        touchNormY.floatValue = 0.5f
+                    }
+
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        pressAnim.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 920f))
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent(dragPass)
+                        val ch = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (ch.changedToUpIgnoreConsumed() || !ch.pressed) break
+
+                        val dx = ch.position.x - startPos.x
+                        val dy = ch.position.y - startPos.y
+                        val dist = hypot(dx, dy)
+                        if (hasDragged || dist > slopPx) {
+                            hasDragged = true
+                            if (consumeDrag) ch.consume()
+
+                            val pullX = maxTravelPx * tanh((dx / softnessPx).toDouble()).toFloat()
+                            val pullY = maxTravelPx * tanh((dy / softnessPx).toDouble()).toFloat()
+                            val nx = (abs(pullX) / maxTravelPx).coerceIn(0f, 1f)
+                            val ny = (abs(pullY) / maxTravelPx).coerceIn(0f, 1f)
+                            val pullMag = hypot(nx, ny).coerceIn(0f, 1f)
+                            val targetStretchX = nx * 0.115f - ny * 0.055f
+                            val targetStretchY = ny * 0.115f - nx * 0.055f
+
+                            touchNormX.floatValue = (0.5f + (pullX / maxTravelPx) * 0.36f).coerceIn(0.08f, 0.92f)
+                            touchNormY.floatValue = (0.5f + (pullY / maxTravelPx) * 0.36f).coerceIn(0.08f, 0.92f)
+
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                dragXAnim.snapTo(pullX)
+                                dragYAnim.snapTo(pullY)
+                                stretchXAnim.snapTo(targetStretchX)
+                                stretchYAnim.snapTo(targetStretchY)
+                            }
+
+                            if (pullMag > 0.65f && !tensionTickFired) {
+                                tensionTickFired = true
+                                performInfinityHaptic(view, InfinityHapticKind.TICK)
+                            }
+                        }
+                    }
+
+                    isPointerActive.value = false
+                    val shouldDwell = !hasDragged
+                    val elapsed = SystemClock.uptimeMillis() - downUptime
+                    reboundJob.value = scope.launch {
+                        if (shouldDwell) {
+                            val remain = 85L - elapsed
+                            if (remain > 0L) delay(remain)
+                        }
+                        launch { dragXAnim.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { dragYAnim.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { stretchXAnim.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { stretchYAnim.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { pressAnim.animateTo(0f, spring(dampingRatio = 0.54f, stiffness = 480f)) }
+                    }
+                }
+            }
+        }
+        .graphicsLayer {
+            clip = false
+            val p = pressAnim.value
+            val isWidePill = size.width > size.height * 1.35f
+            val basePressX = if (isWidePill) p * 0.042f else p * 0.055f
+            val basePressY = if (isWidePill) -p * 0.068f else -p * 0.072f
+            translationX = dragXAnim.value
+            translationY = dragYAnim.value
+            scaleX = (1f + basePressX + stretchXAnim.value).coerceIn(0.88f, 1.16f)
+            scaleY = (1f + basePressY + stretchYAnim.value).coerceIn(0.86f, 1.16f)
+            rotationZ = 0f
+        }
+        .drawWithContent {
+            drawContent()
+            val refTravelPx = (if (size.width > size.height * 1.35f) 7.dp else 9.dp).toPx().coerceAtLeast(1f)
+            val dragPull = (hypot(dragXAnim.value, dragYAnim.value) / refTravelPx).coerceIn(0f, 1f)
+            val bloom = maxOf(pressAnim.value, dragPull).coerceIn(0f, 1f)
+            if (bloom > 0.005f) {
+                val baseSheen = if (palette.isDark) Color.White else palette.foreground
+                val sheenColor = if (hdr.uiHdrActive) {
+                    baseSheen.toOxytocinHdrRole(OxytocinHdrRole.SPECULAR_SHEEN, hdr)
+                } else {
+                    baseSheen
+                }
+                val sheenClear = sheenColor.hdrTransparent()
+                val hotspot = Offset(size.width * touchNormX.floatValue, size.height * touchNormY.floatValue)
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val clipShapePath = Path().apply { addOutline(outline) }
+                val peakWash = (if (palette.isDark) 0.13f else 0.08f) * bloom
+                val peakRim = (if (palette.isDark) 0.24f else 0.14f) * bloom
+                val radius = maxOf(size.width, size.height) * 0.72f
+
+                clipPath(clipShapePath) {
+                    drawOutline(
+                        outline = outline,
+                        brush = Brush.radialGradient(
+                            colorStops = hdrGradientStops(
+                                0.0f to sheenColor.copy(alpha = peakWash),
+                                0.60f to sheenColor.copy(alpha = peakWash * 0.28f),
+                                1.0f to sheenClear,
+                            ),
+                            center = hotspot,
+                            radius = radius,
+                        ),
+                    )
+                    drawOutline(
+                        outline = outline,
+                        brush = Brush.radialGradient(
+                            colorStops = hdrGradientStops(
+                                0.0f to sheenColor.copy(alpha = peakRim),
+                                0.55f to sheenColor.copy(alpha = peakRim * 0.35f),
+                                1.0f to sheenClear,
+                            ),
+                            center = hotspot,
+                            radius = radius,
+                        ),
+                        style = Stroke(width = 0.75.dp.toPx()),
+                    )
+                }
+            }
+        }
 }
 
 /** Unified navigation motion used by destination and predictive-back transitions. */
 object OxytocinNavMotion {
     private const val ENTER_MS = 260
-    private const val EXIT_MS = 180
-    private const val TAB_MS = 260
+    private const val EXIT_MS = 200
+    private const val TAB_MS = 240
 
     fun screenEnter(): EnterTransition =
         fadeIn(tween(ENTER_MS, easing = InfinityMotion.EasePhysical)) +
             slideInVertically(tween(ENTER_MS, easing = InfinityMotion.EasePhysical)) { h ->
-                (h * 0.032f).toInt()
+                (h * 0.045f).toInt()
             } +
             scaleIn(
-                initialScale = 0.986f,
+                initialScale = 0.982f,
                 animationSpec = tween(ENTER_MS, easing = InfinityMotion.EasePhysical),
             )
 
     fun screenExit(): ExitTransition =
         fadeOut(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) +
-            scaleOut(targetScale = 0.986f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
+            slideOutVertically(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) { h ->
+                -(h * 0.024f).toInt()
+            } +
+            scaleOut(targetScale = 0.982f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
 
     fun popEnter(): EnterTransition =
         fadeIn(tween(220, easing = InfinityMotion.EasePhysical)) +
-            scaleIn(initialScale = 0.986f, animationSpec = tween(220, easing = InfinityMotion.EasePhysical))
+            slideInVertically(tween(220, easing = InfinityMotion.EasePhysical)) { h ->
+                -(h * 0.022f).toInt()
+            } +
+            scaleIn(initialScale = 0.984f, animationSpec = tween(220, easing = InfinityMotion.EasePhysical))
 
     fun popExit(): ExitTransition =
         fadeOut(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) +
             slideOutVertically(tween(EXIT_MS, easing = InfinityMotion.EaseExit)) { h ->
-                (h * 0.032f).toInt()
+                (h * 0.045f).toInt()
             } +
-            scaleOut(targetScale = 0.986f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
+            scaleOut(targetScale = 0.982f, animationSpec = tween(EXIT_MS, easing = InfinityMotion.EaseExit))
 
     fun horizontalEnter(fromLeft: Boolean): EnterTransition {
         val sign = if (fromLeft) -1 else 1
         return fadeIn(tween(TAB_MS, easing = InfinityMotion.EasePhysical)) +
             slideInHorizontally(tween(TAB_MS, easing = InfinityMotion.EasePhysical)) { w ->
-                (w * 0.035f * sign).toInt()
-            }
+                (w * 0.055f * sign).toInt()
+            } +
+            scaleIn(initialScale = 0.988f, animationSpec = tween(TAB_MS, easing = InfinityMotion.EasePhysical))
     }
 
     fun horizontalExit(toRight: Boolean): ExitTransition {
         val sign = if (toRight) 1 else -1
         return fadeOut(tween(TAB_MS, easing = InfinityMotion.EasePhysical)) +
             slideOutHorizontally(tween(TAB_MS, easing = InfinityMotion.EasePhysical)) { w ->
-                (w * 0.035f * sign).toInt()
-            }
+                (w * 0.055f * sign).toInt()
+            } +
+            scaleOut(targetScale = 0.988f, animationSpec = tween(TAB_MS, easing = InfinityMotion.EasePhysical))
     }
 }
 
@@ -430,8 +677,7 @@ internal fun OxytocinOverlayTextMotion(content: @Composable () -> Unit) {
 }
 
 /**
- * Clean passthrough wrapper so NavHost's single [OxytocinNavMotion] owns 100% of screen transitions
- * without triggering a conflicting exit-jump animation when `currentRoute` updates.
+ * Directional vertical motion-blur settle paired with title text blur for pushed destinations.
  */
 @Composable
 fun OxytocinScreenBlurReveal(
@@ -439,8 +685,31 @@ fun OxytocinScreenBlurReveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        content()
+    val reducedMotion = LocalOxytocinReducedMotion.current
+    val reveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            reveal.snapTo(1f)
+        } else {
+            reveal.animateTo(1f, tween(durationMillis = 210, easing = InfinityMotion.EasePhysical))
+        }
+    }
+    CompositionLocalProvider(LocalTabTitleReveal provides reveal.asState()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val unsettled = (1f - reveal.value).coerceIn(0f, 1f)
+                    val blurPx = if (!reducedMotion && unsettled > 0.02f) {
+                        unsettled * 2.4.dp.toPx()
+                    } else 0f
+                    renderEffect = if (blurPx > 0.25f) {
+                        OxytocinMotionBlurCache.isotropicClamp(blurPx)
+                    } else null
+                },
+        ) {
+            content()
+        }
     }
 }
 

@@ -209,7 +209,8 @@ fun SongInfoBottomSheet(
     startInEditMode: Boolean = false,
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
-    onToggleDownload: (() -> Unit)? = null
+    onToggleDownload: (() -> Unit)? = null,
+    onArtistClick: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -639,15 +640,29 @@ fun SongInfoBottomSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
 
-                                    Text(
-                                        text = displaySong.artist,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = oxPalette.mutedForeground,
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (onArtistClick != null) {
+                                        OxytocinTappableArtistText(
+                                            rawArtist = displaySong.artist,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = oxPalette.mutedForeground,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            onArtistClick = onArtistClick,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = displaySong.artist,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = oxPalette.mutedForeground,
+                                            fontWeight = FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -814,14 +829,26 @@ fun SongInfoBottomSheet(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        MarqueeText(
-                            text = displaySong.artist,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = oxPalette.mutedForeground
-                            ),
-                            gradientEdgeColor = oxPalette.fallbackSheet,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (onArtistClick != null) {
+                            OxytocinTappableArtistText(
+                                rawArtist = displaySong.artist,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = oxPalette.mutedForeground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                onArtistClick = onArtistClick,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            MarqueeText(
+                                text = displaySong.artist,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = oxPalette.mutedForeground
+                                ),
+                                gradientEdgeColor = oxPalette.fallbackSheet,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 

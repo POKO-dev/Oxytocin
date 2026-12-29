@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -80,11 +82,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.repository.ReRhythm
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonSize
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonType
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmButtonWeighted
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmGroupedButton
+import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinPillPhysics
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 
@@ -475,58 +475,49 @@ private fun StoryChrome(
 
             Spacer(Modifier.width(12.dp))
 
-            RhythmGroupedButton(
-                size = RhythmButtonSize.Small,
-                isFillMaxWidth = false,
-                spacing = 1.dp
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                RhythmButtonWeighted(
-                    onClick = onTogglePause,
-                    type = RhythmButtonType.Tonal,
-                    size = RhythmButtonSize.Medium,
-                    icon = MaterialSymbolIcon(
-                        if (paused) "play_arrow" else "pause",
-                        filled = true
+                listOf(
+                    Triple(
+                        MaterialSymbolIcon(if (paused) "play_arrow" else "pause", filled = true),
+                        stringResource(if (paused) R.string.cd_play else R.string.cd_pause),
+                        onTogglePause,
                     ),
-                    contentDescription = stringResource(
-                        if (paused) R.string.cd_play else R.string.cd_pause
+                    Triple(
+                        MaterialSymbolIcon("share"),
+                        stringResource(R.string.cd_share),
+                        onShare,
                     ),
-                    isFirst = true,
-                    isLast = false,
-                    height = 38.dp,
-                    iconSize = 24.dp,
-                    useWeight = false,
-                    containerColor = buttonContainer,
-                    contentColor = buttonContent
-                )
-                RhythmButtonWeighted(
-                    onClick = onShare,
-                    type = RhythmButtonType.Tonal,
-                    size = RhythmButtonSize.Medium,
-                    icon = MaterialSymbolIcon("share"),
-                    contentDescription = stringResource(R.string.cd_share),
-                    isFirst = false,
-                    isLast = false,
-                    height = 38.dp,
-                    iconSize = 24.dp,
-                    useWeight = false,
-                    containerColor = buttonContainer,
-                    contentColor = buttonContent
-                )
-                RhythmButtonWeighted(
-                    onClick = onClose,
-                    type = RhythmButtonType.Tonal,
-                    size = RhythmButtonSize.Medium,
-                    icon = MaterialSymbolIcon("close"),
-                    contentDescription = stringResource(R.string.cd_close),
-                    isFirst = false,
-                    isLast = true,
-                    height = 38.dp,
-                    iconSize = 24.dp,
-                    useWeight = false,
-                    containerColor = buttonContainer,
-                    contentColor = buttonContent
-                )
+                    Triple(
+                        MaterialSymbolIcon("close"),
+                        stringResource(R.string.cd_close),
+                        onClose,
+                    ),
+                ).forEach { (icon, cd, action) ->
+                    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .oxytocinPillPhysics(
+                                interactionSource = src,
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                pressedScale = 0.90f,
+                            )
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(buttonContainer, androidx.compose.foundation.shape.CircleShape)
+                            .clickable(interactionSource = src, indication = null, onClick = action),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = cd,
+                            tint = buttonContent,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
             }
         }
         }

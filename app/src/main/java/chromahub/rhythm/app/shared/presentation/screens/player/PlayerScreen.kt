@@ -175,7 +175,10 @@ fun PlayerScreen(
     isStreamingMode: Boolean = false,
     swipeToDismissEnabled: Boolean = true,
     expansionFraction: Float = 1f,
-    expansionFractionProvider: () -> Float = { expansionFraction }
+    expansionFractionProvider: () -> Float = { expansionFraction },
+    onHeroArtworkBoundsInRoot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    heroArtworkAlphaProvider: (() -> Float)? = null,
+    onLyricsVisibleChanged: (Boolean) -> Unit = {},
 ) {
     val playerThemeId by appSettings.playerThemeId.collectAsState()
     var showFullScreenLyrics by remember { mutableStateOf(false) }
@@ -305,6 +308,10 @@ fun PlayerScreen(
         var selectedAlbum by remember { mutableStateOf<Album?>(null) }
         var selectedSongForPlaylist by remember { mutableStateOf<Song?>(null) }
         var showLyricsView by remember { mutableStateOf(false) }
+        val effectiveLyricsVisible = showLyricsView && showLyrics
+        LaunchedEffect(effectiveLyricsVisible) {
+            onLyricsVisibleChanged(effectiveLyricsVisible)
+        }
         var showArtistChooserSheet by remember { mutableStateOf(false) }
         var candidateArtists by remember { mutableStateOf<List<Artist>>(emptyList()) }
         var pendingMetadataEditCompleteCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -322,12 +329,28 @@ fun PlayerScreen(
 
         val splitArtistNames: (String) -> List<String> = remember(artistSeparatorDelimiters, artistSeparatorEnabled) {
             { artistName ->
-                chromahub.rhythm.app.util.ArtistSeparator.splitArtistNames(
-                    artistName = artistName,
-                    delimiters = artistSeparatorDelimiters,
-                    enabled = artistSeparatorEnabled
+                chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(
+                    artistString = artistName,
+                    userDelimiters = artistSeparatorDelimiters,
+                    separatorEnabled = artistSeparatorEnabled
                 )
             }
+        }
+        fun navigateToArtistByName(rawName: String) {
+            val clean = rawName.trim()
+            if (clean.isBlank()) return
+            val matched = artists.firstOrNull { it.name.trim().equals(clean, ignoreCase = true) }
+            val routeName = matched?.name ?: clean
+            val playerInStack = try {
+                navController.getBackStackEntry(Screen.Player.route)
+                true
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+            if (playerInStack) {
+                navController.popBackStack(Screen.Player.route, inclusive = true)
+            }
+            navController.navigate(Screen.ArtistDetail.createRoute(routeName))
         }
 
         fun resolveAlbumForSong(currentSong: Song): Album? {
@@ -517,6 +540,7 @@ fun PlayerScreen(
                         }
                     }
                 },
+                onShowArtistByName = ::navigateToArtistByName,
                 onMoreClick = {
                     showSongInfoSheet = false
                     showMoreSheet = true
@@ -552,6 +576,8 @@ fun PlayerScreen(
                 swipeToDismissEnabled = swipeToDismissEnabled && gesturePlayerSwipeDismiss,
                 expansionFraction = expansionFraction,
                 expansionFractionProvider = expansionFractionProvider,
+                onHeroArtworkBoundsInRoot = onHeroArtworkBoundsInRoot,
+                heroArtworkAlphaProvider = heroArtworkAlphaProvider,
                 modifier = modifier
             )
         } else {
@@ -784,6 +810,10 @@ fun PlayerScreen(
                 onDismiss = { showSongInfoSheet = false },
                 appSettings = appSettings,
                 isStreamingMode = isStreamingMode,
+                onArtistClick = { tappedName ->
+                    showSongInfoSheet = false
+                    navigateToArtistByName(tappedName)
+                },
                 onEditSong = { title, artist, album, genre, year, trackNumber, artworkUri, removeArtwork, albumArtist, composer, discNumber, onComplete ->
                     pendingMetadataEditCompleteCallback = onComplete
                     try {
@@ -999,18 +1029,11 @@ fun PlayerScreen(
                 onDismiss = { showArtistChooserSheet = false },
                 onArtistSelected = { artist ->
                     showArtistChooserSheet = false
-                    val playerInStack = try {
-                        navController.getBackStackEntry(Screen.Player.route)
-                        true
-                    } catch (_: IllegalArgumentException) {
-                        false
-                    }
-                    if (playerInStack) {
-                        navController.popBackStack(Screen.Player.route, inclusive = true)
-                    }
-                    navController.navigate(Screen.ArtistDetail.createRoute(artist.name))
+                    navigateToArtistByName(artist.name)
                 },
-                haptic = haptic
+                haptic = haptic,
+                albums = albums,
+                songs = songs,
             )
         }
     } else {

@@ -127,6 +127,15 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             route = SettingsRoutes.THEME_CUSTOMIZATION,
             parentScreen = "Theme",
         ))
+        add(SearchableSettingItem(
+            id = "pill_physics",
+            title = "Pill Physics",
+            description = "Add rubber press physics and optical press bloom to pills and small buttons",
+            keywords = listOf("enhanced textures", "pill", "physics", "rubber", "press", "bloom", "glow", "hdr", "buttons"),
+            icon = MaterialSymbolIcon("animation"),
+            route = SettingsRoutes.THEME_CUSTOMIZATION,
+            parentScreen = "Theme",
+        ))
         // Look & Feel Section
         add(SearchableSettingItem(
             id = "sakura_pink_theme",
@@ -2819,6 +2828,16 @@ fun buildSettingsSearchIndex(context: Context): List<SearchableSettingItem> {
             route = SettingsRoutes.LABS,
             parentScreen = context.getString(R.string.settings_labs),
             settingKey = "forcePlayerCompactMode"
+        ))
+        add(SearchableSettingItem(
+            id = "exp_connected_artwork_pull",
+            title = "Connected artwork pull-down",
+            description = "Link full player artwork to the Library top cover while pulling down",
+            keywords = listOf("connected", "artwork", "cover", "library", "pull", "morph", "transition", "experimental", "labs"),
+            icon = MaterialSymbolIcon("layers"),
+            route = SettingsRoutes.LABS,
+            parentScreen = context.getString(R.string.settings_labs),
+            settingKey = "connectedArtworkPullEnabled"
         ))
         add(SearchableSettingItem(
             id = "exp_track_error_checker",

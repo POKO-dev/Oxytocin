@@ -228,6 +228,7 @@ fun LabsSettingsScreen(
     val statusBarTickerEnabled by uiPrefs.statusBarTickerEnabled.collectAsState()
     val stallMonitorEnabled by appSettings.mainThreadStallMonitorEnabled.collectAsState()
     val experimentalHdrEnabled by appSettings.experimentalHdrEnabled.collectAsState()
+    val connectedArtworkPullEnabled by appSettings.connectedArtworkPullEnabled.collectAsState()
     val hdrPresetMode by appSettings.hdrPresetMode.collectAsState()
     val hdrScope by appSettings.hdrScope.collectAsState()
     val hdrPeakHeadroom by appSettings.hdrPeakHeadroom.collectAsState()
@@ -463,6 +464,14 @@ fun LabsSettingsScreen(
                             description = context.getString(R.string.exp_force_player_compact_mode_desc),
                             toggleState = forcePlayerCompactMode,
                             onToggleChange = { appSettings.setForcePlayerCompactMode(it) }
+                        ),
+                        SettingItem(
+                            icon = MaterialSymbolIcon("layers", filled = connectedArtworkPullEnabled),
+                            title = "Connected artwork pull-down",
+                            description = "Link full player artwork (animated & static) with the Library top cover while pulling down",
+                            toggleState = connectedArtworkPullEnabled,
+                            onToggleChange = { appSettings.setConnectedArtworkPullEnabled(it) },
+                            settingKey = "connectedArtworkPullEnabled"
                         )
                     )
                 )

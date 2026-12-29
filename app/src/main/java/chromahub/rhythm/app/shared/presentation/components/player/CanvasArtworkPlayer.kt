@@ -199,6 +199,7 @@ fun CanvasArtworkPlayer(
     isPlaying: Boolean = true,
     alwaysPlay: Boolean = false,
     onAspectRatioResolved: ((Float) -> Unit)? = null,
+    onVideoReadyChanged: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -230,6 +231,16 @@ fun CanvasArtworkPlayer(
     val primaryState = rememberUpdatedState(primary)
     val fallbackState = rememberUpdatedState(fallback)
     val aspectRatioCallbackState = rememberUpdatedState(onAspectRatioResolved)
+    val videoReadyCallbackState = rememberUpdatedState(onVideoReadyChanged)
+
+    LaunchedEffect(isVideoReady) {
+        videoReadyCallbackState.value?.invoke(isVideoReady)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            videoReadyCallbackState.value?.invoke(false)
+        }
+    }
 
     val mediaSourceFactory = remember(appContext) {
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -280,7 +291,7 @@ fun CanvasArtworkPlayer(
 
     val exoPlayer = remember(appContext, trackSelector) {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2_000, 6_000, 500, 1_000)
+            .setBufferDurationsMs(1_200, 5_000, 120, 400)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -464,7 +475,10 @@ fun CanvasArtworkPlayer(
 
     val alpha by animateFloatAsState(
         targetValue = if (isVideoReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 480),
+        animationSpec = tween(
+            durationMillis = 200,
+            easing = chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion.EasePhysical,
+        ),
         label = "canvasAlpha",
     )
 

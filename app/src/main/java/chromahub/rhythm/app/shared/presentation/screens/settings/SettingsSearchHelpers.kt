@@ -84,6 +84,7 @@ object SettingsInlineToggleRegistry {
         "bottomNavIconOnly",
         "broadcastStatusEnabled",
         "clearQueueOnNewSong",
+        "connectedArtworkPullEnabled",
         "crossfade",
         "crossfadeOnSkip",
         "crossfadeRepeatOne",
@@ -203,6 +204,7 @@ object SettingsInlineToggleRegistry {
             "bottomNavIconOnly" -> InlineBooleanSettingBinding(key, appSettings.bottomNavIconOnly, appSettings::setBottomNavIconOnly)
             "broadcastStatusEnabled" -> InlineBooleanSettingBinding(key, appSettings.broadcastStatusEnabled, appSettings::setBroadcastStatusEnabled)
             "clearQueueOnNewSong" -> InlineBooleanSettingBinding(key, appSettings.clearQueueOnNewSong, appSettings::setClearQueueOnNewSong)
+            "connectedArtworkPullEnabled" -> InlineBooleanSettingBinding(key, appSettings.connectedArtworkPullEnabled, appSettings::setConnectedArtworkPullEnabled)
             "crossfade" -> InlineBooleanSettingBinding(key, appSettings.crossfade, appSettings::setCrossfade)
             "crossfadeOnSkip" -> InlineBooleanSettingBinding(key, appSettings.crossfadeOnSkip, appSettings::setCrossfadeOnSkip)
             "crossfadeRepeatOne" -> InlineBooleanSettingBinding(key, appSettings.crossfadeRepeatOne, appSettings::setCrossfadeRepeatOne)

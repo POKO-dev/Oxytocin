@@ -612,8 +612,8 @@ internal fun Modifier.oxytocinTabTitleMotion(): Modifier {
         clip = false
         val unsettled = (1f - reveal.value).coerceIn(0f, 1f)
         if (!reducedMotion) {
-            translationY = unsettled * 3.dp.toPx()
-            applyTextMotionBlur(unsettled * 3.0f * density, reducedMotion = false)
+            translationY = 0f
+            applyTextMotionBlur(unsettled * 2.2f * density, reducedMotion = false)
         } else {
             translationY = 0f
             renderEffect = null
@@ -889,8 +889,19 @@ fun OxytocinAudioQualityBadge(
     if (qualityInfo == null) return
     val resolved = remember(qualityInfo) { resolveQualityPresentation(qualityInfo) }
     val shape = RoundedCornerShape(999.dp)
+    val badgeInteraction = remember { MutableInteractionSource() }
     val clickableModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
+        Modifier
+            .oxytocinPillPhysics(
+                interactionSource = badgeInteraction,
+                shape = shape,
+                glowColor = resolved.accent,
+            )
+            .clickable(
+                interactionSource = badgeInteraction,
+                indication = null,
+                onClick = onClick,
+            )
     } else {
         Modifier
     }
@@ -901,6 +912,7 @@ fun OxytocinAudioQualityBadge(
 
     Row(
         modifier = modifier
+            .then(clickableModifier)
             .then(
                 if (quickActionsTint != null) {
                     Modifier.oxytocinQuickActionsGlass(
@@ -914,7 +926,6 @@ fun OxytocinAudioQualityBadge(
                         .oxytocinGlassSheen(shape = shape, subtle = true)
                 }
             )
-            .then(clickableModifier)
             .padding(horizontal = heightPadHorizontal, vertical = heightPadVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

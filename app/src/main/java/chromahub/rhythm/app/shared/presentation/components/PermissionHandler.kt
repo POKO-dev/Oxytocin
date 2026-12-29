@@ -311,9 +311,14 @@ fun PermissionHandler(
         appSettings.setOnboardingCompleted(true)
         currentOnboardingStep = OnboardingStep.COMPLETE
         appSettings.setOnboardingResumeStep("")
-        if (!initialMediaScanCompleted && !musicViewModel.isLibraryRefreshing.value && appSettings.appMode.value != "STREAMING") {
+        if (!initialMediaScanCompleted &&
+            !musicViewModel.isLibraryRefreshing.value &&
+            !musicViewModel.isMediaScanning.value &&
+            appSettings.appMode.value != "STREAMING" &&
+            hasStoragePermission()
+        ) {
             onShowMediaScanLoaderChange(true)
-            musicViewModel.refreshLibrary(showMediaScanLoader = false)
+            musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "onboarding_complete")
         }
     }
     

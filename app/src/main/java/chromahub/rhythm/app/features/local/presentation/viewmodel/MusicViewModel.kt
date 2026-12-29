@@ -366,6 +366,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     
     // Scan job for cancellation support
     private var scanJob: Job? = null
+    private val scanGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    private var postScanArtworkJob: Job? = null
+    private var postScanMetadataJob: Job? = null
+    private var postScanEmbeddedArtJob: Job? = null
 
     private var mediaStoreObserverRegisteredTimeMs = 0L
 
@@ -1368,8 +1372,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 // Trigger when any filter or scan mode changes
                 Unit
             }.collect {
-                // Wait for initialization to complete before refreshing
-                if (_isInitialized.value) {
+                // Wait for initialization, onboarding completion, and audio permission before refreshing
+                val context = getApplication<Application>()
+                val hasAudioPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.READ_MEDIA_AUDIO
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                } else {
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.READ_EXTERNAL_STORAGE
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                }
+                if (_isInitialized.value && appSettings.onboardingCompleted.value && hasAudioPermission) {
                     val mode = appSettings.mediaScanMode.value
                     val hasWhitelist = appSettings.whitelistedFolders.value.isNotEmpty() ||
                         appSettings.whitelistedSongs.value.isNotEmpty()
@@ -2559,35 +2575,42 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshLibrary(showMediaScanLoader: Boolean = true, fullRescanReason: String? = null) {
         mediaScanNotificationSequence += 1
         val notificationSequence = mediaScanNotificationSequence
+        val generation = scanGeneration.incrementAndGet()
         armLibrarySetupCompletionNotification()
 
-        // Cancel any existing scan
+        // Cancel any existing scan and stale detached post-scan tasks immediately.
         val previousScan = scanJob
         previousScan?.cancel()
-        
+        postScanArtworkJob?.cancel()
+        postScanMetadataJob?.cancel()
+        postScanEmbeddedArtJob?.cancel()
+
+        // Mark refreshing synchronously so callers immediately see an active scan
+        // and cannot fire overlapping duplicate refreshes (e.g. Quick Setup -> PermissionHandler).
+        _isLibraryRefreshing.value = true
+        if (showMediaScanLoader) {
+            _isMediaScanning.value = true
+            _isInitialized.value = false
+        }
+        if (fullRescanReason != null) {
+            appSettings.requestFullMediaRescanOnNextLaunch(reason = fullRescanReason)
+        }
+
         scanJob = viewModelScope.launch {
             previousScan?.join()
-            if (fullRescanReason != null) {
-                appSettings.requestFullMediaRescanOnNextLaunch(reason = fullRescanReason)
+            if (scanGeneration.get() != generation) {
+                return@launch
             }
-            Log.d(TAG, "Starting library refresh...")
+            Log.d(TAG, "Starting library refresh (gen=$generation, fullRescan=${fullRescanReason != null})...")
             val previousSongCount = _songs.value.size
             var refreshCompletedSuccessfully = false
             var refreshCancelled = false
 
-            _isMediaScanning.value = showMediaScanLoader // Only show full-screen loader when requested
-            _isLibraryRefreshing.value = true // Always set for pull-to-refresh tracking
-            if (showMediaScanLoader) {
-                // Only a full-screen scan should hide the app behind the initialization
-                // loader; pull-to-refresh and background rescans keep the app visible.
-                _isInitialized.value = false
-            }
             _isGenreDetectionComplete.value = false // Reset genre detection state
             appSettings.setEmbeddedArtworkExtractionCompleted(false)
-            // Don't reset _isGenreDetectionRunning to allow proper concurrency check
 
             startMediaScanProgressNotifications(notificationSequence)
-            
+
             val startTime = System.currentTimeMillis()
 
             try {
@@ -2600,6 +2623,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     forceFullRescan = fullRescanReason != null,
                 )
 
+                if (scanGeneration.get() != generation) {
+                    refreshCancelled = true
+                    return@launch
+                }
+
                 // Update StateFlows with the fresh data
                 _songs.value = freshSongs
                 _albums.value = freshAlbums
@@ -2609,13 +2637,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 if (appSettings.defaultPlaylistsEnabled.value) {
                     populateDefaultPlaylistsSafely()
                 }
-                
+
                 // Always preserve unresolved/missing playlist entries during library refreshes so that
                 // adding new songs to music folders or asynchronous filter updates never prunes playlist tracks.
                 refreshPlaylists(preserveMissingSongs = true)
 
-                // Re-fetch artwork from internet for newly added/updated items (but don't block completion)
-                launch { 
+                val duration = System.currentTimeMillis() - startTime
+                appSettings.setLastScanTimestamp(System.currentTimeMillis())
+                appSettings.setLastScanDuration(duration)
+                appSettings.setInitialMediaScanCompleted(true)
+
+                Log.d(TAG, "Library refresh complete. Loaded ${_songs.value.size} songs, ${_albums.value.size} albums, ${_artists.value.size} artists in ${duration}ms")
+                refreshCompletedSuccessfully = true
+
+                // Launch slow post-scan enrichment on detached jobs so they never hold scanJob
+                // or the pull-to-refresh indicator open.
+                postScanArtworkJob = viewModelScope.launch {
                     try {
                         val context = getApplication<Application>()
                         val hasMissingArtists = _artists.value.any { it.artworkUri == null }
@@ -2626,7 +2663,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         val hasMissingSongs = _songs.value.any { it.artworkUri == null }
-                        
+
                         val artistSource3 = appSettings.artistArtworkSource.value
                         val isArtistRemoteAllowed3 = (artistSource3 == chromahub.rhythm.app.shared.data.model.ArtistArtworkSource.PREFER_LOCAL_THEN_API ||
                             artistSource3 == chromahub.rhythm.app.shared.data.model.ArtistArtworkSource.API_ONLY) &&
@@ -2644,31 +2681,35 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             Log.d(TAG, "Library rescan artwork fetch skipped (restricted=$isMeteredOrRestricted, fetchArtists=$shouldFetchArtists, fetchAlbums=$shouldFetchAlbumsAndSongs)")
                         }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.w(TAG, "Artwork fetching failed but continuing with library refresh", e)
                     } finally {
-                        _isFetchingArtwork.value = false
-                    }
-                }
-                
-                // Note: Genre detection is handled by the initial load, no need to restart here
-                
-                // Restart background audio metadata extraction
-                launch {
-                    _isExtractingMetadata.value = true
-                    try {
-                        delay(3000) // Wait 3 seconds before starting metadata extraction
-                        extractAudioMetadataInBackground()
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error restarting background audio metadata extraction", e)
-                    } finally {
-                        _isExtractingMetadata.value = false
+                        if (scanGeneration.get() == generation) {
+                            _isFetchingArtwork.value = false
+                        }
                     }
                 }
 
-                // Trigger background embedded album art extraction for new/updated songs
+                postScanMetadataJob = viewModelScope.launch {
+                    _isExtractingMetadata.value = true
+                    try {
+                        delay(3000)
+                        extractAudioMetadataInBackground()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error restarting background audio metadata extraction", e)
+                    } finally {
+                        if (scanGeneration.get() == generation) {
+                            _isExtractingMetadata.value = false
+                        }
+                    }
+                }
+
                 if (appSettings.preferSongArtwork.value) {
-                    launch(Dispatchers.IO) {
+                    postScanEmbeddedArtJob = viewModelScope.launch(Dispatchers.IO) {
                         try {
                             delay(1200)
                             val currentSongs = _songs.value
@@ -2678,40 +2719,38 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 !repository.isEmbeddedArtworkCacheUri(song.artworkUri) ||
                                 !repository.hasArtworkMatchingLossless(song, losslessArtwork)
                             }
-                            if (songsNeedingExtraction > 0) {
+                            if (songsNeedingExtraction > 0 && scanGeneration.get() == generation) {
                                 Log.d(TAG, "Starting post-refresh background embedded artwork extraction for $songsNeedingExtraction songs")
                                 val updatedSongs = repository.extractEmbeddedArtworkForSongs(currentSongs, losslessArtwork)
-                                repository.updateAndPersistSongs(updatedSongs)
-                                val freshAlbums = repository.loadAlbums()
-                                val freshArtists = repository.loadArtists()
-                                withContext(Dispatchers.Main) {
-                                    _songs.value = updatedSongs
-                                    _albums.value = freshAlbums
-                                    _artists.value = freshArtists
+                                if (scanGeneration.get() == generation) {
+                                    repository.updateAndPersistSongs(updatedSongs)
+                                    val freshAlbums = repository.loadAlbums()
+                                    val freshArtists = repository.loadArtists()
+                                    withContext(Dispatchers.Main) {
+                                        if (scanGeneration.get() == generation) {
+                                            _songs.value = updatedSongs
+                                            _albums.value = freshAlbums
+                                            _artists.value = freshArtists
+                                        }
+                                    }
+                                    appSettings.setEmbeddedArtworkExtractionLosslessStatus(losslessArtwork)
+                                    appSettings.setEmbeddedArtworkExtractionCompleted(true)
                                 }
-                                appSettings.setEmbeddedArtworkExtractionLosslessStatus(losslessArtwork)
-                                appSettings.setEmbeddedArtworkExtractionCompleted(true)
                             }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.e(TAG, "Error in post-refresh embedded artwork extraction", e)
                         }
                     }
                 }
-
-                val duration = System.currentTimeMillis() - startTime
-                appSettings.setLastScanTimestamp(System.currentTimeMillis())
-                appSettings.setLastScanDuration(duration)
-                
-                Log.d(TAG, "Library refresh complete. Loaded ${_songs.value.size} songs, ${_albums.value.size} albums, ${_artists.value.size} artists in ${duration}ms")
-                refreshCompletedSuccessfully = true
             } catch (e: kotlinx.coroutines.CancellationException) {
-                Log.d(TAG, "Library refresh cancelled by user")
+                Log.d(TAG, "Library refresh cancelled (gen=$generation)")
                 refreshCancelled = true
-                throw e // Re-throw to allow proper cancellation
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error during library refresh", e)
-                // Ensure we still have some data even if refresh fails
-                if (_songs.value.isEmpty()) {
+                if (_songs.value.isEmpty() && scanGeneration.get() == generation) {
                     try {
                         _songs.value = repository.loadSongs(
                             forceRefresh = true,
@@ -2726,83 +2765,84 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } finally {
-                stopMediaScanProgressNotifications()
-                _isInitialized.value = true // Mark as initialized again
-                _isMediaScanning.value = false // Hide media scan loader
-                _isLibraryRefreshing.value = false // Reset pull-to-refresh state
-                
-                // Process pending restore if queued
-                val queued = pendingRestore
-                if (queued != null) {
-                    pendingRestore = null
-                    Log.d(TAG, "Executing queued restore operation...")
-                    val success = repository.backupRestoreManager.restoreFromBackupPayload(
-                        queued.backupJson,
-                        queued.sections,
-                        queued.passphrase
-                    )
-                    if (success) {
-                        reloadPlaylistsFromSettings()
+                if (scanGeneration.get() == generation) {
+                    stopMediaScanProgressNotifications()
+                    _isInitialized.value = true
+                    _isMediaScanning.value = false
+                    _isLibraryRefreshing.value = false
+
+                    // Process pending restore if queued
+                    val queued = pendingRestore
+                    if (queued != null) {
+                        pendingRestore = null
+                        Log.d(TAG, "Executing queued restore operation...")
+                        val success = repository.backupRestoreManager.restoreFromBackupPayload(
+                            queued.backupJson,
+                            queued.sections,
+                            queued.passphrase
+                        )
+                        if (success) {
+                            reloadPlaylistsFromSettings()
+                        }
+                        queued.onResult(success)
                     }
-                    queued.onResult(success)
-                }
-                
-                // Ensure MediaScanLoader doesn't get stuck by dispatching a completion event
-                // This is a safety measure for cases where the StateFlow updates might not trigger UI properly
-                try {
-                    delay(1000) // Give UI time to process the state changes
-                } catch (_: kotlinx.coroutines.CancellationException) {
-                    // Keep cleanup deterministic even when the refresh coroutine is cancelled.
-                }
-                Log.d(TAG, "Media scanning state cleared - final state: ${_songs.value.size} songs, ${_albums.value.size} albums, ${_artists.value.size} artists")
 
-                if (!refreshCompletedSuccessfully) {
-                    disarmLibrarySetupCompletionNotification()
-                }
+                    Log.d(TAG, "Media scanning state cleared - final state: ${_songs.value.size} songs, ${_albums.value.size} albums, ${_artists.value.size} artists")
 
-                if (notificationSequence == mediaScanNotificationSequence) {
-                    val context = getApplication<Application>()
-                    when {
-                        refreshCompletedSuccessfully -> {
-                            showOperationResultNotification(
-                                notificationId = MEDIA_SCAN_NOTIFICATION_ID,
-                                title = context.getString(R.string.notification_media_scan_title),
-                                content = context.getString(R.string.notification_media_scan_complete_pending_setup),
-                                isError = false
-                            )
-                        }
+                    if (!refreshCompletedSuccessfully) {
+                        disarmLibrarySetupCompletionNotification()
+                    }
 
-                        refreshCancelled -> {
-                            showOperationResultNotification(
-                                notificationId = MEDIA_SCAN_NOTIFICATION_ID,
-                                title = context.getString(R.string.notification_media_scan_title),
-                                content = context.getString(R.string.notification_media_scan_cancelled),
-                                isError = false,
-                                autoDismissMs = 3000L
-                            )
-                        }
+                    if (notificationSequence == mediaScanNotificationSequence) {
+                        val context = getApplication<Application>()
+                        when {
+                            refreshCompletedSuccessfully -> {
+                                showOperationResultNotification(
+                                    notificationId = MEDIA_SCAN_NOTIFICATION_ID,
+                                    title = context.getString(R.string.notification_media_scan_title),
+                                    content = context.getString(R.string.notification_media_scan_complete_pending_setup),
+                                    isError = false
+                                )
+                            }
 
-                        else -> {
-                            showOperationResultNotification(
-                                notificationId = MEDIA_SCAN_NOTIFICATION_ID,
-                                title = context.getString(R.string.notification_media_scan_title),
-                                content = context.getString(R.string.notification_media_scan_failed),
-                                isError = true,
-                                autoDismissMs = 8000L
-                            )
+                            refreshCancelled -> {
+                                showOperationResultNotification(
+                                    notificationId = MEDIA_SCAN_NOTIFICATION_ID,
+                                    title = context.getString(R.string.notification_media_scan_title),
+                                    content = context.getString(R.string.notification_media_scan_cancelled),
+                                    isError = false,
+                                    autoDismissMs = 3000L
+                                )
+                            }
+
+                            else -> {
+                                showOperationResultNotification(
+                                    notificationId = MEDIA_SCAN_NOTIFICATION_ID,
+                                    title = context.getString(R.string.notification_media_scan_title),
+                                    content = context.getString(R.string.notification_media_scan_failed),
+                                    isError = true,
+                                    autoDismissMs = 8000L
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
-    
+
     /**
      * Cancel ongoing scan operation
      */
     fun cancelScan() {
         Log.d(TAG, "Cancelling scan...")
+        scanGeneration.incrementAndGet()
         scanJob?.cancel()
+        postScanArtworkJob?.cancel()
+        postScanMetadataJob?.cancel()
+        postScanEmbeddedArtJob?.cancel()
+        _isFetchingArtwork.value = false
+        _isExtractingMetadata.value = false
         disarmLibrarySetupCompletionNotification()
         stopMediaScanProgressNotifications()
         _isMediaScanning.value = false

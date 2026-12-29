@@ -364,4 +364,81 @@ class ArtistSeparatorTest {
             ArtistSeparator.splitArtistNames("Björk with Rosalía", tokens, true)
         )
     }
+
+    @Test
+    fun splitCollaborationArtists_splitsCommonCollaborations() {
+        assertEquals(
+            listOf("Doja Cat", "The Weeknd"),
+            ArtistSeparator.splitCollaborationArtists("Doja Cat, The Weeknd")
+        )
+        assertEquals(
+            listOf("Artist A", "Artist B"),
+            ArtistSeparator.splitCollaborationArtists("Artist A & Artist B")
+        )
+        assertEquals(
+            listOf("Artist A", "Artist B"),
+            ArtistSeparator.splitCollaborationArtists("Artist A feat. Artist B")
+        )
+        assertEquals(
+            listOf("Artist A", "Artist B", "Artist C"),
+            ArtistSeparator.splitCollaborationArtists("Artist A (ft. Artist B, Artist C)")
+        )
+        assertEquals(
+            listOf("Daft Punk", "Pharrell Williams"),
+            ArtistSeparator.splitCollaborationArtists("Daft Punk x Pharrell Williams")
+        )
+        assertEquals(
+            listOf("Phoenix"),
+            ArtistSeparator.splitCollaborationArtists("Phoenix")
+        )
+        assertEquals(
+            listOf("The xx"),
+            ArtistSeparator.splitCollaborationArtists("The xx")
+        )
+    }
+
+    @Test
+    fun splitCollaborationArtists_protectsCanonicalArtistAndBandNames() {
+        assertEquals(
+            listOf("Tyler, The Creator", "Kali Uchis"),
+            ArtistSeparator.splitCollaborationArtists("Tyler, The Creator, Kali Uchis")
+        )
+        assertEquals(
+            listOf("AC/DC"),
+            ArtistSeparator.splitCollaborationArtists("AC/DC")
+        )
+        assertEquals(
+            listOf("Florence + The Machine"),
+            ArtistSeparator.splitCollaborationArtists("Florence + The Machine")
+        )
+        assertEquals(
+            listOf("Simon & Garfunkel"),
+            ArtistSeparator.splitCollaborationArtists("Simon & Garfunkel")
+        )
+        assertEquals(
+            listOf("Earth, Wind & Fire"),
+            ArtistSeparator.splitCollaborationArtists("Earth, Wind & Fire")
+        )
+        assertEquals(
+            listOf("+44"),
+            ArtistSeparator.splitCollaborationArtists("+44")
+        )
+        assertEquals(
+            listOf("AC/DC", "Brian Johnson"),
+            ArtistSeparator.splitCollaborationArtists("AC/DC feat. Brian Johnson")
+        )
+    }
+
+    @Test
+    fun findCollaborationArtistSpans_returnsExactCharacterRanges() {
+        val raw = "Tyler, The Creator, Kali Uchis (feat. Doja Cat & The Weeknd)"
+        val spans = ArtistSeparator.findCollaborationArtistSpans(raw)
+        assertEquals(
+            listOf("Tyler, The Creator", "Kali Uchis", "Doja Cat", "The Weeknd"),
+            spans.map { it.name }
+        )
+        spans.forEach { span ->
+            assertEquals(span.name, raw.substring(span.start, span.end))
+        }
+    }
 }

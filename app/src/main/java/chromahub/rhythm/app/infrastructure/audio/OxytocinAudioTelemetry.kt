@@ -1180,9 +1180,17 @@ fun rememberBpmGlowPulse(
             val useClockFallback = (nowNs - lastPcmActiveNs) > 350_000_000L
 
             val target = if (!useClockFallback) {
-                val transient = snap.beatPulse.coerceIn(0f, 1f).toDouble().pow(0.62).toFloat()
-                val energyLift = (snap.overallEnergy * 0.18f).coerceIn(0f, 0.16f)
-                (0.05f + transient * 0.89f + energyLift).coerceIn(0.05f, 1f)
+                val transient = snap.beatPulse.coerceIn(0f, 1f).toDouble().pow(0.72).toFloat()
+                val subBass = snap.zoneEnergies.getOrElse(1) { 0f }
+                val kickDrums = snap.zoneEnergies.getOrElse(2) { 0f }
+                val bassHit = maxOf(kickDrums * 1.15f, subBass * 1.05f)
+                    .coerceIn(0f, 1f)
+                    .toDouble()
+                    .pow(0.82)
+                    .toFloat()
+                val hit = maxOf(transient, bassHit)
+                val energyLift = (snap.overallEnergy * 0.28f).coerceIn(0f, 0.22f)
+                (0.06f + hit * 0.78f + energyLift).coerceIn(0.06f, 1f)
             } else {
                 val realBpm = snap.estimatedBpm.takeIf { it in 60f..195f }
                 if (realBpm != null) {
@@ -1192,17 +1200,18 @@ fun rememberBpmGlowPulse(
                     } else {
                         exp(-(phase - 0.065) * 5.6).toFloat()
                     }
-                    (0.05f + wave * 0.86f).coerceIn(0.05f, 1f)
+                    (0.12f + wave * 0.76f).coerceIn(0.12f, 1f)
                 } else {
                     // Calm breathing aura when audio offload bypasses PCM and track has no BPM yet
                     phase = (phase + dtSec * 0.34) % 1.0
                     val breathe = 0.5f + 0.5f * kotlin.math.sin(phase * 2.0 * PI).toFloat()
-                    0.08f + breathe * 0.20f
+                    0.18f + breathe * 0.26f
                 }
             }
 
-            val lerpRate = if (target > smoothed) 0.68f else 0.14f
-            smoothed += (target - smoothed) * lerpRate
+            val tau = if (target > smoothed) 0.038 else 0.24
+            val alphaStep = (1.0 - exp(-dtSec / tau)).toFloat().coerceIn(0.02f, 0.92f)
+            smoothed += (target - smoothed) * alphaStep
             pulseState.floatValue = smoothed.coerceIn(0f, 1f)
         }
     }

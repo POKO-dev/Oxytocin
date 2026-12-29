@@ -27,12 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.shared.data.model.AppSettings
+import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
+import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientStops
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinGlassSheen
+import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import kotlin.random.Random
 
 /**
@@ -91,28 +99,51 @@ fun M3Placeholder(
     }
     
     val palette = chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens.palette()
-    val containerColor = getColorForName(name, palette.fillCard, palette.isDark)
+    val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
+    val baseTone = getColorForName(name, palette.fillCard, palette.isDark)
+    val topTone = androidx.compose.ui.graphics.lerp(
+        baseTone,
+        if (palette.isDark) Color.White else Color.Black,
+        if (palette.isDark) 0.08f else 0.04f,
+    )
+    val bottomTone = androidx.compose.ui.graphics.lerp(
+        baseTone,
+        Color.Black,
+        if (palette.isDark) 0.22f else 0.06f,
+    )
+    val resolvedIconTint = if (hdr.uiHdrActive) {
+        palette.mutedForeground.copy(alpha = 0.78f).toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
+    } else palette.mutedForeground.copy(alpha = 0.76f)
 
-    Surface(
-        modifier = modifier.aspectRatio(1f),
-        shape = finalShape,
-        color = containerColor,
-        tonalElevation = 0.dp
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            val minDim = minOf(maxWidth, maxHeight)
-            val iconSize = (minDim * 0.42f).coerceIn(28.dp, 96.dp)
-
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-                tint = palette.mutedForeground.copy(alpha = 0.72f)
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(finalShape)
+            .background(
+                brush = Brush.verticalGradient(
+                    colorStops = hdrGradientStops(
+                        0f to topTone,
+                        0.55f to baseTone,
+                        1f to bottomTone,
+                    )
+                ),
+                shape = finalShape,
             )
-        }
+            .oxytocinGlassSheen(
+                shape = finalShape,
+                subtle = true,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val minDim = minOf(maxWidth, maxHeight)
+        val iconSize = (minDim * 0.40f).coerceIn(26.dp, 88.dp)
+
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            tint = resolvedIconTint,
+        )
     }
 }
 

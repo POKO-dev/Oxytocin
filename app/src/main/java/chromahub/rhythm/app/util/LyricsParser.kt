@@ -466,10 +466,10 @@ object LyricsParser {
                 val resolvedVoiceTag = voiceTag ?: mainLine.speaker.toVoiceTag()
                 LyricLine(
                     timestamp = start.toLong(),
-                    text = cleanedText,
+                    text = RhythmLyricsParser.decodeLyricsEntities(cleanedText),
                     voiceTag = resolvedVoiceTag,
-                    translation = translation,
-                    romanization = romanization,
+                    translation = translation?.let(RhythmLyricsParser::decodeLyricsEntities),
+                    romanization = romanization?.let(RhythmLyricsParser::decodeLyricsEntities),
                     endTime = if (mainLine.end > 0uL && !mainLine.endIsImplicit) mainLine.end.toLong() else null
                 )
             }.sortedBy { it.timestamp }
@@ -591,14 +591,14 @@ object LyricsParser {
                         false
                     }
                     EnhancedWord(
-                        text = trimmedText,
+                        text = RhythmLyricsParser.decodeLyricsEntities(trimmedText),
                         timestamp = word.begin.toLong(),
                         endtime = (word.endInclusive ?: word.begin).toLong(),
                         isPart = isPart
                     )
                 } ?: listOf(
                     EnhancedWord(
-                        text = mainLine.text,
+                        text = RhythmLyricsParser.decodeLyricsEntities(mainLine.text),
                         timestamp = mainLine.start.toLong(),
                         endtime = mainLine.end.toLong(),
                         isPart = false
@@ -608,8 +608,8 @@ object LyricsParser {
                     words = enhancedWords,
                     lineTimestamp = mainLine.start.toLong(),
                     lineEndtime = mainLine.end.toLong(),
-                    translation = translation,
-                    romanization = romanization,
+                    translation = translation?.let(RhythmLyricsParser::decodeLyricsEntities),
+                    romanization = romanization?.let(RhythmLyricsParser::decodeLyricsEntities),
                     voiceTag = mainLine.speaker.toVoiceTag(),
                     background = mainLine.speaker?.isBackground == true
                 )

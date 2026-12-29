@@ -403,22 +403,17 @@ class MusicRepository(context: Context) {
         val albumArtistRelationships = mutableListOf<SongArtistEntity>()
         val trackArtistRelationships = mutableListOf<SongArtistEntity>()
 
-        // Read artist separator settings once
         val appSettings = AppSettings.getInstance(context)
         val artistSeparatorEnabled = appSettings.artistSeparatorEnabled.value
-        val preloadedCharDelimiters: List<String> = if (artistSeparatorEnabled) {
-            chromahub.rhythm.app.util.ArtistSeparator.parseDelimiters(appSettings.artistSeparatorDelimiters.value)
-        } else {
-            emptyList()
-        }
+        val delimitersStr = appSettings.artistSeparatorDelimiters.value
 
         for (song in songs) {
             // For groupByAlbumArtist = true
             val explicitAlbumArtist = song.albumArtist?.trim().orEmpty()
             val albumArtistNames = if (explicitAlbumArtist.isNotBlank() && !explicitAlbumArtist.equals("<unknown>", ignoreCase = true)) {
-                splitArtistNames(explicitAlbumArtist, preloadedCharDelimiters)
+                chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(explicitAlbumArtist, delimitersStr, artistSeparatorEnabled)
             } else {
-                splitArtistNames(song.artist, preloadedCharDelimiters)
+                chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(song.artist, delimitersStr, artistSeparatorEnabled)
             }
             for (artistName in albumArtistNames) {
                 val cleanName = artistName.trim()
@@ -427,8 +422,8 @@ class MusicRepository(context: Context) {
                 }
             }
 
-            // For groupByAlbumArtist = false (split track artists)
-            val trackArtistNames = splitArtistNames(song.artist, preloadedCharDelimiters)
+            // For groupByAlbumArtist = false (split collaboration track artists)
+            val trackArtistNames = chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(song.artist, delimitersStr, artistSeparatorEnabled)
             for (artistName in trackArtistNames) {
                 val cleanName = artistName.trim()
                 if (cleanName.isNotBlank() && !cleanName.equals("<unknown>", ignoreCase = true)) {
@@ -2052,7 +2047,7 @@ class MusicRepository(context: Context) {
     private suspend fun refreshArtistRelationshipsIfNeeded(appSettings: AppSettings) {
         val artistSeparatorEnabled = appSettings.artistSeparatorEnabled.value
         val delimiters = if (artistSeparatorEnabled) appSettings.artistSeparatorDelimiters.value else ""
-        val configKey = "$artistSeparatorEnabled|$delimiters"
+        val configKey = "v2|$artistSeparatorEnabled|$delimiters"
 
         if (configKey == cachedArtistSplitConfig) {
             return
@@ -2115,11 +2110,7 @@ class MusicRepository(context: Context) {
     private fun buildArtistsFromSongsDirectly(songs: List<Song>, groupByAlbumArtist: Boolean): List<Artist> {
         val appSettings = AppSettings.getInstance(context)
         val artistSeparatorEnabled = appSettings.artistSeparatorEnabled.value
-        val charDelimiters: List<String> = if (artistSeparatorEnabled) {
-            chromahub.rhythm.app.util.ArtistSeparator.parseDelimiters(appSettings.artistSeparatorDelimiters.value)
-        } else {
-            emptyList()
-        }
+        val delimitersStr = appSettings.artistSeparatorDelimiters.value
 
         val artistTrackCounts = mutableMapOf<String, Int>()
         val artistAlbums = mutableMapOf<String, MutableSet<String>>()
@@ -2136,7 +2127,11 @@ class MusicRepository(context: Context) {
                 song.artist
             }
 
-            val artistNames = splitArtistNames(rawArtist, charDelimiters)
+            val artistNames = chromahub.rhythm.app.util.ArtistSeparator.splitCollaborationArtists(
+                artistString = rawArtist,
+                userDelimiters = delimitersStr,
+                separatorEnabled = artistSeparatorEnabled,
+            )
             val albumName = song.album.takeIf { it.isNotBlank() && !it.equals("Unknown Album", ignoreCase = true) }
 
             for (artistName in artistNames) {
@@ -2612,15 +2607,8 @@ class MusicRepository(context: Context) {
                         )
                     ) {
                         Log.d(TAG, "Skipping unknown/blank artist name")
-                        val placeholderUri =
-                            chromahub.rhythm.app.util.ImageUtils.generatePlaceholderImage(
-                                name = "Unknown Artist",
-                                size = 500,
-                                cacheDir = context.cacheDir
-                            )
-                        artistImageCache[artist.name] = placeholderUri
                         placeholderArtists.add(artist.id)
-                        updatedArtists.add(artist.copy(artworkUri = placeholderUri))
+                        updatedArtists.add(artist.copy(artworkUri = null))
                         continue
                     }
 
@@ -2752,35 +2740,17 @@ class MusicRepository(context: Context) {
                         }
                     }
 
-                    // If we get here, generate a placeholder image
-                    Log.d(TAG, "Generating placeholder for artist: ${artist.name}")
-                    val placeholderUri =
-                        chromahub.rhythm.app.util.ImageUtils.generatePlaceholderImage(
-                            name = artist.name,
-                            size = 500,
-                            cacheDir = context.cacheDir
-                        )
-                    artistImageCache[artist.name] = placeholderUri
+                    // No online image found; leave artworkUri null so UI uses album/song fallback or Oxytocin placeholder
+                    Log.d(TAG, "No image found for artist: ${artist.name}; leaving artworkUri null")
                     negativeArtistImageCache.add(artist.name.lowercase().trim())
                     placeholderArtists.add(artist.id)
-                    updatedArtists.add(artist.copy(artworkUri = placeholderUri))
+                    updatedArtists.add(artist.copy(artworkUri = null))
 
                 } catch (e: Exception) {
                     Log.e(TAG, "Error fetching artist image for ${artist.name}", e)
                     negativeArtistImageCache.add(artist.name.lowercase().trim())
-                    try {
-                        val placeholderUri =
-                            chromahub.rhythm.app.util.ImageUtils.generatePlaceholderImage(
-                                name = artist.name,
-                                size = 500,
-                                cacheDir = context.cacheDir
-                            )
-                        placeholderArtists.add(artist.id)
-                        updatedArtists.add(artist.copy(artworkUri = placeholderUri))
-                    } catch (e2: Exception) {
-                        Log.e(TAG, "Error generating placeholder for ${artist.name}", e2)
-                        updatedArtists.add(artist)
-                    }
+                    placeholderArtists.add(artist.id)
+                    updatedArtists.add(artist.copy(artworkUri = null))
                 }
             }
 
@@ -5451,13 +5421,6 @@ class MusicRepository(context: Context) {
                     continue
                 }
 
-                // Generate a custom placeholder image based on album name
-                val placeholderUri = chromahub.rhythm.app.util.ImageUtils.generatePlaceholderImage(
-                    name = album.title,
-                    size = 500,
-                    cacheDir = context.cacheDir
-                )
-
                 // Add delay to avoid rate limiting
                 delay(500)
 
@@ -5555,43 +5518,29 @@ class MusicRepository(context: Context) {
                         Log.w(TAG, "YTMusic fallback failed for album ${album.title}: ${e.message}")
                     }
 
-                    // If YTMusic didn't find anything, use placeholder
+                    // If YTMusic didn't find anything, leave artworkUri null so UI uses Oxytocin placeholder
                     if (!foundAlbumArt) {
                         Log.d(
                             TAG,
-                            "No valid image found for album: ${album.title}, using generated placeholder"
+                            "No valid image found for album: ${album.title}; leaving artworkUri null"
                         )
-                        albumImageCache[cacheKey] = placeholderUri
                         negativeAlbumImageCache.add(normalizedAlbumKey)
-                        updatedAlbums.add(album.copy(artworkUri = placeholderUri))
+                        updatedAlbums.add(album.copy(artworkUri = null))
                     }
                 } else {
-                    // YTMusic is disabled, use placeholder
+                    // YTMusic is disabled; leave artworkUri null so UI uses Oxytocin placeholder
                     Log.d(
                         TAG,
-                        "No valid image found for album: ${album.title}, using generated placeholder"
+                        "No valid image found for album: ${album.title}; leaving artworkUri null"
                     )
-                    albumImageCache[cacheKey] = placeholderUri
                     negativeAlbumImageCache.add(normalizedAlbumKey)
-                    updatedAlbums.add(album.copy(artworkUri = placeholderUri))
+                    updatedAlbums.add(album.copy(artworkUri = null))
                 }
 
             } catch (e: Exception) {
                 Log.e(TAG, "Error fetching album artwork for ${album.title}", e)
                 negativeAlbumImageCache.add(normalizedAlbumKey)
-                // Try to use a generated placeholder
-                try {
-                    val placeholderUri =
-                        chromahub.rhythm.app.util.ImageUtils.generatePlaceholderImage(
-                            name = album.title,
-                            size = 500,
-                            cacheDir = context.cacheDir
-                        )
-                    updatedAlbums.add(album.copy(artworkUri = placeholderUri))
-                } catch (e2: Exception) {
-                    // If even placeholder generation fails, keep the original album without changes
-                    updatedAlbums.add(album)
-                }
+                updatedAlbums.add(album.copy(artworkUri = null))
             }
         }
 

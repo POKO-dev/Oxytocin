@@ -256,4 +256,10 @@ object ImageUtils {
         while (longest / (sample * 2) >= maxSize) sample *= 2
         return sample
     }
+
+    /** Returns true for legacy locally generated letter/number placeholder artwork PNGs. */
+    fun isGeneratedPlaceholderUri(uri: Uri?): Boolean {
+        val last = uri?.lastPathSegment ?: return false
+        return last.startsWith("placeholder_")
+    }
 }
