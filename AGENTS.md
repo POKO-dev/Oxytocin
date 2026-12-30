@@ -9,7 +9,9 @@ Start here:
 6. Do not commit APKs or build outputs.
 
 ## Git workflow (important)
+- Do all three workstreams (Lyrics, Settings, Setup) in one go, in that order.
 - Work locally only. Do NOT commit or push while implementing.
-- After each workstream, build the side-by-side test APK and stop. Wait for the user to confirm it works on the device.
+- After each workstream, run only the compile check and unit tests. Do NOT build an APK per workstream.
+- Build ONE side-by-side test APK at the very end, after all three are done and compiling. Then stop and wait for the user to test on the device.
 - Only after the user says it passed: commit with a clear message, update `CHANGELOG.md`, and push to `main`.
 - Never tag, and never commit APKs or build output.
