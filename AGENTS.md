@@ -7,3 +7,9 @@ Start here:
 4. Keep the resting UI and existing animations unchanged. Real HDR and Enhanced Textures must be respected everywhere.
 5. Do not tag or release. The user tests APKs first. Use the side-by-side test package recipe from the handoff, and restore `build.gradle.kts` and `strings.xml` afterwards.
 6. Do not commit APKs or build outputs.
+
+## Git workflow (important)
+- Work locally only. Do NOT commit or push while implementing.
+- After each workstream, build the side-by-side test APK and stop. Wait for the user to confirm it works on the device.
+- Only after the user says it passed: commit with a clear message, update `CHANGELOG.md`, and push to `main`.
+- Never tag, and never commit APKs or build output.
