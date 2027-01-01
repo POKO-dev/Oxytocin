@@ -5,6 +5,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinDropdownMenu
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
@@ -21,7 +22,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,7 +89,6 @@ import chromahub.rhythm.app.core.utils.NetworkUtils
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.ArtistChooserBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SongOverflowBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuContent
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuElevation
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuShape
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortOption
 import chromahub.rhythm.app.shared.presentation.components.common.HeaderAction
@@ -1211,20 +1210,12 @@ private fun AlbumListControls(
                 )
             }
 
-            val menuHdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-            val menuRim = run {
-                val base = if (ctrlPalette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-                if (menuHdr.uiHdrActive) base.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN, menuHdr) else base
-            }
-            DropdownMenu(
+            OxytocinDropdownMenu(
                 expanded = showSortMenu,
                 onDismissRequest = onDismissSortMenu,
                 shape = RoundedCornerShape(24.dp),
-                containerColor = ctrlPalette.fallbackSheet,
-                shadowElevation = RhythmSortMenuElevation,
                 modifier = Modifier
                     .widthIn(min = 250.dp)
-                    .border(0.75.dp, menuRim, RoundedCornerShape(24.dp))
                     .padding(6.dp)
             ) {
                 RhythmSortMenuContent(

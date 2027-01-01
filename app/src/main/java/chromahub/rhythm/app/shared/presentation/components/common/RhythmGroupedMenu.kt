@@ -7,6 +7,7 @@ package chromahub.rhythm.app.shared.presentation.components.common
 
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinPopoverChoice
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
 import androidx.compose.ui.platform.LocalView
@@ -56,14 +57,17 @@ fun RhythmGroupedMenuContent(
         for (item in items) {
             val interaction = remember { MutableInteractionSource() }
             val tint = if (item.isDestructive) palette.danger else palette.foreground
+            val shape = RoundedCornerShape(16.dp)
+            val activate = {
+                performInfinityHaptic(view, InfinityHapticKind.TICK)
+                item.onClick()
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(shape)
+                    .oxytocinPopoverChoice(onClick = activate)
                     .infinityPress(interactionSource = interaction, pressedScale = 0.98f)
-                    .clickable(interactionSource = interaction, indication = null) {
-                        performInfinityHaptic(view, InfinityHapticKind.TICK)
-                        item.onClick()
-                    }
+                    .clickable(interactionSource = interaction, indication = null, onClick = activate)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

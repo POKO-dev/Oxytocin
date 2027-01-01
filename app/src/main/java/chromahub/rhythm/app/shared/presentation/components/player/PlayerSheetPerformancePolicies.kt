@@ -59,6 +59,12 @@ object FullPlayerCompositionPolicy {
             (1f - EXPANDED_FADE_START_FRACTION)).coerceIn(0f, 1f)
     }
 
+    internal fun sheetBottomProgress(expansionFraction: Float): Float {
+        // Finish joining the bottom edge when the full-player layer finishes its reveal.
+        val p = (expansionFraction / 0.24f).coerceIn(0f, 1f)
+        return p * (2f - p)
+    }
+
     fun cornerBlendProgress(expansionFraction: Float): Float {
         return ((expansionFraction.coerceIn(0f, 1f) - 0.75f) / 0.25f).coerceIn(0f, 1f)
     }
@@ -148,6 +154,12 @@ object PlayerMorphGeometry {
         return 1f - (1f - x) * (1f - x) * (1f - x)
     }
 
+    internal fun clampOutlineBottom(bottom: Float, top: Float, layerHeight: Float): Float {
+        // Leave up to one pixel for the outline when the shell reaches the layer edge.
+        val minimumBottom = (top + 1f).coerceAtMost(layerHeight)
+        return bottom.coerceIn(minimumBottom, layerHeight)
+    }
+
     /**
      * Interpolates the player container shell smoothly from [collapsed] capsule into [expanded] full screen.
      */
@@ -198,11 +210,5 @@ object PlayerMorphGeometry {
             cornerRadiusPx = cornerPx,
             overlayAlpha = dissolve,
         )
-    }
-
-    /** Bell-shaped travel specular rim alpha peaking mid-flight and vanishing at rest (0f and 1f). */
-    fun computeTravelRimAlpha(fraction: Float): Float {
-        val p = fraction.coerceIn(0f, 1f)
-        return kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
     }
 }

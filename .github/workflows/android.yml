@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the signed main build as the next official release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -28,6 +33,10 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Check manual publication ref
+      if: ${{ inputs.publish_release == true }}
+      run: test "$GITHUB_REF" = "refs/heads/main"
+
     - name: Create private.properties for build
       env:
         PRIVATE_PROPERTIES: ${{ secrets.PRIVATE_PROPERTIES }}
@@ -44,7 +53,7 @@ jobs:
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+        REQUIRE_PRODUCTION_SIGNING: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && 'true' || 'false' }}
       run: |
         if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
           mkdir -p .config
@@ -56,8 +65,8 @@ jobs:
         key_password=$KEY_PASSWORD
         EOF
           echo "Release keystore configured."
-        elif [ "$IS_RELEASE_TAG" = "true" ]; then
-          echo "::error::Official release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are required for release tag ${GITHUB_REF_NAME}."
+        elif [ "$REQUIRE_PRODUCTION_SIGNING" = "true" ]; then
+          echo "::error::Official release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are required for an official release."
           exit 1
         else
           echo "No complete keystore secrets found; using local fallback signing for non-tag build."
@@ -74,7 +83,7 @@ jobs:
       if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
       env:
         APPLE_MUSIC_FALLBACK_TOKEN: ${{ secrets.APPLE_MUSIC_FALLBACK_TOKEN }}
-        REQUIRE_RELEASE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+        REQUIRE_RELEASE_SIGNING: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && 'true' || 'false' }}
         CI: "true"
       run: ./gradlew assembleGithubRelease --build-cache
 
@@ -85,7 +94,7 @@ jobs:
     - name: Verify official release APKs
       if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
       env:
-        IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+        REQUIRE_PRODUCTION_SIGNING: ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true) && 'true' || 'false' }}
       run: |
         set -euo pipefail
         SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -95,6 +104,15 @@ jobs:
         EXPECTED_VERSION_CODE="$(grep -E 'versionCode = overrideVersionCode \?: [0-9]+' app/build.gradle.kts | grep -oE '[0-9]+$' | head -n 1)"
         if [ -z "$EXPECTED_VERSION_CODE" ]; then
           echo "::error::Could not parse expected versionCode from app/build.gradle.kts"
+          exit 1
+        fi
+        EXPECTED_VERSION_NAME="$(sed -nE 's/^ +versionName = overrideVersionName \?: "([^"]+)"$/\1/p' app/build.gradle.kts)"
+        if [ -z "$EXPECTED_VERSION_NAME" ]; then
+          echo "::error::Could not parse expected versionName from app/build.gradle.kts"
+          exit 1
+        fi
+        if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v${EXPECTED_VERSION_NAME}" ]]; then
+          echo "::error::Release tag does not match the app version"
           exit 1
         fi
         shopt -s nullglob
@@ -114,6 +132,10 @@ jobs:
             echo "::error::Unexpected versionCode in ${APK} (expected ${EXPECTED_VERSION_CODE})"
             exit 1
           fi
+          if ! grep -qF "versionName='${EXPECTED_VERSION_NAME}'" <<< "$BADGING"; then
+            echo "::error::Unexpected versionName in ${APK} (expected ${EXPECTED_VERSION_NAME})"
+            exit 1
+          fi
           if grep -q "application-debuggable" <<< "$BADGING"; then
             echo "::error::Debuggable flag enabled in ${APK}"
             exit 1
@@ -123,11 +145,14 @@ jobs:
             echo "::error::testOnly flag enabled in ${APK}"
             exit 1
           fi
-          if [ "$IS_RELEASE_TAG" = "true" ]; then
+          if [ "$REQUIRE_PRODUCTION_SIGNING" = "true" ]; then
             CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
             printf '%s\n' "$CERT_INFO"
-            if grep -qi "CN=Android Debug" <<< "$CERT_INFO"; then
-              echo "::error::${APK} is signed with a debug certificate!"
+            # SHA-256 of the signing certificate in the official v3.1.0 APK.
+            EXPECTED_CERT_SHA256="53945d253a473d55bd43c2b72a31de33700b628e613ad5db2be609ae5a5379ce"
+            CERT_SHA256="$(sed -nE 's/^.*certificate SHA-256 digest: ([[:xdigit:]]+)$/\1/p' <<< "$CERT_INFO")"
+            if [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::${APK} does not use the production release certificate."
               exit 1
             fi
           fi
@@ -152,34 +177,42 @@ jobs:
         retention-days: 30
 
     - name: Publish GitHub Release
-      if: startsWith(github.ref, 'refs/tags/v')
+      if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true }}
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        TAG="${GITHUB_REF_NAME}"
+        set -euo pipefail
+        VERSION="$(sed -nE 's/^ +versionName = overrideVersionName \?: "([^"]+)"$/\1/p' app/build.gradle.kts)"
+        test -n "$VERSION"
+        export TAG="v${VERSION}"
         python3 - <<'PY'
         import os
-        tag = os.environ["GITHUB_REF_NAME"]
-        notes = f"""## Oxytocin {tag}
+        from pathlib import Path
 
-        Welcome to **Oxytocin** — a clean, distraction-free Android music player built for local libraries, hi-res audio, animated artwork, synced lyrics, and immersive listening.
+        tag = os.environ["TAG"]
+        start = f"## {tag.removeprefix('v')}"
+        lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+        try:
+            first = lines.index(start) + 1
+        except ValueError:
+            raise SystemExit(f"Missing release notes for {tag}")
 
-        ### Download
-        - **Most phones (recommended):** `Oxytocin-*-githubRelease-arm64-v8a.apk`
-        - **Universal installer:** `Oxytocin-*-githubRelease.apk`
+        last = next((i for i in range(first, len(lines)) if lines[i].startswith("## ")), len(lines))
+        body = "\n".join(lines[first:last]).strip()
+        if not body:
+            raise SystemExit(f"Empty release notes for {tag}")
 
-        ### What's New in {tag}
-        - **Animated Artwork Stability & Strict HDR UI Only Scope:** Fixed animated covers losing their video surface when tracks change or fall back to secondary streams, and enforced true SDR track selection and decoder tone-mapping when HDR is set to `UI Only` while keeping full HDR fidelity in `Everything`.
-        - **Non-Blocking Audio Telemetry & Lower Idle Overhead:** Moved PCM audio analysis off the playback sink onto a bounded background worker, tightened observer lifetimes to stop unnecessary wakeups while occluded or backgrounded, eliminated per-frame 3D Stage allocations, and paused Stage rendering, hidden Haze passes, and offscreen animated covers when out of view.
-        - **Unified Motion System & Directional Blur:** Rebuilt `InfinityMotion` with consistent tap, reading, dialog, sheet, and page-travel curves, velocity-preserving drag/reversal continuity across the player sheet, mini-player, and dock, Android animation-scale awareness, and directional velocity blur that settles razor-sharp at rest.
-        - **Signature Optical Text Blur & App-Wide Transitions:** Rebuilt `OxytocinBlurAnimatedText` with zero-overlap incoming/outgoing blur handoffs using shared cached blur effects, added album artwork carry transitions into Album Detail with coordinated collapsed top-bar titles, removed remaining bouncy springs, and unified sheet, dialog, popover, and control motion.
-        - **Hardened Release Signing & Verification:** Release tag builds now strictly require the official signing key and automatically verify package identity, version code, non-debuggable/non-testOnly flags, and certificate continuity before publishing.
-        """
-        open("release_notes.md", "w").write("\n".join(line[8:] if line.startswith("        ") else line for line in notes.splitlines()) + "\n")
+        download = (
+            "### Download\n\n"
+            "- **Most phones:** Choose the arm64-v8a APK.\n"
+            "- **Universal installer:** Choose the APK without an architecture suffix.\n\n"
+        )
+        Path("release_notes.md").write_text(download + body + "\n", encoding="utf-8")
         PY
         gh release create "${TAG}" \
           app/build/outputs/apk/github/release/Oxytocin-*-githubRelease-arm64-v8a.apk \
           app/build/outputs/apk/github/release/Oxytocin-*-githubRelease.apk \
+          --target "$GITHUB_SHA" \
           --title "Oxytocin ${TAG}" \
           --notes-file release_notes.md \
           --latest

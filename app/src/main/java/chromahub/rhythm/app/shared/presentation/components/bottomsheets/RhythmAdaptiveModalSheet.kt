@@ -491,7 +491,7 @@ fun RhythmAdaptiveModalSheet(
                             val blurPx = if (!reducedMotion && unsettled > 0.02f) unsettled * 6.dp.toPx() else 0f
                             renderEffect = if (blurPx > 0.25f) {
                                 chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                    .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                    .directional(0f, blurPx, decal = true)
                             } else null
                         }
                         .clickable(
@@ -593,7 +593,7 @@ fun RhythmAdaptiveModalSheet(
                         val blurPx = if (!sheetReducedMotion && unsettled > 0.02f) unsettled * 5.dp.toPx() else 0f
                         renderEffect = if (blurPx > 0.25f) {
                             chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                .directional(0f, blurPx, decal = true)
                         } else null
                     }
             ) {

@@ -573,6 +573,7 @@ class RhythmPlayerEngine(
                 requiresSecureDecoder,
                 requiresTunnelingDecoder
             )
+            if (!appSettings.audioEngineSoftwareEnabled.value) return@MediaCodecSelector defaultDecoders
             val disabled = appSettings.audioEngineDisabledDecoders.value
             val preferHw = appSettings.audioEnginePreferHardware.value
 
@@ -734,6 +735,14 @@ class RhythmPlayerEngine(
                     eventListener,
                     out
                 )
+                val disabledExtensions = appSettings.disabledDecoderExtensions.value
+                out.removeAll { renderer ->
+                    when (renderer) {
+                        is androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer -> "ffmpeg" in disabledExtensions
+                        is androidx.media3.decoder.midi.MidiRenderer -> "midi" in disabledExtensions
+                        else -> false
+                    }
+                }
             }
         }.apply {
             val extensionMode = if (appSettings.decoderExtensionsEnabled.value) {

@@ -19,6 +19,150 @@ import org.junit.Test
 class MochyLyricsEngineTest {
 
     @Test
+    fun pausedShortSeekWaitsForFreshPosition() {
+        var now = 1000L
+        var position = 1200L
+        val clock = OxytocinPlaybackClock({ position }, { false }, nowMs = { now })
+        assertEquals(1200L, clock())
+        clock.snapTo(1300L)
+        now += 16L
+        assertEquals(1300L, clock())
+        now += 120L
+        assertEquals(1300L, clock())
+        position = 1300L
+        now += 16L
+        assertEquals(1300L, clock())
+    }
+
+    @Test
+    fun preservesSameTimestampLrcDuetVoicesAndTheirActiveRange() {
+        val lrc = "[00:01.000]v1: Lead line\n[00:01.000]v2: Second voice\n[00:03.000]v1: Final line"
+        val semantic = chromahub.rhythm.app.util.LrcUtils.parseLyrics(
+            lrc,
+            audioMimeType = null,
+            parserOptions = chromahub.rhythm.app.util.LrcUtils.LrcParserOptions(true, true, null),
+            format = chromahub.rhythm.app.util.LrcUtils.LyricFormat.LRC,
+        ) as chromahub.rhythm.app.util.SemanticLyrics.SyncedLyrics
+        assertTrue(semantic.text.none { it.isTranslated })
+        val parsed = OxytocinLyricsBridge.parseRaw(null, lrc, null)
+        assertEquals(listOf("Lead line", "Second voice", "Final line"), parsed.lines.map { it.text })
+        assertEquals(listOf("v1", "v2", "v1"), parsed.lines.map { it.agent })
+        assertNull(parsed.lines.first().translation)
+        assertEquals(setOf(0, 1), OxytocinLyricsTimeline(parsed.lines).at(1500L).active)
+    }
+
+    @Test
+    fun malformedWordTimesNeverReorderTheText() {
+        val json = """[{"timestamp":1000,"endtime":2400,"text":
+            [{"text":"First","timestamp":1600,"endtime":2000},
+             {"text":"second","timestamp":1000,"endtime":1600}]}]"""
+        val line = OxytocinLyricsBridge.parseRaw(json, null, null).lines.single()
+        assertEquals("First second", line.text)
+        assertTrue(line.words!!.zipWithNext().all { (first, second) -> second.startTime >= first.startTime })
+    }
+
+    @Test
+    fun lineTimedAtZeroStaysTimedAfterConversion() {
+        val ttml = """<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+            <p begin="00:00.000" end="00:02.000">Single timed line</p>
+            </div></body></tt>"""
+        val structured = chromahub.rhythm.app.util.RhythmLyricsParser.parseTtmlLyrics(ttml)
+        val json = com.google.gson.Gson().toJson(structured)
+        val converted = OxytocinLyricsBridge.parseRaw(json, null, null)
+        assertFalse(converted.unsynced)
+        assertEquals(OxytocinLyricsBridge.parseRaw(null, ttml, null), converted)
+    }
+
+    @Test
+    fun editorReplacesPriorWordTimingWithNewLineOrPlainPayload() {
+        val edit = chromahub.rhythm.app.util.LyricsParser.parseEditorContent("[00:01.000]new edited line", "LINE_BY_LINE")
+        assertNotNull(edit?.syncedLyrics)
+        assertNull(edit?.wordByWordLyrics)
+        assertEquals("new edited line", OxytocinLyricsBridge.parseCached(edit).lines.single().text)
+
+        val plain = chromahub.rhythm.app.util.LyricsParser.parseEditorContent("fresh plain words", "SOURCE")
+        assertNull(plain?.syncedLyrics)
+        assertNull(plain?.wordByWordLyrics)
+        assertEquals("fresh plain words", OxytocinLyricsBridge.parseCached(plain).lines.single().text)
+    }
+
+    @Test
+    fun recordingCacheAndProviderMatchingDistinguishDifferentVersions() {
+        val cache = chromahub.rhythm.app.features.local.data.repository.LyricsRepositoryDelegate
+        val studio = cache.cacheFileName("Example", "Track", "1")
+        assertTrue(studio != cache.cacheFileName("Example", "Track", "2"))
+        assertEquals(studio, cache.cacheFileName("Example", "Edited title", "1"))
+        assertTrue(chromahub.rhythm.app.features.local.data.repository.plausibleLyricsDuration(180_000L, 182_000L))
+        assertFalse(chromahub.rhythm.app.features.local.data.repository.plausibleLyricsDuration(180_000L, 210_000L))
+    }
+
+    @Test
+    fun sharedTimelineUsesTheSameInstrumentalGapForThePageAndTicker() {
+        val lines = listOf(
+            OxytocinLyricEntry(1000L, "First", endTimeMs = 2000L),
+            OxytocinLyricEntry(8000L, "Again", endTimeMs = 9000L),
+        )
+        val frame = OxytocinLyricsTimeline(lines).at(3000L)
+        assertEquals(2000L, frame.interlude?.startMs)
+        assertEquals(LyricsLineState.PAST, frame.look(0, false).state)
+        assertEquals(TickerSlot(TickerSlot.GAP, 0), tickerSlot(lines, 3000L))
+    }
+
+    @Test
+    fun mixedTtmlRetainsLineTimingThroughRepositoryJson() {
+        val ttml = """
+            <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+              <p begin="00:02.000" end="00:04.000">Line timed only</p>
+              <p begin="00:05.000" end="00:07.000"><span begin="00:05.000" end="00:05.700">Now</span>
+                <span begin="00:05.700" end="00:07.000">sing</span></p>
+            </div></body></tt>
+        """.trimIndent()
+        val structured = chromahub.rhythm.app.util.RhythmLyricsParser.parseTtmlLyrics(ttml)
+        val direct = OxytocinLyricsBridge.parseRaw(null, ttml, null)
+        val cached = OxytocinLyricsBridge.parseRaw(com.google.gson.Gson().toJson(structured), null, null)
+        assertEquals(direct, cached)
+        assertNull(cached.lines.first().words)
+        assertEquals(listOf("Now", "sing"), cached.lines.last().words?.map { it.text })
+    }
+
+    @Test
+    fun preservesExplicitEndAndFindsActiveVoicesAcrossEndedLines() {
+        val json = """
+            [
+              {"timestamp":1000,"endtime":5500,"voiceTag":"v1","text":[{"text":"Lead","timestamp":1000,"endtime":5500}]},
+              {"timestamp":2000,"endtime":2500,"voiceTag":"v2","text":[{"text":"Short","timestamp":2000,"endtime":2500}]},
+              {"timestamp":3500,"endtime":10000,"voiceTag":"v2","text":[{"text":"Again","timestamp":3500,"endtime":4500}]}
+            ]
+        """.trimIndent()
+        val lines = OxytocinLyricsBridge.parseRaw(json, null, null).lines
+        val timeline = OxytocinLyricsTimeline(lines)
+        val frame = timeline.at(3600)
+        assertEquals(10_000L, lineEndMs(lines, 2))
+        assertEquals(0, frame.anchor)
+        assertEquals(setOf(0, 2), frame.active)
+        assertEquals(LyricsLineState.PAST, frame.look(1, false).state)
+        assertEquals(2, timeline.at(6000).current)
+        assertEquals(TickerSlot(TickerSlot.END, 2), tickerSlot(lines, 10_000L))
+    }
+
+    @Test
+    fun karaokeKeepsSharedTimestampsAcrossWrappedText() {
+        val ranges = karaokeTimedRanges(
+            "High\nup we go",
+            listOf(
+                OxytocinWordTimestamp("High up", 1.0, 1.8),
+                OxytocinWordTimestamp("we", 1.0, 2.0),
+                OxytocinWordTimestamp("go", 2.0, 2.4),
+            ),
+        )
+        assertEquals(2, ranges.size)
+        assertEquals(0, ranges[0].start)
+        assertEquals(10, ranges[0].end)
+        assertEquals(2.0, ranges[0].endTime, 0.0)
+        assertEquals(11, ranges[1].start)
+    }
+
+    @Test
     fun errorMessageLyricsParseToEmpty() {
         OxytocinLyricsBridge.clearCache()
         val error = LyricsData(plainLyrics = "No lyrics found for this song", syncedLyrics = null)
@@ -190,5 +334,71 @@ class MochyLyricsEngineTest {
         assertEquals(4, parsed.lines[0].syllables?.size)
         assertEquals(3, parsed.lines[0].words?.size)
         assertEquals("finished", parsed.lines[0].words?.first()?.text)
+    }
+
+    @Test
+    fun overlappingVoicesAndExplicitBackingKeepTheirTiming() {
+        val json = """
+            [
+              {"text":[{"text":"Lead","timestamp":1000,"endtime":3600}],"timestamp":1000,"endtime":3600,"voiceTag":"v1"},
+              {"text":[{"text":"Echo","timestamp":1050,"endtime":1900}],"timestamp":1050,"endtime":1900,"background":true},
+              {"text":[{"text":"Answer","timestamp":2000,"endtime":3000}],"timestamp":2000,"endtime":3000,"voiceTag":"v2"}
+            ]
+        """.trimIndent()
+        val lines = OxytocinLyricsBridge.parseRaw(json, null, null).lines
+        assertEquals(listOf("Lead", "Answer"), lines.map { it.text })
+        assertEquals("Echo", lines.first().backing.single().text)
+        assertNull(lines.first().translation)
+        assertEquals(3600L, lineEndMs(lines, 0))
+        assertEquals(3600L, lyricsEndMs(lines))
+        assertEquals(0, lyricAnchorIndex(lines, 3200L))
+    }
+
+    @Test
+    fun parsesLineTimedTtmlAndKeepsSinglePlainLinesUnsynced() {
+        val ttml = """
+            <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+              <p begin="00:02.000" end="00:04.000">One line</p>
+            </div></body></tt>
+        """.trimIndent()
+        val ttmlLyrics = OxytocinLyricsBridge.parseRaw(null, ttml, null)
+        val line = ttmlLyrics.lines.single()
+        assertFalse(ttmlLyrics.unsynced)
+        assertEquals("One line", line.text)
+        assertNull(line.words)
+        assertEquals(2000L, line.time)
+        assertEquals(4000L, lineEndMs(ttmlLyrics.lines, 0))
+        assertTrue(OxytocinLyricsBridge.parseRaw(null, null, "One line").unsynced)
+    }
+
+    @Test
+    fun keepsBothPartsOfATokenThatCrossesBackingVocalBrackets() {
+        val token = OxytocinWordTimestamp("you(oh)", 1.0, 1.5)
+        val parts = splitBackingVocal(token.text, listOf(token))
+        assertEquals(listOf(token.copy(text = "you")), parts.leadWords)
+        assertEquals(listOf(token.copy(text = "oh")), parts.backingWords)
+    }
+
+    @Test
+    fun lyricSeekAppliesOffsetOnceAndHoldsAgainstStalePlayerPosition() {
+        var now = 100L
+        var playerPosition = 1000L
+        val clock = OxytocinPlaybackClock(
+            readPositionMs = { playerPosition },
+            readIsPlaying = { false },
+            offsetMs = { 300L },
+            nowMs = { now },
+        )
+        assertEquals(1300L, clock())
+        assertEquals(4700L, clock.snapToLyricTime(5000L))
+        now += 250
+        assertEquals(5000L, clock())
+        playerPosition = 4700L
+        now += 100
+        assertEquals(5000L, clock())
+
+        clock.reset()
+        playerPosition = 0L
+        assertEquals(300L, clock())
     }
 }

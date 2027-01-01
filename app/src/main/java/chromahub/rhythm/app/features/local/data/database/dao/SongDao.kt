@@ -60,6 +60,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :songId")
     suspend fun getSongById(songId: String): SongEntity?
 
+    @Query("SELECT id FROM songs WHERE artist = :artist COLLATE NOCASE AND title = :title COLLATE NOCASE LIMIT 2")
+    suspend fun findLyricsRecordingIds(artist: String, title: String): List<String>
+
     @Query("SELECT * FROM songs WHERE id IN (:songIdsChunk)")
     suspend fun getSongsByIdsChunk(songIdsChunk: List<String>): List<SongEntity>
 

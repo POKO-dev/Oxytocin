@@ -99,6 +99,7 @@ fun ExpressiveMiniPlayer(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val appSettings = remember { AppSettings.getInstance(context) }
+    val titleMode by appSettings.miniPlayerTitleMode.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
     val miniPlayerSwipeGestures by appSettings.miniPlayerSwipeGestures.collectAsState()
@@ -551,7 +552,12 @@ fun ExpressiveMiniPlayer(
                     shape = CircleShape
                 )
 
-                OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying)
+                OxytocinMiniPlayerGlow(
+                    artwork = song?.artworkUri,
+                    isPlaying = isPlaying,
+                    trackId = song?.id,
+                    trackUri = song?.uri,
+                )
 
                 if (useTabletLayout) {
                     Row(
@@ -577,6 +583,7 @@ fun ExpressiveMiniPlayer(
                             isExpressive = true,
                             titleFontSize = 14,
                             artistFontSize = 12,
+                            titleMode = titleMode,
                             modifier = Modifier.weight(1f)
                         )
 
@@ -666,6 +673,7 @@ fun ExpressiveMiniPlayer(
                             isExpressive = true,
                             titleFontSize = 15,
                             artistFontSize = 13,
+                            titleMode = titleMode,
                             modifier = Modifier.weight(1f)
                         )
 

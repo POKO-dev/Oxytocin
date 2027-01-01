@@ -48,6 +48,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.Collections
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -2785,8 +2786,14 @@ class MusicRepository(context: Context) {
      * 5. Support for both synced LRC and plain text lyrics
      * 6. Fallback to MediaMetadataRetriever for FLAC/other formats
      */
-    private fun getEmbeddedLyrics(songUri: Uri): LyricsData? {
+    private fun getMochyEmbeddedLyrics(songUri: Uri): LyricsData? =
+        chromahub.rhythm.app.util.lyrics.readMochyEmbeddedLyrics(context, songUri)?.let {
+            chromahub.rhythm.app.util.lyrics.MochyEmbeddedLyricsParser.toLyricsData(it)
+        }
+
+    private fun getEmbeddedLyrics(songUri: Uri, checkMochyTag: Boolean = true): LyricsData? {
         return try {
+            if (checkMochyTag) getMochyEmbeddedLyrics(songUri)?.let { return it }
             Log.d(TAG, "===== GET EMBEDDED LYRICS START: $songUri =====")
             
             chromahub.rhythm.app.util.LocalContainerLyricsReader.extract(context, songUri.toString())?.let { container ->
@@ -3888,8 +3895,7 @@ class MusicRepository(context: Context) {
             return null
         }
         
-        // Log the first 200 characters to see what we're parsing
-        Log.d(TAG, "Parsing lyrics data: ${lyrics.take(200)}${if (lyrics.length > 200) "..." else ""}")
+        chromahub.rhythm.app.util.lyrics.MochyEmbeddedLyricsParser.toLyricsData(lyrics)?.let { return it }
         
         // Check for word-by-word JSON format before sanitizing
         val trimmedInput = lyrics.trim()
@@ -3933,7 +3939,8 @@ class MusicRepository(context: Context) {
                         syncedLyrics = lrc,
                         wordByWordLyrics = if (hasWordTiming) wordByWordJson else null,
                         source = "Embedded",
-                        isCorrected = true
+                        isCorrected = true,
+                        structuredTtml = lyrics,
                     )
                 }
             } catch (e: Exception) {
@@ -4230,8 +4237,10 @@ class MusicRepository(context: Context) {
                 "text" to words,
                 "background" to line.background,
                 "timestamp" to line.lineTimestamp,
-                "endtime" to line.lineEndtime
+                "endtime" to line.lineEndtime,
+                "endIsImplicit" to line.endIsImplicit,
             )
+            line.wordTimed?.let { lineMap["wordTimed"] = it }
 
             line.voiceTag?.let { lineMap["voiceTag"] = it }
             
@@ -4475,7 +4484,8 @@ class MusicRepository(context: Context) {
         songId: String? = null,
         songUri: Uri? = null,
         sourcePreference: LyricsSourcePreference = LyricsSourcePreference.API_FIRST,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        durationMs: Long? = null,
     ): LyricsData? = withContext(Dispatchers.IO) {
         val appSettings = AppSettings.getInstance(context)
         val songSpecificPreference = songId?.let { appSettings.getSongLyricsPreference(it) }
@@ -4488,8 +4498,11 @@ class MusicRepository(context: Context) {
 
         Log.d(TAG, "===== FETCH LYRICS START: $artist - $title (songId=$songId, forceRefresh=$forceRefresh, source=$finalSourcePreference, songSpecificPreference=$songSpecificPreference) =====")
         
-        if (artist.isBlank() || title.isBlank())
-            return@withContext LyricsData("No lyrics available for this song", null, null)
+        fun editedRecording(): LyricsData? = songId?.let { recording ->
+            lyricsDelegate.readFromDisk(artist, title, recording)
+                ?.takeIf { it.recordingId == recording && it.userEdited }
+        }
+        editedRecording()?.let { return@withContext it }
 
         // Use song ID in cache key if available to prevent wrong lyrics for songs with similar metadata
         val cacheKey = if (songId != null) {
@@ -4502,7 +4515,7 @@ class MusicRepository(context: Context) {
         
         // Check cache unless force refresh is requested
         if (!forceRefresh) {
-            lyricsDelegate.getCached(cacheKey)?.let { cached ->
+            lyricsDelegate.getCached(cacheKey)?.takeUnless { it.isErrorMessage() }?.let { cached ->
                 val lyricLength = cached.plainLyrics?.length ?: cached.syncedLyrics?.length ?: 0
                 Log.d(TAG, "===== RETURNING IN-MEMORY CACHED LYRICS ($lyricLength chars) =====")
                 return@withContext cached
@@ -4513,8 +4526,13 @@ class MusicRepository(context: Context) {
         }
 
         // Define source fetchers
+        val embeddedTag by lazy(LazyThreadSafetyMode.NONE) { songUri?.let(::getMochyEmbeddedLyrics) }
         val fetchFromLocal: suspend () -> LyricsData? = {
-            findLocalLyrics(artist, title, songId, songUri)
+            findLocalLyrics(artist, title, songId, songUri, allowLegacy = !forceRefresh) {
+                // Local sidecars keep their priority. A previously downloaded API result
+                // should not replace the tag in the recording being played.
+                if (finalSourcePreference == LyricsSourcePreference.LOCAL_FIRST) embeddedTag else null
+            }
         }
         
         val fetchFromEmbedded: suspend () -> LyricsData? = fetchFromEmbedded@{
@@ -4536,7 +4554,7 @@ class MusicRepository(context: Context) {
             }
 
             // Try to get embedded lyrics from the provided songUri first
-            var embeddedLyrics = songUri?.let { uri -> getEmbeddedLyrics(uri) }
+            var embeddedLyrics = embeddedTag ?: songUri?.let { getEmbeddedLyrics(it, checkMochyTag = false) }
             
             // If no embedded lyrics found and songUri is remote/streaming, 
             // try to find a local file matching this song by artist/title
@@ -4555,8 +4573,8 @@ class MusicRepository(context: Context) {
         }
         
         val fetchFromAPI: suspend () -> LyricsData? = {
-            if (isNetworkAvailable()) {
-                fetchLyricsFromAPIs(artist, title)
+            if (artist.isNotBlank() && title.isNotBlank() && isNetworkAvailable()) {
+                fetchLyricsFromAPIs(artist, title, durationMs)
             } else {
                 null
             }
@@ -4574,6 +4592,7 @@ class MusicRepository(context: Context) {
             try {
                 val lyrics = fetcher()
                 if (lyrics != null && lyrics.hasLyrics()) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val sourceName = when (sourceFetchers[index]) {
                         fetchFromAPI -> "API"
                         fetchFromEmbedded -> "Embedded"
@@ -4589,14 +4608,16 @@ class MusicRepository(context: Context) {
                         lyrics
                     }
                     
-                    lyricsDelegate.putCached(cacheKey, lyricsWithSource)
                     if (sourceName == "API") {
                         // Only save API-fetched lyrics to local cache
-                        saveLocalLyrics(artist, title, lyricsWithSource)
+                        lyricsDelegate.saveToDisk(artist, title, songId, lyricsWithSource)
                     }
-                    return@withContext lyricsWithSource
+                    val resolved = editedRecording() ?: lyricsWithSource
+                    lyricsDelegate.putCached(cacheKey, resolved)
+                    return@withContext resolved
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.w(TAG, "Error fetching from source ${index + 1}: ${e.message}")
                 // Continue to next source
             }
@@ -4604,9 +4625,7 @@ class MusicRepository(context: Context) {
 
         // No lyrics found from any source
         Log.d(TAG, "No lyrics found from any source for: $artist - $title")
-        val notFoundLyrics = LyricsData("No lyrics found for this song", null, null)
-        lyricsDelegate.putCached(cacheKey, notFoundLyrics)
-        return@withContext notFoundLyrics
+        return@withContext editedRecording() ?: LyricsData("No lyrics found for this song", null, null)
     }
 
     private fun canonicalizeForMatch(str: String): String {
@@ -4635,25 +4654,22 @@ class MusicRepository(context: Context) {
      * Fetches lyrics from online APIs (LRCLib, etc.)
      * Extracted as a separate method for cleaner code
      */
-    private suspend fun fetchLyricsFromAPIs(artist: String, title: String): LyricsData? {
+    private suspend fun fetchLyricsFromAPIs(artist: String, title: String, durationMs: Long?): LyricsData? {
         val cleanArtist = sanitizeSearchQuery(artist)
         val cleanTitle = sanitizeSearchQuery(title)
-
-        var lyricallyBackup: LyricsData? = null
-        var lrclibPlainBackup: LyricsData? = null
 
         val appSettings = AppSettings.getInstance(context)
 
         // Try Better Lyrics first (high quality syllable/TTML synced lyrics)
-        val fetchBetterLyrics = suspend {
+        val fetchBetterLyrics = suspend better@{
             if (NetworkClient.isBetterLyricsApiEnabled() && betterLyricsApiService != null) {
                 try {
-                    var response = betterLyricsApiService.getLyrics(artist = cleanArtist, song = cleanTitle)
+                    var response = betterLyricsApiService.getLyrics(artist = cleanArtist, song = title.trim())
                     
-                    if (response.ttml.isNullOrBlank()) {
+                    if (response.ttml.isNullOrBlank() && sameLyricsEdition(title, cleanTitle)) {
                         val simplifiedArtist = cleanArtist.split(" feat.", " ft.", " featuring").first().trim()
                         val simplifiedTitle = cleanTitle.split(" feat.", " ft.", " featuring").first().trim()
-                        if (simplifiedArtist != cleanArtist || simplifiedTitle != cleanTitle) {
+                        if (simplifiedArtist != cleanArtist || simplifiedTitle != title.trim()) {
                             response = betterLyricsApiService.getLyrics(artist = simplifiedArtist, song = simplifiedTitle)
                         }
                     }
@@ -4664,15 +4680,20 @@ class MusicRepository(context: Context) {
                             if (parsedLines.isNotEmpty()) {
                                 val wordByWordJson = Gson().toJson(parsedLines)
                                 val parsedWordByWordLines = RhythmLyricsParser.parseWordByWordLyrics(wordByWordJson)
+                                val lastLyricEnd = parsedWordByWordLines.maxOfOrNull { it.lineEndtime } ?: return@better null
+                                if (durationMs != null && durationMs > 0L && lastLyricEnd - durationMs > 5_000L) {
+                                    return@better null
+                                }
                                 val lrc = RhythmLyricsParser.toLRCFormat(parsedWordByWordLines)
                                 val plain = RhythmLyricsParser.toPlainText(parsedWordByWordLines)
                                 val hasWordTiming = RhythmLyricsParser.hasWordTiming(parsedWordByWordLines)
                                 Log.d(TAG, "Better Lyrics: TTML lyrics found and parsed successfully (hasWordTiming=$hasWordTiming)")
-                                LyricsData(plain, lrc, if (hasWordTiming) wordByWordJson else null, "Better Lyrics", isCorrected = true)
+                                LyricsData(plain, lrc, if (hasWordTiming) wordByWordJson else null, "Better Lyrics", isCorrected = true, structuredTtml = ttml)
                             } else null
                         } else null
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e(TAG, "Better Lyrics lyrics fetch failed: ${e.message}", e)
                     null
                 }
@@ -4681,12 +4702,14 @@ class MusicRepository(context: Context) {
 
         val fetchLyrically = suspend {
             if (NetworkClient.isLyricallyApiEnabled() && rhythmLyricsApiService != null) {
-                try {
-                    fetchSourceLyrics("APPLE_MUSIC", artist, title, cleanArtist, cleanTitle, preferWordByWord = true)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Lyrically API fetch failed: ${e.message}", e)
-                    null
-                }
+                bestProviderLyrics(
+                    appSettings.lyricallySourcesOrder.value.filterNot { it in appSettings.disabledLyricallySources.value }
+                        .map { source ->
+                            suspend { fetchSourceLyrics(source, artist, title, cleanArtist, cleanTitle, durationMs) }
+                        },
+                    allowFallback = true,
+                    onError = { Log.w(TAG, "Lyrically source failed", it) },
+                )
             } else null
         }
 
@@ -4694,7 +4717,7 @@ class MusicRepository(context: Context) {
             if (NetworkClient.isLrcLibApiEnabled() && lrclibApiService != null) {
                 try {
                     // Strategy 1: Search by track name and artist name
-                    var results = lrclibApiService.searchLyrics(trackName = cleanTitle, artistName = cleanArtist)
+                    var results = lrclibApiService.searchLyrics(trackName = title.trim(), artistName = cleanArtist)
 
                     // If no results, try fallback strategies
                     if (results.isEmpty()) {
@@ -4720,13 +4743,18 @@ class MusicRepository(context: Context) {
                         val targetArtist = canonicalizeForMatch(cleanArtist)
                         val targetTitle = canonicalizeForMatch(cleanTitle)
 
-                        val artistMatch = resArtist.contains(targetArtist) || targetArtist.contains(resArtist)
-                        val titleMatch = resTitle.contains(targetTitle) || targetTitle.contains(resTitle)
+                        val artistMatch = lyricsNamesMatch(targetArtist, resArtist)
+                        val titleMatch = lyricsNamesMatch(targetTitle, resTitle)
 
-                        (artistMatch && titleMatch) && result.hasLyrics()
-                    }
-                    val bestMatch = matchingResults.firstOrNull { it.hasSyncedLyrics() }
-                        ?: matchingResults.firstOrNull { it.hasLyrics() }
+                        artistMatch && titleMatch && result.hasLyrics() &&
+                            sameLyricsEdition(title, result.trackName.orEmpty())
+                    }.filter { plausibleLyricsDuration(durationMs, it.duration?.times(1000)?.toLong()) }
+                        .sortedWith(compareBy(
+                            { !it.trackName.orEmpty().trim().equals(title.trim(), ignoreCase = true) },
+                            { !it.hasSyncedLyrics() },
+                            { lyricsDurationDifference(durationMs, it.duration?.times(1000)?.toLong()) },
+                        ))
+                    val bestMatch = matchingResults.firstOrNull()
 
                     bestMatch?.let { bm ->
                         val syncedLyrics = bm.getSyncedLyricsOrNull()
@@ -4737,72 +4765,27 @@ class MusicRepository(context: Context) {
                             LyricsData(plainLyrics, syncedLyrics, null, "LRCLib")
                         } else if (plainLyrics != null) {
                             Log.d(TAG, "LRCLib: Plain lyrics found, caching as fallback")
-                            lrclibPlainBackup = LyricsData(plainLyrics, null, null, "LRCLib")
-                            null
+                            LyricsData(plainLyrics, null, null, "LRCLib")
                         } else null
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e(TAG, "LRCLib lyrics fetch failed: ${e.message}", e)
                     null
                 }
             } else null
         }
 
-        val apiPriority = appSettings.lyricsApiPriority.value
-        val fallbackRetry = appSettings.lyricsApiFallbackRetry.value
-        val isPrioritySet = appSettings.isLyricsApiPrioritySet()
-
-        Log.d(TAG, "fetchLyricsFromAPIs: priority=$apiPriority, isPrioritySet=$isPrioritySet, fallbackRetry=$fallbackRetry")
-
-        if (!isPrioritySet || apiPriority == LyricsApiPriority.BETTERLYRICS_FIRST) {
-            // Default first: Better Lyrics -> Lyrically -> LRCLib
-            val betterLyricsResult = fetchBetterLyrics()
-            if (betterLyricsResult != null) return betterLyricsResult
-            
-            val lyricallyResult = fetchLyrically()
-            if (lyricallyResult != null) return lyricallyResult
-            
-            val lrcResult = fetchLrcLib()
-            if (lrcResult != null) return lrcResult
-        } else {
-            // User explicitly set priority
-            if (apiPriority == LyricsApiPriority.LYRICALLY_FIRST) {
-                val lyricallyResult = fetchLyrically()
-                if (lyricallyResult != null) return lyricallyResult
-
-                if (fallbackRetry) {
-                    val betterLyricsResult = fetchBetterLyrics()
-                    if (betterLyricsResult != null) return betterLyricsResult
-                    
-                    val lrcResult = fetchLrcLib()
-                    if (lrcResult != null) return lrcResult
-                }
-            } else { // LRCLIB_FIRST
-                val lrcResult = fetchLrcLib()
-                if (lrcResult != null) return lrcResult
-
-                if (fallbackRetry) {
-                    val betterLyricsResult = fetchBetterLyrics()
-                    if (betterLyricsResult != null) return betterLyricsResult
-                    
-                    val lyricallyResult = fetchLyrically()
-                    if (lyricallyResult != null) return lyricallyResult
-                }
-            }
+        val priority = if (appSettings.isLyricsApiPrioritySet()) appSettings.lyricsApiPriority.value
+            else LyricsApiPriority.BETTERLYRICS_FIRST
+        val sources = when (priority) {
+            LyricsApiPriority.LYRICALLY_FIRST -> listOf(fetchLyrically, fetchBetterLyrics, fetchLrcLib)
+            LyricsApiPriority.LRCLIB_FIRST -> listOf(fetchLrcLib, fetchBetterLyrics, fetchLyrically)
+            LyricsApiPriority.BETTERLYRICS_FIRST -> listOf(fetchBetterLyrics, fetchLyrically, fetchLrcLib)
         }
-
-        if (lrclibPlainBackup != null) {
-            Log.d(TAG, "Fallback Chain: Returning cached LRCLib plain lyrics")
-            return lrclibPlainBackup
+        return bestProviderLyrics(sources, appSettings.lyricsApiFallbackRetry.value) {
+            Log.w(TAG, "Lyrics provider failed", it)
         }
-        
-        if (lyricallyBackup != null) {
-            Log.d(TAG, "Fallback Chain: Returning cached Lyrically line-synced or plain lyrics")
-            return lyricallyBackup
-        }
-
-        // No lyrics found from APIs
-        return null
     }
 
     private suspend fun fetchSourceLyrics(
@@ -4811,7 +4794,7 @@ class MusicRepository(context: Context) {
         title: String,
         cleanArtist: String,
         cleanTitle: String,
-        preferWordByWord: Boolean
+        durationMs: Long?,
     ): LyricsData? {
         val apiService = NetworkClient.rhythmLyricsApiService ?: return null
         val term = "$cleanArtist $cleanTitle"
@@ -4831,24 +4814,31 @@ class MusicRepository(context: Context) {
                         val resp = searchService.searchSongs(term = t, limit = 10)
                         allResults.addAll(resp.results)
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         Log.e(TAG, "iTunes search failed for term $t", e)
                     }
                 }
 
-                val bestTrack = allResults.firstOrNull { result ->
+                val bestTrack = allResults.filter { result ->
                     val resultTitleCanon = canonicalizeForMatch(result.trackName ?: "")
                     val resultArtistCanon = canonicalizeForMatch(result.artistName ?: "")
                     val targetTitleCanon = canonicalizeForMatch(cleanTitle)
                     val targetArtistCanon = canonicalizeForMatch(cleanArtist)
-                    (resultTitleCanon.contains(targetTitleCanon) || targetTitleCanon.contains(resultTitleCanon)) &&
-                    (resultArtistCanon.contains(targetArtistCanon) || targetArtistCanon.contains(resultArtistCanon))
-                }
+                    lyricsNamesMatch(targetTitleCanon, resultTitleCanon) &&
+                        lyricsNamesMatch(targetArtistCanon, resultArtistCanon) &&
+                        sameLyricsEdition(title, result.trackName.orEmpty()) &&
+                        plausibleLyricsDuration(durationMs, result.trackTimeMillis)
+                }.minWithOrNull(compareBy(
+                    { !it.trackName.orEmpty().trim().equals(title.trim(), ignoreCase = true) },
+                    { lyricsDurationDifference(durationMs, it.trackTimeMillis) },
+                ))
 
                 bestTrack?.let { track ->
                     try {
                         val response = apiService.getAppleMusicLyrics(track.trackId.toString())
                         parseLyricallyResponse(response, "Lyrically (Apple Music)")
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         Log.d(TAG, "Apple Music lyrics fetch failed: ${e.message}")
                         null
                     }
@@ -4898,11 +4888,12 @@ class MusicRepository(context: Context) {
                 val lrc = RhythmLyricsParser.toLRCFormat(parsedLines)
                 val plain = RhythmLyricsParser.toPlainText(parsedLines)
 
-                return if (isSyllable) {
-                    LyricsData(plain, lrc, wordByWordJson, sourceName, isCorrected = true)
-                } else {
-                    LyricsData(plain, lrc, null, sourceName)
-                }
+                val ttml = lyricsResponse.ttmlContent?.takeIf { !it.isBlank() &&
+                    RhythmLyricsParser.isTtmlContent(it) }
+                return LyricsData(
+                    plain, lrc, wordByWordJson.takeIf { isSyllable }, sourceName,
+                    isCorrected = true, structuredTtml = ttml,
+                )
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing lyrics response from $sourceName: ${e.message}", e)
@@ -4953,7 +4944,14 @@ class MusicRepository(context: Context) {
      * Finds local lyrics file in app's files directory OR next to the music file
      * Supports both .lrc/.ttml/.srt files (in music folder) and .json cache files (in app folder)
      */
-    private fun findLocalLyrics(artist: String, title: String, songId: String? = null, songUri: Uri? = null): LyricsData? {
+    private suspend fun findLocalLyrics(
+        artist: String,
+        title: String,
+        songId: String?,
+        songUri: Uri?,
+        allowLegacy: Boolean,
+        beforeCachedLyrics: () -> LyricsData?,
+    ): LyricsData? {
         Log.d(TAG, "===== findLocalLyrics START: $artist - $title (songId=$songId, songUri=$songUri) =====")
         
         // First, check for .lrc / .ttml / .srt file next to the music file
@@ -4967,15 +4965,24 @@ class MusicRepository(context: Context) {
             Log.w(TAG, "Error checking for local lyrics file: ${e.message}")
         }
         
+        beforeCachedLyrics()?.let { return it }
+
         // Second, check for cached JSON lyrics in app's files directory
-        val fileName = "${artist}_${title}.json".replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val file = File(context.filesDir, "lyrics/$fileName")
-        Log.d(TAG, "===== Checking for saved JSON file: $fileName (exists=${file.exists()}) =====")
+        val lyricsDir = File(context.filesDir, "lyrics")
+        val scoped = File(lyricsDir, LyricsRepositoryDelegate.cacheFileName(artist, title, songId))
+        val legacy = File(lyricsDir, LyricsRepositoryDelegate.cacheFileName(artist, title))
+        val canMigrate = !scoped.exists() && legacy.isFile && allowLegacy && songId != null &&
+            songDao.findLyricsRecordingIds(artist, title).singleOrNull() == songId
+        val file = if (canMigrate) legacy else scoped
+        Log.d(TAG, "Checking for saved lyrics JSON (exists=${file.exists()})")
         return try {
             if (file.exists()) {
                 val json = file.readText()
-                var data = Gson().fromJson(json, LyricsData::class.java)
-                Log.d(TAG, "===== LOADED LYRICS FROM SAVED JSON FILE =====")
+                var data = Gson().fromJson(json, LyricsData::class.java) ?: return null
+                if (data.recordingId != null && data.recordingId != songId) return null
+                if (canMigrate && !data.isErrorMessage()) {
+                    lyricsDelegate.saveToDisk(artist, title, songId, data)
+                }
                 
                 // Self-healing migration for old cached Lyrically lyrics containing the shift bug
                 if (data.source == "Lyrically" && !data.wordByWordLyrics.isNullOrBlank() && data.isCorrected != true) {
@@ -5015,7 +5022,7 @@ class MusicRepository(context: Context) {
                         )
                         
                         // Save the corrected version back to cache
-                        saveLocalLyrics(artist, title, data)
+                        lyricsDelegate.saveToDisk(artist, title, songId, data)
                         Log.d(TAG, "===== SUCCESSFULLY CORRECTED AND RESAVED CACHED LYRICS =====")
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to correct cached Lyrically lyrics", e)
@@ -5170,7 +5177,7 @@ class MusicRepository(context: Context) {
                     val lrc = RhythmLyricsParser.toLRCFormat(parsedWordByWordLines)
                     val plain = RhythmLyricsParser.toPlainText(parsedWordByWordLines)
                     val hasWordTiming = RhythmLyricsParser.hasWordTiming(parsedWordByWordLines)
-                    return LyricsData(plainLyrics = plain, syncedLyrics = lrc, wordByWordLyrics = if (hasWordTiming) wordByWordJson else null, source = "Local File", isCorrected = true)
+                    return LyricsData(plainLyrics = plain, syncedLyrics = lrc, wordByWordLyrics = if (hasWordTiming) wordByWordJson else null, source = "Local File", isCorrected = true, structuredTtml = content)
                 }
             }
 
@@ -5262,7 +5269,7 @@ class MusicRepository(context: Context) {
                     val lrc = RhythmLyricsParser.toLRCFormat(parsedWordByWordLines)
                     val plain = RhythmLyricsParser.toPlainText(parsedWordByWordLines)
                     val hasWordTiming = RhythmLyricsParser.hasWordTiming(parsedWordByWordLines)
-                    return LyricsData(plainLyrics = plain, syncedLyrics = lrc, wordByWordLyrics = if (hasWordTiming) wordByWordJson else null, source = "Local File", isCorrected = true)
+                    return LyricsData(plainLyrics = plain, syncedLyrics = lrc, wordByWordLyrics = if (hasWordTiming) wordByWordJson else null, source = "Local File", isCorrected = true, structuredTtml = lrcContent)
                 }
             }
             
@@ -5336,7 +5343,7 @@ class MusicRepository(context: Context) {
             }
             
             val plainLyrics = if (plainLines.isNotEmpty()) plainLines.joinToString("\n") else null
-            val syncedLyrics = if (hasSyncedLyrics && syncedLines.isNotEmpty()) syncedLines.joinToString("\n") else null
+            val syncedLyrics = lrcContent.takeIf { hasSyncedLyrics && syncedLines.isNotEmpty() }
             
             if (plainLyrics != null || syncedLyrics != null) {
                 Log.d(TAG, "Successfully parsed .lrc file - Synced: ${syncedLyrics != null}, Plain: ${plainLyrics != null}")
@@ -5346,14 +5353,6 @@ class MusicRepository(context: Context) {
             Log.e(TAG, "Error parsing .lrc file", e)
         }
         return null
-    }
-
-    /**
-
-     * Saves lyrics to a local file
-     */
-    private fun saveLocalLyrics(artist: String, title: String, lyricsData: LyricsData) {
-        lyricsDelegate.saveToDisk(artist, title, lyricsData)
     }
 
     /**
@@ -6054,7 +6053,7 @@ class MusicRepository(context: Context) {
             synchronized(albumImageCache) {
                 albumImageCache.clear()
             }
-            lyricsDelegate.clearAll()
+            lyricsDelegate.clearMemory()
             negativeArtistImageCache.clear()
             negativeAlbumImageCache.clear()
             negativeTrackArtworkCache.clear()
@@ -6238,13 +6237,22 @@ class MusicRepository(context: Context) {
     /**
      * Clears cached lyrics for a specific song (both in-memory and on-disk)
      */
-    fun clearLyricsCacheForSong(artist: String, title: String, songId: String?) {
+    suspend fun clearLyricsCacheForSong(artist: String, title: String, songId: String?) {
         lyricsDelegate.clearSong(artist, title, songId)
+        if (songId != null && songDao.findLyricsRecordingIds(artist, title).singleOrNull() == songId) {
+            lyricsDelegate.clearSong(artist, title, null)
+        }
     }
 
     /**
      * Updates the in-memory lyrics cache for a specific song
      */
+    fun saveEditedLyrics(artist: String, title: String, songId: String, lyrics: LyricsData): Boolean {
+        if (!lyricsDelegate.saveToDisk(artist, title, songId, lyrics)) return false
+        updateLyricsCache(artist, title, songId, lyrics)
+        return true
+    }
+
     fun updateLyricsCache(artist: String, title: String, songId: String?, lyrics: LyricsData) {
         lyricsDelegate.updateForSong(artist, title, songId, lyrics)
     }
@@ -6589,7 +6597,7 @@ class MusicRepository(context: Context) {
         // Clear all caches
         artistImageCache.clear()
         albumImageCache.clear()
-        lyricsDelegate.clearAll()
+        lyricsDelegate.clearMemory()
         
         // Clear rate limiting maps
         lastApiCalls.clear()

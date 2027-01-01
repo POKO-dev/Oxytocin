@@ -706,7 +706,8 @@ class TransitionController(
         return runCatching {
             val fileName = chromahub.rhythm.app.features.local.data.repository.LyricsRepositoryDelegate.cacheFileName(
                 artist = artist,
-                title = title
+                title = title,
+                songId = item.mediaId,
             )
             val cacheFile = java.io.File(java.io.File(context.filesDir, "lyrics"), fileName)
             if (!cacheFile.exists() || !cacheFile.isFile) return emptyList()

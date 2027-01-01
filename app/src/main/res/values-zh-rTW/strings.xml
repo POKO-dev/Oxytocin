@@ -139,7 +139,7 @@
         <item quantity="other">成功匯入包含 %2$d 首歌曲的「%1$s」。</item>
     </plurals>
     <string name="notification_playlist_import_failed">播放清單匯入失敗。請驗證文件格式。</string>
-    <string name="notification_updater_channel_name">Rhythm系統更新</string>
+    <string name="notification_updater_channel_name">Oxytocin系統更新</string>
     <string name="notification_updater_channel_desc">應用程式更新的下載進度與發行通知</string>
     <string name="notification_updater_title">Oxytocin 軟體更新</string>
     <string name="notification_updater_downloading">⬇ 正在下載更新：%1$d%%</string>
@@ -394,7 +394,7 @@
     <string name="common_home">首頁</string>
     <string name="common_library">音樂庫</string>
     <!-- Splash/Loading -->
-    <string name="splash_tagline">你的音樂，你的Rhythm</string>
+    <string name="splash_tagline">你的音樂，你的Oxytocin</string>
     <string name="splash_ready">準備好！</string>
     <!-- Audio Quality -->
     
@@ -422,7 +422,7 @@
     <string name="updates_channel_desc">更新管道選項：</string>
     <!-- Onboarding -->
     <string name="onboarding_welcome_to">歡迎來到</string>
-    <string name="onboarding_welcome_subtitle">你的音樂，你的Rhythm</string>
+    <string name="onboarding_welcome_subtitle">你的音樂，你的Oxytocin</string>
     <string name="onboarding_get_started">開始使用</string>
     <string name="onboarding_android13_notice">Android 13+通知</string>
     <string name="onboarding_android13_desc">在較新的 Android 版本上，您將看到多個權限請求。請授予音訊檔案和通知的存取權限，以獲得最佳體驗。</string>
@@ -447,7 +447,7 @@
     <string name="onboarding_library_1">自訂音樂庫中的分頁順序，以便快速存取您的收藏夾</string>
     <string name="onboarding_library_2">直接從庫畫面建立和管理播放清單</string>
     <string name="onboarding_theme_title">讓 Oxytocin 成為你的</string>
-    <string name="onboarding_theme_desc">個人化Rhythm的外觀以符合您的風格。選擇您的系統主題、字體或 Material You 動態色彩 (Android 12+)。</string>
+    <string name="onboarding_theme_desc">個人化Oxytocin的外觀以符合您的風格。選擇您的系統主題、字體或 Material You 動態色彩 (Android 12+)。</string>
     <string name="onboarding_more_tuner">設定中更多自訂</string>
     <string name="onboarding_tuner_1">自訂配色方案和專輯封面顏色提取</string>
     <string name="onboarding_tuner_2">字型自訂和排版設定</string>
@@ -482,7 +482,7 @@
     <string name="onboarding_permissions_granted_desc">所有必要的權限均已授予。您已準備好繼續！</string>
     <string name="onboarding_redirect_settings_desc">若要授予所需的權限，請導覽至您裝置上的應用程式設定。</string>
     <string name="onboarding_rationale_desc">Oxytocin 需要某些權限才能正常運作。請允許他們繼續。</string>
-    <string name="onboarding_permissions_required_desc">為了充分利用Rhythm的功能，我們需要您的許可才能存取某些裝置功能。</string>
+    <string name="onboarding_permissions_required_desc">為了充分利用Oxytocin的功能，我們需要您的許可才能存取某些裝置功能。</string>
     <string name="onboarding_permission_music_title">音樂庫訪問</string>
     <string name="onboarding_permission_music_desc">讀取本機音樂檔案並在應用程式中顯示</string>
     <string name="onboarding_permission_bluetooth_title">藍牙連接</string>
@@ -497,7 +497,7 @@
     <string name="onboarding_default_screen_title">預設登陸螢幕</string>
     <string name="onboarding_default_screen_desc">選擇啟動 Oxytocin 時開啟的畫面</string>
     <string name="onboarding_system_volume_title">系統音量控制</string>
-    <string name="onboarding_system_volume_desc">讓裝置的實體音量按鈕控制Rhythm的播放音量。</string>
+    <string name="onboarding_system_volume_desc">讓裝置的實體音量按鈕控制Oxytocin的播放音量。</string>
     <string name="onboarding_auto_queue_title">自動加入到佇列</string>
     <string name="onboarding_auto_queue_desc">播放歌曲時依照專輯/藝人來自動創建佇列。</string>
     <string name="onboarding_show_lyrics_title">顯示歌詞</string>
@@ -942,14 +942,14 @@
     <!-- Fallback Metadata -->
     
     <!-- Service Notifications -->
-    <string name="service_app_updates">Rhythm更新程式</string>
-    <string name="service_update_status">Rhythm更新程式狀態</string>
+    <string name="service_app_updates">Oxytocin更新程式</string>
+    <string name="service_update_status">Oxytocin更新程式狀態</string>
     <string name="service_rhythm_pulse">Oxytocin 提示</string>
     <string name="service_rhythm_guard_alerts">Oxytocin Guard 警告</string>
     <string name="service_rhythm_guard_timers">Oxytocin Guard 定時器</string>
     <string name="service_rhythm_music">Oxytocin 音樂</string>
     <string name="service_update_status_desc">後台更新檢查的狀態結果</string>
-    <string name="service_rhythm_pulse_desc">來自Rhythm的友善聆聽提醒與提示</string>
+    <string name="service_rhythm_pulse_desc">來自Oxytocin的友善聆聽提醒與提示</string>
     <string name="service_rhythm_guard_alerts_desc">來自 Oxytocin Guard 的安全警報</string>
     <string name="service_rhythm_guard_timers_desc">Oxytocin Guard 休息與超時提醒</string>
     <string name="service_ready">Oxytocin 準備就緒。</string>
@@ -1072,7 +1072,7 @@
     <string name="settings_rhythm_guard_alert_threshold_search_title">暴露警報閾值</string>
     <string name="settings_rhythm_guard_alert_threshold_search_desc">設定每天收聽多少次會觸發安全警報</string>
     <string name="settings_rhythm_guard_warning_timeout_search_title">警報冷卻時間</string>
-    <string name="settings_rhythm_guard_warning_timeout_search_desc">設定重複Rhythm守衛警報之間的冷卻時間</string>
+    <string name="settings_rhythm_guard_warning_timeout_search_desc">設定重複Oxytocin守衛警報之間的冷卻時間</string>
     <string name="settings_rhythm_guard_post_timeout_cooldown_search_title">超時後冷卻</string>
     <string name="settings_rhythm_guard_post_timeout_cooldown_search_desc">設定超時結束後的冷卻時間，然後才能觸發另一個曝光逾時</string>
     <string name="settings_rhythm_guard_protection_presets_search_title">保護預設</string>
@@ -1081,7 +1081,7 @@
     <string name="settings_rhythm_guard_break_resume_search_desc">設定預設的聆聽休息時長</string>
     <string name="settings_rhythm_guard_enable_search_title">Oxytocin 守衛力量</string>
     <string name="settings_rhythm_guard_enable_search_desc">啟用或停用 Oxytocin Guard 保護</string>
-    <string name="settings_rhythm_guard_notification_alert_title">Rhythm警衛安全警報</string>
+    <string name="settings_rhythm_guard_notification_alert_title">Oxytocin警衛安全警報</string>
     <string name="settings_rhythm_guard_notification_timer_active_title">Oxytocin 防護逾時激活</string>
     <string name="settings_rhythm_guard_notification_timer_active_text">在 %1$s 處繼續播放。</string>
     <string name="settings_rhythm_guard_notification_timer_scheduled_title">Oxytocin Guard 休息已排定</string>
@@ -1110,7 +1110,7 @@
     <!-- Content Descriptions (additional) -->
     <string name="cd_reorder_home_sections">重新排序主頁部分</string>
     <string name="cd_remove">刪除</string>
-    <string name="cd_rhythm_logo">Rhythm標誌</string>
+    <string name="cd_rhythm_logo">Oxytocin標誌</string>
     <string name="cd_telegram_support">電報支持</string>
     <!-- Queue &amp; Playlist Dialogs -->
     <!-- Artist Settings -->
@@ -1265,7 +1265,7 @@
     <string name="settings_discover_carousel_info">發現輪播展示精選專輯</string>
     <string name="settings_display_options">顯示選項</string>
     <string name="settings_examples">例子</string>
-    <string name="settings_multi_artist_parsing_info">啟用後，Rhythm將自動分割包含多個藝人的藝術家標籤。這對於使用 yt-dlp 或其他使用“/”等分隔符號來分隔藝人的工具下載的歌曲非常有用。\n\n可以用反斜線 (\\) 跳脫分隔符號。</string>
+    <string name="settings_multi_artist_parsing_info">啟用後，Oxytocin將自動分割包含多個藝人的藝術家標籤。這對於使用 yt-dlp 或其他使用“/”等分隔符號來分隔藝人的工具下載的歌曲非常有用。\n\n可以用反斜線 (\\) 跳脫分隔符號。</string>
     <!-- Format Strings with Placeholders -->
     <string name="settings_cache_size_2gb">2GB</string>
     <string name="settings_cache_size_64mb">64MB</string>
@@ -1345,7 +1345,7 @@
     <string name="settings_cache_info_4">自動清除有助於維持最佳效能</string>
     <!-- Updates Settings -->
     <string name="updates_status_error">錯誤</string>
-    <string name="updates_rhythm_logo_cd">Rhythm標誌</string>
+    <string name="updates_rhythm_logo_cd">Oxytocin標誌</string>
     <string name="updates_version_prefix">V %1$s</string>
     <string name="updates_released_prefix">發佈：%1$s</string>
     <string name="updates_unknown_error">發生未知錯誤</string>
@@ -1564,7 +1564,7 @@
     <string name="settings_bluetooth_lyrics_enabled">藍牙歌詞模式</string>
     <string name="settings_bluetooth_lyrics_enabled_desc">透過藍牙詳細資料傳輸目前歌詞行數</string>
     <string name="exp_go_mode">Go Mode</string>
-    <string name="exp_go_mode_desc">切换到Rhythm Go streaming mode</string>
+    <string name="exp_go_mode_desc">切换到Oxytocin Go streaming mode</string>
     <!-- Home Screen Search Strings -->
     <string name="settings_home_section_order">章節順序</string>
     <string name="settings_home_section_order_desc">重新排序主頁部分</string>
@@ -1665,7 +1665,7 @@
     <!-- Library Screen scanning overlay -->
     <string name="settings_scanning">掃描</string>
     <!-- Settings Search -->
-    <string name="search_settings_hint">搜尋Rhythm設定…</string>
+    <string name="search_settings_hint">搜尋Oxytocin設定…</string>
     <string name="clear_search">清除搜尋</string>
     <string name="no_results_found">未找到結果</string>
     <string name="try_different_search">試試看別的關鍵字</string>

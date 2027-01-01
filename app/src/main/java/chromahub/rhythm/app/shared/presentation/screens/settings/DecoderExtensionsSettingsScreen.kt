@@ -274,8 +274,6 @@ fun DecoderExtensionsSettingsScreen(
                 item(key = "engines_group") {
                     val ffmpegActive = extensionsMasterEnabled && !disabledExtensions.contains("ffmpeg")
                     val midiActive = extensionsMasterEnabled && !disabledExtensions.contains("midi")
-                    val flacActive = extensionsMasterEnabled && !disabledExtensions.contains("flac")
-                    val opusActive = extensionsMasterEnabled && !disabledExtensions.contains("opus")
 
                     val engineItems = buildList {
                         if (selectedFilter != "MIDI") {
@@ -285,6 +283,7 @@ fun DecoderExtensionsSettingsScreen(
                                     title = stringResource(R.string.decoder_engine_ffmpeg),
                                     description = stringResource(R.string.decoder_engine_ffmpeg_desc),
                                     toggleState = ffmpegActive,
+                                    enabled = extensionsMasterEnabled,
                                     onToggleChange = { isChecked ->
                                         HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                         appSettings.toggleDecoderExtension("ffmpeg", isChecked)
@@ -299,6 +298,7 @@ fun DecoderExtensionsSettingsScreen(
                                 title = stringResource(R.string.decoder_engine_midi),
                                 description = stringResource(R.string.decoder_engine_midi_desc),
                                 toggleState = midiActive,
+                                enabled = extensionsMasterEnabled,
                                 onToggleChange = { isChecked ->
                                     HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
                                     appSettings.toggleDecoderExtension("midi", isChecked)
@@ -306,32 +306,7 @@ fun DecoderExtensionsSettingsScreen(
                             )
                         )
 
-                        if (selectedFilter != "MIDI") {
-                            add(
-                                SettingItem(
-                                    icon = null,
-                                    title = stringResource(R.string.decoder_engine_flac),
-                                    description = stringResource(R.string.decoder_engine_flac_desc),
-                                    toggleState = flacActive,
-                                    onToggleChange = { isChecked ->
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                        appSettings.toggleDecoderExtension("flac", isChecked)
-                                    }
-                                )
-                            )
-                            add(
-                                SettingItem(
-                                    icon = null,
-                                    title = stringResource(R.string.decoder_engine_opus),
-                                    description = stringResource(R.string.decoder_engine_opus_desc),
-                                    toggleState = opusActive,
-                                    onToggleChange = { isChecked ->
-                                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                        appSettings.toggleDecoderExtension("opus", isChecked)
-                                    }
-                                )
-                            )
-                        }
+
                     }
 
                     Material3SettingsGroup(

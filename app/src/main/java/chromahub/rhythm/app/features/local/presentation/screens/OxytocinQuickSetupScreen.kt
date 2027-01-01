@@ -9,17 +9,14 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.ContextCompat
-import java.io.File
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,39 +31,32 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import chromahub.rhythm.app.R
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.data.model.MediaScanMode
-import chromahub.rhythm.app.features.local.presentation.screens.onboarding.PermissionScreenState
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
@@ -78,25 +68,35 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinitySectionCard
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySwitch
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
+import chromahub.rhythm.app.shared.presentation.screens.settings.OxytocinSettingsOption
 import chromahub.rhythm.app.util.StoragePathUtils
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/**
- * Minimal single-screen first-launch setup for Oxytocin.
- * Shows only music folder selection, audio filters, permission check, "Start Listening",
- * and a quiet link to the optional extended setup wizard.
- */
+private enum class QuickSetupPage(val heading: String) {
+    WELCOME("Welcome to Oxytocin"),
+    MUSIC("Music access"),
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OxytocinQuickSetupScreen(
     appSettings: AppSettings,
     musicViewModel: MusicViewModel,
-    permissionScreenState: PermissionScreenState,
-    onExtendedSetup: () -> Unit,
     onFinish: () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val palette = InfinityTokens.palette()
+    var page by rememberSaveable { mutableStateOf(QuickSetupPage.WELCOME) }
+    var finishing by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+
+    BackHandler(enabled = page != QuickSetupPage.WELCOME && !finishing) {
+        page = QuickSetupPage.WELCOME
+    }
+    LaunchedEffect(page) { scroll.scrollTo(0) }
 
     val whitelistedFolders by appSettings.whitelistedFolders.collectAsState()
     val filterNonMusicAudio by appSettings.filterNonMusicAudio.collectAsState()
@@ -120,13 +120,11 @@ fun OxytocinQuickSetupScreen(
         return ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
     }
 
-    var localAudioGranted by remember(permissionScreenState) {
-        mutableStateOf(
-            permissionScreenState == PermissionScreenState.PermissionsGranted || hasAudioPermissionNow()
-        )
+    var localAudioGranted by remember { mutableStateOf(hasAudioPermissionNow()) }
+    var requestedAccess by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        localAudioGranted = hasAudioPermissionNow()
     }
-    var finishAfterPermission by remember { mutableStateOf(false) }
-    val permissionsGranted = localAudioGranted
 
     val audioPermissions = remember {
         buildList {
@@ -139,32 +137,23 @@ fun OxytocinQuickSetupScreen(
         }.toTypedArray()
     }
 
-    fun finishQuickSetup(reason: String) {
+    fun finishQuickSetup() {
+        if (finishing || !hasAudioPermissionNow()) return
+        finishing = true
         val hasWhitelist = appSettings.whitelistedFolders.value.isNotEmpty() ||
             appSettings.whitelistedSongs.value.isNotEmpty()
         if (appSettings.mediaScanMode.value == MediaScanMode.WHITELIST && !hasWhitelist) {
             appSettings.setMediaScanMode(MediaScanMode.BLACKLIST)
         }
-        musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = reason)
+        musicViewModel.refreshLibrary(showMediaScanLoader = false, fullRescanReason = "quick_setup_start_listening")
         onFinish()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        val audioGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            results[Manifest.permission.READ_MEDIA_AUDIO] == true
-        } else {
-            results[Manifest.permission.READ_EXTERNAL_STORAGE] == true
-        } || hasAudioPermissionNow()
-        localAudioGranted = audioGranted
-        if (audioGranted) {
-            if (finishAfterPermission) {
-                finishAfterPermission = false
-                finishQuickSetup(reason = "quick_setup_permission_granted")
-            }
-        } else {
-            finishAfterPermission = false
+    ) {
+        localAudioGranted = hasAudioPermissionNow()
+        if (!localAudioGranted) {
             Toast.makeText(context, "Audio access is needed to find your music.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -223,300 +212,237 @@ fun OxytocinQuickSetupScreen(
 
         Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 580.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "Oxytocin",
-                    modifier = Modifier.size(62.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Welcome to Oxytocin",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                ),
-                color = palette.foreground,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Pick your music folders and start listening.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.mutedForeground,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // Permission quick card (shown until audio access is granted)
-            if (!permissionsGranted) {
-                InfinitySectionCard(
-                    title = "Music Access",
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbolIcon("folder_open", filled = true),
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            text = "Allow access so Oxytocin can scan and play songs stored on your phone.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.mutedForeground,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    InfinityPillButton(
-                        onClick = {
-                            performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                            finishAfterPermission = false
-                            permissionLauncher.launch(audioPermissions)
-                        },
-                        tone = InfinityButtonTone.SURFACE,
-                        size = InfinityButtonSize.SM,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Grant Audio Access",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.foreground,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            // Music Folders card
-            InfinitySectionCard(
-                title = "Music Folders",
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = if (whitelistedFolders.isEmpty()) {
-                        "Scanning all music folders by default, or tap folders below to pick only what you want."
-                    } else {
-                        "Scanning ${whitelistedFolders.size} selected folder${if (whitelistedFolders.size == 1) "" else "s"}."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Step ${page.ordinal + 1} of ${QuickSetupPage.entries.size}",
+                    style = MaterialTheme.typography.labelLarge,
                     color = palette.mutedForeground,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    allDisplayedFolders.forEach { folder ->
-                        val selected = whitelistedFolders.contains(folder)
-                        val label = folder.substringAfterLast('/').ifBlank { folder }
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) palette.accent.copy(alpha = 0.22f) else palette.fillControl,
-                                    CircleShape,
-                                )
-                                .clickable {
-                                    performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                    val willBeEmpty = selected && whitelistedFolders.size <= 1
-                                    if (selected) {
-                                        appSettings.removeFolderFromWhitelist(folder)
-                                    } else {
-                                        appSettings.addFolderToWhitelist(folder)
-                                    }
-                                    appSettings.setMediaScanMode(
-                                        if (willBeEmpty) MediaScanMode.BLACKLIST else MediaScanMode.WHITELIST,
-                                    )
-                                }
-                                .padding(horizontal = 13.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon(if (selected) "check" else "folder", filled = selected),
-                                contentDescription = null,
-                                tint = if (selected) palette.accent else palette.mutedForeground,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) palette.accent else palette.foreground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.fillControl, CircleShape)
-                            .clickable {
-                                performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                runCatching { folderPickerLauncher.launch(null) }
-                            }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbolIcon("create_new_folder"),
-                            contentDescription = null,
-                            tint = palette.foreground,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Add Folder",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.foreground,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Smart Audio Filters card
-            InfinitySectionCard(
-                title = "Audio Filters",
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Filter Non-Music Audio",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.foreground,
-                        )
-                        Text(
-                            text = "Auto-hide WhatsApp audio, voice notes, call recordings, and short clips",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.mutedForeground,
-                        )
-                    }
-                    InfinitySwitch(
-                        checked = filterNonMusicAudio,
-                        onCheckedChange = {
-                            appSettings.setFilterNonMusicAudio(it)
-                            performInfinityHaptic(view, InfinityHapticKind.TICK)
-                        },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(palette.dividerHairline),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Lossless Only (Hide Lossy)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.foreground,
-                        )
-                        Text(
-                            text = "Skip MP3, AAC, Ogg, and Opus files in favor of FLAC, ALAC, WAV, DSD, and Atmos",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.mutedForeground,
-                        )
-                    }
-                    InfinitySwitch(
-                        checked = filterLossyAudio,
-                        onCheckedChange = {
-                            appSettings.setFilterLossyAudio(it)
-                            performInfinityHaptic(view, InfinityHapticKind.TICK)
-                        },
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            InfinityPillButton(
-                onClick = {
-                    performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
-                    if (hasAudioPermissionNow()) {
-                        localAudioGranted = true
-                        finishQuickSetup(reason = "quick_setup_start_listening")
-                    } else {
-                        finishAfterPermission = true
-                        permissionLauncher.launch(audioPermissions)
-                    }
-                },
-                tone = InfinityButtonTone.ACCENT,
-                size = InfinityButtonSize.LG,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
                 Text(
-                    text = "Start Listening",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.onPrimary,
+                    text = page.heading,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.foreground,
                 )
+                when (page) {
+                    QuickSetupPage.WELCOME -> {
+                        Text(
+                            text = "Choose the music folders and filters for your local library.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.mutedForeground,
+                        )
+                    }
+
+                    QuickSetupPage.MUSIC -> {
+                        if (!localAudioGranted) {
+                            Text(
+                                text = "Allow audio access so Oxytocin can find and play music on this phone.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.mutedForeground,
+                            )
+                            if (requestedAccess) {
+                                InfinityPillButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                        )
+                                    },
+                                    size = InfinityButtonSize.SM,
+                                ) { Text("Open App Settings") }
+                            }
+                        }
+                        QuickSetupMusicOptions(
+                            allDisplayedFolders = allDisplayedFolders,
+                            whitelistedFolders = whitelistedFolders,
+                            filterNonMusicAudio = filterNonMusicAudio,
+                            filterLossyAudio = filterLossyAudio,
+                            onFolderToggle = { folder ->
+                                if (folder in appSettings.whitelistedFolders.value) {
+                                    appSettings.removeFolderFromWhitelist(folder)
+                                } else {
+                                    appSettings.addFolderToWhitelist(folder)
+                                }
+                                val hasSelection = appSettings.whitelistedFolders.value.isNotEmpty() ||
+                                    appSettings.whitelistedSongs.value.isNotEmpty()
+                                appSettings.setMediaScanMode(if (hasSelection) MediaScanMode.WHITELIST else MediaScanMode.BLACKLIST)
+                            },
+                            onAddFolder = { folderPickerLauncher.launch(null) },
+                            onNonMusicFilterChange = appSettings::setFilterNonMusicAudio,
+                            onLossyFilterChange = appSettings::setFilterLossyAudio,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (page != QuickSetupPage.WELCOME) {
+                    InfinityPillButton(
+                        onClick = {
+                            performInfinityHaptic(view, InfinityHapticKind.TICK)
+                            page = QuickSetupPage.WELCOME
+                        },
+                        enabled = !finishing,
+                    ) { Text("Back") }
+                }
+                InfinityPillButton(
+                    onClick = {
+                        performInfinityHaptic(view, InfinityHapticKind.CONFIRM)
+                        when {
+                            page == QuickSetupPage.WELCOME -> page = QuickSetupPage.MUSIC
+                            hasAudioPermissionNow() -> finishQuickSetup()
+                            else -> {
+                                requestedAccess = true
+                                permissionLauncher.launch(audioPermissions)
+                            }
+                        }
+                    },
+                    enabled = !finishing,
+                    modifier = Modifier.weight(1f),
+                    tone = InfinityButtonTone.ACCENT,
+                    size = InfinityButtonSize.LG,
+                ) {
+                    Text(
+                        text = when (page) {
+                            QuickSetupPage.WELCOME -> "Get Started"
+                            QuickSetupPage.MUSIC -> if (localAudioGranted) "Start Listening" else "Allow Audio Access"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
 
-            Text(
-                text = "Extended Setup",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = palette.mutedForeground,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        performInfinityHaptic(view, InfinityHapticKind.TICK)
-                        onExtendedSetup()
-                    }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickSetupMusicOptions(
+    allDisplayedFolders: List<String>,
+    whitelistedFolders: List<String>,
+    filterNonMusicAudio: Boolean,
+    filterLossyAudio: Boolean,
+    onFolderToggle: (String) -> Unit,
+    onAddFolder: () -> Unit,
+    onNonMusicFilterChange: (Boolean) -> Unit,
+    onLossyFilterChange: (Boolean) -> Unit,
+) {
+    val view = LocalView.current
+    val palette = InfinityTokens.palette()
+    // Music Folders card
+    InfinitySectionCard(
+        title = "Music Folders",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = if (whitelistedFolders.isEmpty()) {
+                "Scanning all music folders by default, or tap folders below to pick only what you want."
+            } else {
+                "Scanning ${whitelistedFolders.size} selected folder${if (whitelistedFolders.size == 1) "" else "s"}."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.mutedForeground,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            allDisplayedFolders.forEach { folder ->
+                OxytocinSettingsOption(
+                    label = folder.substringAfterLast('/').ifBlank { folder },
+                    selected = folder in whitelistedFolders,
+                    onClick = { onFolderToggle(folder) },
+                )
+            }
+            InfinityPillButton(onClick = onAddFolder, size = InfinityButtonSize.SM) {
+                Icon(MaterialSymbolIcon("create_new_folder"), null, Modifier.size(16.dp))
+                Text("Add Folder")
+            }
+        }
+    }
+
+    // Smart Audio Filters card
+    InfinitySectionCard(
+        title = "Audio Filters",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Filter Non-Music Audio",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.foreground,
+                )
+                Text(
+                    text = "Auto-hide WhatsApp audio, voice notes, call recordings, and short clips",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedForeground,
+                )
+            }
+            InfinitySwitch(
+                checked = filterNonMusicAudio,
+                onCheckedChange = {
+                    onNonMusicFilterChange(it)
+                    performInfinityHaptic(view, InfinityHapticKind.TICK)
+                },
             )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(palette.dividerHairline),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Lossless Only (Hide Lossy)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.foreground,
+                )
+                Text(
+                    text = "Skip MP3, AAC, Ogg, and Opus files in favor of FLAC, ALAC, WAV, DSD, and Atmos",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedForeground,
+                )
+            }
+            InfinitySwitch(
+                checked = filterLossyAudio,
+                onCheckedChange = {
+                    onLossyFilterChange(it)
+                    performInfinityHaptic(view, InfinityHapticKind.TICK)
+                },
+            )
         }
     }
 }

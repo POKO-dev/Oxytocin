@@ -173,13 +173,11 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
     val showLibraryBottomBarAlways by appSettings.showLibraryBottomBarAlways.collectAsState()
     val defaultLibraryTab by appSettings.defaultLibraryTab.collectAsState()
     val showLibraryFilterChips by appSettings.showLibraryFilterChips.collectAsState()
-    val bottomNavIconOnly by appSettings.bottomNavIconOnly.collectAsState()
     val songMenuHideDelete by appSettings.songMenuHideDelete.collectAsState()
     val songMenuHideBlacklist by appSettings.songMenuHideBlacklist.collectAsState()
     val preferSongArtwork by appSettings.preferSongArtwork.collectAsState()
     val losslessArtwork by appSettings.losslessArtwork.collectAsState()
     val albumBottomSheetGradientBlur by appSettings.albumBottomSheetGradientBlur.collectAsState()
-    val albumHideAbout by appSettings.albumHideAbout.collectAsState()
     val autoFetchArtwork by appSettings.autoFetchArtwork.collectAsState()
     val artistArtworkSource by appSettings.artistArtworkSource.collectAsState()
     val libraryHideHeaderTitle by appSettings.libraryHideHeaderTitle.collectAsState()
@@ -256,13 +254,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                         toggleState = showLibraryBottomBarAlways,
                         onToggleChange = { appSettings.setShowLibraryBottomBarAlways(it) }
                     ),
-                    SettingItem(
-                        MaterialSymbolIcon("label_off"),
-                        context.getString(R.string.settings_bottom_nav_icon_only),
-                        context.getString(R.string.settings_bottom_nav_icon_only_desc),
-                        toggleState = bottomNavIconOnly,
-                        onToggleChange = { appSettings.setBottomNavIconOnly(it) }
-                    )
                 )
             ),
             SettingGroup(
@@ -375,13 +366,6 @@ fun LibrarySettingsScreen(onBackClick: () -> Unit) {
                         context.getString(R.string.settings_album_bottom_sheet_gradient_blur_desc),
                         toggleState = albumBottomSheetGradientBlur,
                         onToggleChange = { appSettings.setAlbumBottomSheetGradientBlur(it) }
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("info"),
-                        context.getString(R.string.settings_album_hide_about),
-                        context.getString(R.string.settings_album_hide_about_desc),
-                        toggleState = albumHideAbout,
-                        onToggleChange = { appSettings.setAlbumHideAbout(it) }
                     ),
                     SettingItem(
                         icon = MaterialSymbolIcon("cloud_download"),

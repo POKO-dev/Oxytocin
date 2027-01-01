@@ -79,8 +79,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinDropdownMenu
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinDropdownMenuItem as DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -453,8 +453,6 @@ fun OnboardingScreen(
             OxytocinQuickSetupScreen(
                 appSettings = appSettings,
                 musicViewModel = musicViewModel,
-                permissionScreenState = permissionScreenState,
-                onExtendedSetup = onNextStep,
                 onFinish = onFinish,
             )
         } else {
@@ -4716,7 +4714,7 @@ fun OnboardingDropdownOption(
 
         // Dropdown Menu
         Box {
-            DropdownMenu(
+            OxytocinDropdownMenu(
                 expanded = showDropdown,
                 onDismissRequest = { showDropdown = false },
                 shape = RoundedCornerShape(12.dp)
@@ -6239,7 +6237,7 @@ fun SettingsDropdownItem(
         }
 
         // Enhanced Dropdown Menu
-        DropdownMenu(
+        OxytocinDropdownMenu(
             expanded = showDropdown,
             onDismissRequest = { showDropdown = false },
             shape = RoundedCornerShape(16.dp),

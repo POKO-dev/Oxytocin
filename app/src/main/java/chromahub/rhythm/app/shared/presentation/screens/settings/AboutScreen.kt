@@ -45,6 +45,7 @@ import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
+import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
@@ -289,6 +290,23 @@ fun AboutScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                item(key = "replay_setup") {
+                    InfinitySectionCard(title = "Setup", contentPadding = PaddingValues(16.dp)) {
+                        AboutLinkRow(
+                            icon = MaterialSymbolIcon("restart_alt"),
+                            title = "Replay Setup",
+                            subtitle = "Review music access, folders, and audio filters",
+                            onClick = {
+                                performInfinityHaptic(view, InfinityHapticKind.TICK)
+                                AppSettings.getInstance(context).apply {
+                                    resetOnboardingTourState()
+                                    setOnboardingCompleted(false)
+                                }
+                            },
+                        )
                     }
                 }
 

@@ -19,6 +19,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -100,6 +102,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @Composable
@@ -560,7 +563,7 @@ fun <K> InfinityFloatingDock(
                                 renderEffect = OxytocinMotionBlurCache.directional(
                                     blurX,
                                     0f,
-                                    android.graphics.Shader.TileMode.DECAL,
+                                    decal = true,
                                 )
                             }
                             .clip(CircleShape)
@@ -757,6 +760,44 @@ private fun InfinityDockActionPill(
  * - Subtle elastic edge bounce when dragging past either end.
  */
 @Composable
+internal fun Modifier.segmentScrollMotionBlur(scrollState: ScrollState): Modifier {
+    if (!LocalEnhancedTexturesEnabled.current ||
+        LocalEnhancedTexturesScope.current != "ENTIRE_APP" ||
+        LocalOxytocinReducedMotion.current
+    ) return this
+
+    var velocity by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(scrollState) {
+        var lastPosition = scrollState.value
+        var lastTime = System.nanoTime()
+        snapshotFlow { scrollState.value }.collectLatest { position ->
+            val now = System.nanoTime()
+            val elapsed = (now - lastTime).coerceAtLeast(8_000_000L)
+            velocity = (position - lastPosition) * 1_000_000_000f / elapsed
+            lastPosition = position
+            lastTime = now
+            delay(42)
+            velocity = 0f
+        }
+    }
+    return graphicsLayer {
+        renderEffect = segmentMotionBlur(velocity, density)
+    }
+}
+
+private fun segmentMotionBlur(velocity: Float, density: Float) =
+    OxytocinMotionBlurCache.directional(
+        radiusXPx = OxytocinMotionBlurPolicy.computeDirectionalBlurPx(
+            velocityXPxPerSec = velocity,
+            velocityYPxPerSec = 0f,
+            density = density,
+            maxBlurDp = 2.5f,
+        ).first,
+        radiusYPx = 0f,
+        decal = true,
+    )
+
+@Composable
 fun <K> InfinitySegmentedRail(
     items: List<InfinitySegmentItem<K>>,
     selected: K,
@@ -769,6 +810,7 @@ fun <K> InfinitySegmentedRail(
     selectionTint: Color? = null,
     foreground: Color? = null,
     pagerPositionProvider: (() -> Float)? = null,
+    onScrubPastLast: (() -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val palette = InfinityTokens.palette()
@@ -785,6 +827,7 @@ fun <K> InfinitySegmentedRail(
     val activeBounds = bounds[selectedIndex]
     val latestSelected by rememberUpdatedState(selected)
     val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestTrailing by rememberUpdatedState(onScrubPastLast)
 
     LaunchedEffect(items.size) {
         val staleKeys = bounds.keys.filter { it >= items.size }
@@ -877,10 +920,15 @@ fun <K> InfinitySegmentedRail(
                         }
 
                         var released = false
+                        var armedTrailing = false
                         while (!released) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val ch = event.changes.firstOrNull { it.id == pointerId } ?: break
                             if (ch.changedToUpIgnoreConsumed()) {
+                                if (scrubActive) {
+                                    ch.consume()
+                                    if (armedTrailing) latestTrailing?.invoke()
+                                }
                                 released = true
                                 break
                             }
@@ -893,6 +941,14 @@ fun <K> InfinitySegmentedRail(
                             } else {
                                 ch.consume()
                                 val deltaX = ch.positionChange().x
+                                val reachesOptions = latestTrailing != null &&
+                                    lastScrubbedId == items.last().id &&
+                                    scrollState.value >= (scrollState.maxValue - 2).coerceAtLeast(0) &&
+                                    ch.position.x >= viewportWidthPx + 10.dp.toPx()
+                                if (reachesOptions != armedTrailing) {
+                                    armedTrailing = reachesOptions
+                                    if (armedTrailing) performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                                }
                                 val atStartEdge = scrollState.value <= 0 && deltaX > 0f
                                 val atEndEdge = scrollState.value >= scrollState.maxValue && deltaX < 0f
                                 if (fullWidth || atStartEdge || atEndEdge) {
@@ -949,6 +1005,7 @@ fun <K> InfinitySegmentedRail(
                             }
                         }
                         .horizontalScroll(scrollState, enabled = !isScrubbing)
+                        .segmentScrollMotionBlur(scrollState)
                 )
                 .padding(
                     start = 4.dp,
@@ -979,6 +1036,8 @@ fun <K> InfinitySegmentedRail(
                 }
 
                 val segReducedMotion = LocalOxytocinReducedMotion.current
+                val enhancedMotion = LocalEnhancedTexturesEnabled.current &&
+                    LocalEnhancedTexturesScope.current == "ENTIRE_APP" && !segReducedMotion
                 val segHdr = LocalOxytocinHdrConfig.current
                 val baseLensFill = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White
                 val resolvedLensFill = if (segHdr.uiHdrActive) {
@@ -1019,18 +1078,19 @@ fun <K> InfinitySegmentedRail(
                                 val pos = pagerPositionProvider().coerceIn(0f, maxIdx.toFloat())
                                 val frac = pos - floor(pos)
                                 val midTravel = kotlin.math.sin(frac * kotlin.math.PI.toFloat())
-                                (midTravel * 1.1f).coerceIn(0f, 1.1f) * this.density
+                                midTravel * (if (enhancedMotion) 2.1f else 1.1f) * this.density
                             } else {
                                 val deltaPx = abs(activeBounds.first - pillX.value)
                                 if (deltaPx > 2f) {
                                     (deltaPx / 60f).coerceIn(0f, 1.6f) * this.density
                                 } else 0f
                             }
-                            renderEffect = OxytocinMotionBlurCache.directional(
-                                blurX,
-                                0f,
-                                android.graphics.Shader.TileMode.DECAL,
-                            )
+                            val lensVelocity = pillX.velocity + elasticPullX.velocity
+                            renderEffect = if (enhancedMotion && pagerPositionProvider == null) {
+                                segmentMotionBlur(lensVelocity, this.density)
+                            } else {
+                                OxytocinMotionBlurCache.directional(blurX, 0f, decal = true)
+                            }
                         }
                         .clip(CircleShape)
                         .then(
@@ -1074,6 +1134,10 @@ fun <K> InfinitySegmentedRail(
                         label = "inf_seg_label_tint",
                     )
                     val src = remember { MutableInteractionSource() }
+                    val activate = {
+                        performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
+                        onSelect(item.id)
+                    }
                     Row(
                         modifier = Modifier
                             .then(if (fullWidth) Modifier.weight(1f) else Modifier)
@@ -1082,15 +1146,14 @@ fun <K> InfinitySegmentedRail(
                                 bounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
                             }
                             .clip(CircleShape)
+                            .oxytocinPopoverChoice(enabled = !item.disabled, onClick = activate)
                             .infinityPress(src, enabled = !item.disabled && !isScrubbing)
                             .clickable(
                                 interactionSource = src,
                                 indication = null,
                                 enabled = !item.disabled,
-                            ) {
-                                performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                                onSelect(item.id)
-                            }
+                                onClick = activate,
+                            )
                             .padding(
                                 horizontal = when {
                                     fullWidth -> 8.dp
@@ -1187,7 +1250,7 @@ fun <K> InfinitySubSegmentedRail(
     ) {
         Box(
             modifier = Modifier
-                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scrollState))
+                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scrollState).segmentScrollMotionBlur(scrollState))
                 .padding(start = 3.dp, top = 3.dp, bottom = 3.dp, end = if (fullWidth) 3.dp else 12.dp),
         ) {
             if (activeBounds != null) {
@@ -1212,6 +1275,8 @@ fun <K> InfinitySubSegmentedRail(
                 val resolvedSubLens = if (subHdr.uiHdrActive) {
                     baseSubLens.toOxytocinHdrRole(OxytocinHdrRole.GLASS_CHROME, subHdr)
                 } else baseSubLens
+                val enhancedMotion = LocalEnhancedTexturesEnabled.current &&
+                    LocalEnhancedTexturesScope.current == "ENTIRE_APP" && !LocalOxytocinReducedMotion.current
                 val pillHeightPx = with(density) { (trackHeight - 6.dp).roundToPx() }
                 Box(
                     modifier = Modifier
@@ -1222,6 +1287,11 @@ fun <K> InfinitySubSegmentedRail(
                                 placeable.place(pillX.value.roundToInt(), 0)
                             }
                         }
+                        .then(
+                            if (enhancedMotion) Modifier.graphicsLayer {
+                                renderEffect = segmentMotionBlur(pillX.velocity, this.density)
+                            } else Modifier,
+                        )
                         .clip(CircleShape)
                         .background(
                             resolvedSubLens,

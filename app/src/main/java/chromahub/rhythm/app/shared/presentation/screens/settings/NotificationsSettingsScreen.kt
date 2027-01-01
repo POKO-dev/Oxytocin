@@ -67,8 +67,6 @@ fun NotificationsSettingsScreen(onBackClick: () -> Unit) {
     val hapticFeedback = LocalHapticFeedback.current
 
     // Preference states
-    val useCustomNotification by appSettings.useCustomNotification.collectAsState()
-    val showCodecNotifications by appSettings.showCodecNotifications.collectAsState()
     val libraryOperationsNotificationsEnabled by appSettings.libraryOperationsNotificationsEnabled.collectAsState()
     val sleepTimerNotificationsEnabled by appSettings.sleepTimerNotificationsEnabled.collectAsState()
     val streamingNotificationsEnabled by appSettings.streamingNotificationsEnabled.collectAsState()

@@ -117,6 +117,7 @@ import java.util.Collections
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import chromahub.rhythm.app.shared.data.model.LyricsData
+import chromahub.rhythm.app.shared.data.model.LyricsPositionChange
 import chromahub.rhythm.app.util.PendingWriteRequest
 import chromahub.rhythm.app.util.PendingBatchWriteRequest
 import chromahub.rhythm.app.util.PendingLyricsWriteRequest
@@ -335,6 +336,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     // Lyrics
     private val _currentLyrics = MutableStateFlow<LyricsData?>(null)
     val currentLyrics: StateFlow<LyricsData?> = _currentLyrics.asStateFlow()
+    private val _lyricsPlaybackChange = MutableStateFlow<LyricsPositionChange?>(null)
+    internal val lyricsPlaybackChange = _lyricsPlaybackChange.asStateFlow()
 
     private val _isLoadingLyrics = MutableStateFlow(false)
     val isLoadingLyrics: StateFlow<Boolean> = _isLoadingLyrics.asStateFlow()
@@ -353,7 +356,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var currentLoadedLyricsSongId: String? = null
 
     private var cachedSyncedLyricsRaw: String? = null
-    private var cachedParsedSyncedLyrics: List<LyricLine> = emptyList()
+    private var lyricsForMetadata: Pair<String?, List<LyricLine>> = null to emptyList()
     private var lastBroadcastLyricSongId: String? = null
     private var lastBroadcastLyricLine: String? = null
     private var lastAppliedBluetoothLyricSongId: String? = null
@@ -1247,6 +1250,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     init {
         Log.d(TAG, "Initializing MusicViewModel")
         startLibrarySetupCompletionMonitor()
+
+        viewModelScope.launch {
+            _currentLyrics.map { it?.syncedLyrics?.takeIf(String::isNotBlank) }.distinctUntilChanged()
+                .collectLatest { raw ->
+                    val lines = if (raw == null) emptyList() else withContext(Dispatchers.Default) {
+                        try {
+                            LyricsParser.parseLyrics(raw)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Ignoring malformed lyrics for playback metadata", error)
+                            emptyList()
+                        }
+                    }
+                    lyricsForMetadata = raw to lines
+                }
+        }
+
+        val initialSources = Triple(
+            appSettings.lyricsSourcePreference.value,
+            appSettings.lyricsApiPriority.value,
+            appSettings.lyricsApiFallbackRetry.value,
+        )
+        val initialLyricsSettings = showLyrics.value to initialSources
+        viewModelScope.launch {
+            var previous = initialLyricsSettings
+            var appliedSources = initialSources
+            combine(showLyrics, appSettings.lyricsSourcePreference, appSettings.lyricsApiPriority,
+                appSettings.lyricsApiFallbackRetry) { enabled, source, api, fallback ->
+                enabled to Triple(source, api, fallback)
+            }.collect { settings ->
+                if (settings == previous) return@collect
+                previous = settings
+                if (settings.first) {
+                    fetchLyricsForCurrentSong(forceRefresh = appliedSources != settings.second)
+                    appliedSources = settings.second
+                } else {
+                    lyricsFetchJob?.cancel()
+                    currentFetchingSongId = null
+                    currentLoadedLyricsSongId = null
+                    _currentLyrics.value = null
+                    _isLoadingLyrics.value = false
+                }
+            }
+        }
         
         // Single coroutine for main initialization to ensure proper ordering
         viewModelScope.launch {
@@ -1872,7 +1920,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             }
 
                             _currentSong.value?.let { song ->
-                                fetchLyricsForCurrentSong(forceRefresh = true)
+                                fetchLyricsForCurrentSong()
                                 extractColorsFromAlbumArt(song)
                             }
                             maybeAutoPlayOnLaunch(source = "restoreSavedQueue")
@@ -1888,7 +1936,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             } ?: false
 
                             _currentSong.value?.let { song ->
-                                fetchLyricsForCurrentSong(forceRefresh = true)
+                                fetchLyricsForCurrentSong()
                                 extractColorsFromAlbumArt(song)
                             }
                         }
@@ -4519,6 +4567,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingMissingItemQueueSync = false
 
     private val playerListener = object : Player.Listener {
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            val sequence = (_lyricsPlaybackChange.value?.sequence ?: 0L) + 1L
+            _lyricsPlaybackChange.value = LyricsPositionChange(sequence, newPosition.mediaItem?.mediaId, newPosition.positionMs)
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             if (error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
                 MissingLocalMediaClassifier.isLocalScheme(_currentSong.value?.uri?.scheme)
@@ -4857,10 +4910,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun currentPositionSnapshot(): Long {
-        val controller = mediaController ?: return _currentPositionMs.value
-        if (!controller.isConnected) return _currentPositionMs.value
-        return runCatching { controller.currentPosition }.getOrDefault(_currentPositionMs.value)
+    fun currentPositionSnapshot(expectedSongId: String? = null): Long =
+        currentLyricsPosition(expectedSongId) ?: if (expectedSongId == null) _currentPositionMs.value else 0L
+
+    internal fun currentLyricsPosition(expectedSongId: String?): Long? {
+        val controller = mediaController?.takeIf { it.isConnected } ?: return null
+        return runCatching {
+            controller.currentPosition.takeIf {
+                expectedSongId == null || controller.currentMediaItem?.mediaId == expectedSongId
+            }
+        }.getOrNull()
+    }
+
+    internal fun mochyLyricsPlayer(expectedSongId: String?): Player? {
+        if (expectedSongId == null) return null
+        val player = MediaPlaybackService.instanceForWidgetAndLyricsOnly?.playerForLyrics()
+            ?: mediaController?.takeIf { it.isConnected }
+        return player?.takeIf { it.currentMediaItem?.mediaId == expectedSongId }
+    }
+
+    internal fun lyricsTransportAdvancing(expectedSongId: String?): Boolean {
+        val controller = mediaController ?: return false
+        return controller.isConnected && controller.currentMediaItem?.mediaId == expectedSongId &&
+            controller.playbackState == Player.STATE_READY &&
+            controller.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+            controller.isPlaying
     }
 
     private fun resolvePlaybackDuration(controller: MediaController): Long {
@@ -4882,25 +4956,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val currentLyricsVal = _currentLyrics.value
         
         // Track raw lyrics key (synced or plain) to send updates to service
-        val rawLyricsKey = currentLyricsVal?.syncedLyrics ?: currentLyricsVal?.plainLyrics ?: ""
+        val synced = currentLyricsVal?.syncedLyrics?.takeIf(String::isNotBlank)
+        val (parsedPayload, lines) = lyricsForMetadata
+        if (parsedPayload != synced) return
+        val rawLyricsKey = synced ?: currentLyricsVal?.plainLyrics.orEmpty()
         if (cachedSyncedLyricsRaw != rawLyricsKey) {
             cachedSyncedLyricsRaw = rawLyricsKey
-            val synced = currentLyricsVal?.syncedLyrics
-            if (!synced.isNullOrBlank()) {
-                cachedParsedSyncedLyrics = LyricsParser.parseLyrics(synced)
-            } else {
-                cachedParsedSyncedLyrics = emptyList()
-            }
             lastBroadcastLyricLine = null
             lastAppliedBluetoothLyricLine = null
             
             // Send lyrics data to service for launcher widget
             try {
                 val args = Bundle().apply {
-                    putStringArrayList("lyric_texts", ArrayList(cachedParsedSyncedLyrics.map { it.text }))
-                    putStringArrayList("lyric_translations", ArrayList(cachedParsedSyncedLyrics.map { it.translation ?: "" }))
-                    putStringArrayList("lyric_romanizations", ArrayList(cachedParsedSyncedLyrics.map { it.romanization ?: "" }))
-                    putLongArray("lyric_timestamps", cachedParsedSyncedLyrics.map { it.timestamp }.toLongArray())
+                    putStringArrayList("lyric_texts", ArrayList(lines.map { it.text }))
+                    putStringArrayList("lyric_translations", ArrayList(lines.map { it.translation ?: "" }))
+                    putStringArrayList("lyric_romanizations", ArrayList(lines.map { it.romanization ?: "" }))
+                    putLongArray("lyric_timestamps", lines.map { it.timestamp }.toLongArray())
                     val plain = currentLyricsVal?.plainLyrics
                     if (plain != null) {
                         putString("plain_lyrics", plain)
@@ -4915,19 +4986,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        val lyricLine = resolveCurrentSyncedLyricLine(
-            syncedLyrics = currentLyricsVal?.syncedLyrics,
-            currentPositionMs = controller.currentPosition,
-            syncOffsetMs = _lyricsTimeOffset.value.toLong()
-        )
-
-        // Determine active lyric index
         val effectivePosition = (controller.currentPosition + _lyricsTimeOffset.value.toLong()).coerceAtLeast(0L)
-        val activeIndex = if (cachedParsedSyncedLyrics.isNotEmpty()) {
-            cachedParsedSyncedLyrics.indexOfLast { it.timestamp <= effectivePosition }
-        } else {
-            -1
+        val activeIndex = lines.indexOfLast {
+            it.timestamp <= effectivePosition && (it.endTime == null || effectivePosition < it.endTime)
         }
+        val lyricLine = lines.getOrNull(activeIndex)?.text?.trim()?.takeIf { it.isNotEmpty() }
 
         // Send active lyric line to service for status bar lyrics and widgets
         if (lyricLine != lastBroadcastLyricLine) {
@@ -5111,35 +5174,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         return extras
     }
 
-    private fun resolveCurrentSyncedLyricLine(
-        syncedLyrics: String?,
-        currentPositionMs: Long,
-        syncOffsetMs: Long
-    ): String? {
-        val rawLyrics = syncedLyrics?.takeIf { it.isNotBlank() } ?: return null
-
-        if (cachedSyncedLyricsRaw != rawLyrics) {
-            cachedSyncedLyricsRaw = rawLyrics
-            cachedParsedSyncedLyrics = LyricsParser.parseLyrics(rawLyrics)
-            lastBroadcastLyricLine = null
-            lastAppliedBluetoothLyricLine = null
-        }
-
-        if (cachedParsedSyncedLyrics.isEmpty()) {
-            return null
-        }
-
-        val effectivePosition = (currentPositionMs + syncOffsetMs).coerceAtLeast(0L)
-        return cachedParsedSyncedLyrics
-            .lastOrNull { it.timestamp <= effectivePosition }
-            ?.text
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    }
-
     private fun resetBluetoothLyricsBroadcastState(clearLastBroadcast: Boolean = false) {
         cachedSyncedLyricsRaw = null
-        cachedParsedSyncedLyrics = emptyList()
         if (clearLastBroadcast) {
             lastBroadcastLyricSongId = null
             lastBroadcastLyricLine = null
@@ -6636,7 +6672,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _currentSong.value = nextSong
                         updateRecentlyPlayed(nextSong)
                         _isFavorite.value = _favoriteSongs.value.contains(nextSong.id)
-                        fetchLyricsForCurrentSong(forceRefresh = true)
+                        fetchLyricsForCurrentSong()
                         
                         Log.d(TAG, "Updated queue position from ${currentQueue.currentIndex} to $newIndex")
                     }
@@ -6688,7 +6724,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             _currentSong.value = prevSong
                             updateRecentlyPlayed(prevSong)
                             _isFavorite.value = _favoriteSongs.value.contains(prevSong.id)
-                            fetchLyricsForCurrentSong(forceRefresh = true)
+                            fetchLyricsForCurrentSong()
 
                             Log.d(TAG, "Updated queue position from ${currentQueue.currentIndex} to $newIndex")
                         }
@@ -8462,37 +8498,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _songPlayCounts.value = appSettings.songPlayCounts.value
     }
 
-    /**
-     * Updates the show lyrics setting
-     */
-    fun setShowLyrics(show: Boolean) {
-        appSettings.setShowLyrics(show)
-        if (show && currentSong.value != null) {
-            fetchLyricsForCurrentSong()
-        } else {
-            lyricsFetchJob?.cancel()
-            currentFetchingSongId = null
-            currentLoadedLyricsSongId = null
-            _currentLyrics.value = null
-            _isLoadingLyrics.value = false
-        }
-    }
-    
-    /**
-     * Updates the lyrics source preference setting
-     */
-    fun setLyricsSourcePreference(preference: LyricsSourcePreference) {
+    fun setShowLyrics(show: Boolean) = appSettings.setShowLyrics(show)
+
+    fun setLyricsSourcePreference(preference: LyricsSourcePreference) =
         appSettings.setLyricsSourcePreference(preference)
-        if (showLyrics.value && currentSong.value != null) {
-            fetchLyricsForCurrentSong(forceRefresh = true)
-        }
-    }
-    
+
     /**
      * Fetches lyrics for the current song if settings allow, with automatic retry logic
      * Now properly handles race conditions and song changes
      */
-    private fun fetchLyricsForCurrentSong(retryCount: Int = 0, forceRefresh: Boolean = false) {
+    private fun fetchLyricsForCurrentSong(
+        retryCount: Int = 0,
+        forceRefresh: Boolean = false,
+        clearCache: Boolean = false,
+    ) {
         val song = currentSong.value ?: return
         
         if (!forceRefresh && retryCount == 0 && currentFetchingSongId == song.id) {
@@ -8504,13 +8523,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         currentFetchingSongId = song.id
         
         // Cancel any previous lyrics fetch to prevent race conditions
-        lyricsFetchJob?.cancel()
+        val previousFetch = lyricsFetchJob
+        previousFetch?.cancel()
         
         // Clear current lyrics first only on initial attempt
         // This prevents showing stale lyrics from previous song
         if (retryCount == 0) {
-            _currentLyrics.value = null
-            currentLoadedLyricsSongId = null
+            if (currentLoadedLyricsSongId != song.id || clearCache) {
+                _lyricsTimeOffset.value = 0
+                _currentLyrics.value = null
+                currentLoadedLyricsSongId = null
+            }
             _isLoadingLyrics.value = true
         }
         
@@ -8530,19 +8553,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 val fetchingSongId = song.id
                 Log.d(TAG, "Fetching lyrics for: ${song.artist} - ${song.title} (ID: $fetchingSongId) using preference: $lyricsPreference, forceRefresh: $forceRefresh")
                 
+                if (clearCache) {
+                    previousFetch?.join()
+                    withContext(Dispatchers.IO) {
+                        repository.clearLyricsCacheForSong(song.artist, song.title, song.id)
+                    }
+                }
                 val lyricsData = repository.fetchLyrics(
                     artist = song.artist, 
                     title = song.title, 
                     songId = song.id,
                     songUri = song.uri,
                     sourcePreference = lyricsPreference,
-                    forceRefresh = forceRefresh
+                    forceRefresh = forceRefresh,
+                    durationMs = song.duration,
                 )
                 
                 // Verify the song hasn't changed before updating lyrics
                 if (currentSong.value?.id == fetchingSongId && isActive) {
                     currentLoadedLyricsSongId = fetchingSongId
-                    _currentLyrics.value = lyricsData
+                    val retained = _currentLyrics.value?.takeIf { it.recordingId == fetchingSongId && it.hasLyrics() && !it.isErrorMessage() }
+                    val result = lyricsData?.takeIf { it.hasLyrics() && !it.isErrorMessage() } ?: retained ?: lyricsData
+                    _currentLyrics.value = result?.copy(recordingId = fetchingSongId)
+                    _lyricsTimeOffset.value = result?.userOffsetMs ?: 0
                     Log.d(TAG, "Successfully fetched lyrics for: ${song.artist} - ${song.title}")
                 } else {
                     Log.d(TAG, "Song changed during lyrics fetch, discarding results for: ${song.title}")
@@ -8580,7 +8613,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     if (currentSong.value?.id == song.id && isActive) {
                         Log.w(TAG, "Failed to fetch lyrics after ${retryCount + 1} attempts")
                         currentLoadedLyricsSongId = song.id
-                        _currentLyrics.value = LyricsData("Unable to load lyrics. Tap to retry.", null)
+                        val retained = _currentLyrics.value?.takeIf {
+                            it.recordingId == song.id && it.hasLyrics() && !it.isErrorMessage()
+                        }
+                        if (retained == null) {
+                            _currentLyrics.value = LyricsData("Unable to load lyrics. Tap to retry.", null, recordingId = song.id)
+                        }
                     }
                 }
             } finally {
@@ -8603,45 +8641,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      * Clear lyrics cache for current song and refetch from sources
      */
     fun clearLyricsCacheAndRefetch() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val song = _currentSong.value
-                if (song != null) {
-                    val artist = song.artist
-                    val title = song.title
-                    
-                    // Clear lyrics cache
-                    repository.clearLyricsCacheForSong(artist, title, song.id)
-                    Log.d(TAG, "Cleared lyrics cache for: $title by $artist")
-                    
-                    // Clear in-memory lyrics
-                    _currentLyrics.value = null
-                    
-                    // Reset time offset
-                    _lyricsTimeOffset.value = 0
-                    
-                    // Refetch from sources with force refresh
-                    val songUri = song.uri
-                    val lyrics = repository.fetchLyrics(
-                        artist = artist,
-                        title = title,
-                        songId = song.id,
-                        songUri = songUri,
-                        sourcePreference = appSettings.lyricsSourcePreference.value,
-                        forceRefresh = true // Force bypass cache
-                    )
-                    
-                    withContext(Dispatchers.Main) {
-                        _currentLyrics.value = lyrics
-                        _isLoadingLyrics.value = false
-                    }
-                } else {
-                    Log.w(TAG, "Cannot clear cache - no current song")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error clearing lyrics cache", e)
-            }
-        }
+        if (currentSong.value == null) return
+        _lyricsTimeOffset.value = 0
+        fetchLyricsForCurrentSong(forceRefresh = true, clearCache = true)
     }
 
     /**
@@ -8737,203 +8739,35 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      * Save edited lyrics for the current song to cache
      */
     fun saveEditedLyrics(editedLyrics: String, timeOffset: Int = 0, format: String? = null) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val song = _currentSong.value
-                if (song != null) {
-                    val sanitizedLyrics = editedLyrics
-                        .replace("\uFEFF", "")
-                        .replace("\r\n", "\n")
-                        .replace("\r", "\n")
-                        .take(MAX_EDITABLE_LYRICS_CHARS)
-
-                    if (sanitizedLyrics.length < editedLyrics.length) {
-                        Log.w(TAG, "Edited lyrics were truncated to $MAX_EDITABLE_LYRICS_CHARS characters")
-                    }
-
-                    val artist = song.artist
-                    val title = song.title
-                    
-                    // Store the time offset
-                    _lyricsTimeOffset.value = timeOffset
-                    
-                    // Determine what format to treat the lyrics as
-                    val isTtml = RhythmLyricsParser.isTtmlContent(sanitizedLyrics)
-                    val isWordByWord = format == "WORD_BY_WORD" || 
-                        (sanitizedLyrics.trim().startsWith("[") && 
-                         (sanitizedLyrics.contains("\"timestamp\"") || sanitizedLyrics.contains("\"words\"")))
-                    
-                    val isSynced = format == "LINE_BY_LINE" || 
-                        (!isWordByWord && !isTtml && sanitizedLyrics.contains(Regex("\\[\\d{2}:\\d{2}\\.\\d{2,3}]")))
-                    
-                    // Load existing cache if exists to preserve other formats
-                    val fileName = "${artist}_${title}.json".replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    val lyricsDir = File(getApplication<Application>().filesDir, "lyrics")
-                    if (!lyricsDir.exists()) {
-                        lyricsDir.mkdirs()
-                    }
-                    val file = File(lyricsDir, fileName)
-                    
-                    val existingLyricsData = if (file.exists()) {
-                        try {
-                            val cachedJson = file.readText()
-                            Gson().fromJson(cachedJson, LyricsData::class.java)
-                        } catch (e: Exception) {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                    
-                    // Normalize LRC if synced
-                    val normalizedLyrics = if (isSynced) {
-                        normalizePlainLRC(sanitizedLyrics)
-                    } else {
-                        sanitizedLyrics
-                    }
-                    
-                    val lyricsData = if (isTtml) {
-                        val parsed = try {
-                            RhythmLyricsParser.parseTtmlLyrics(sanitizedLyrics)
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
-                        if (parsed.isNotEmpty()) {
-                            val wordByWordJson = Gson().toJson(parsed)
-                            val parsedWordByWordLines = RhythmLyricsParser.parseWordByWordLyrics(wordByWordJson)
-                            val lrc = RhythmLyricsParser.toLRCFormat(parsedWordByWordLines)
-                            val plain = RhythmLyricsParser.toPlainText(parsedWordByWordLines)
-                            val hasWordTiming = RhythmLyricsParser.hasWordTiming(parsedWordByWordLines)
-                            LyricsData(
-                                plainLyrics = plain,
-                                syncedLyrics = lrc,
-                                wordByWordLyrics = if (hasWordTiming) wordByWordJson else null,
-                                source = "Local File",
-                                isCorrected = true
-                            )
-                        } else {
-                            LyricsData(
-                                plainLyrics = sanitizedLyrics,
-                                syncedLyrics = existingLyricsData?.syncedLyrics,
-                                wordByWordLyrics = existingLyricsData?.wordByWordLyrics
-                            )
-                        }
-                    } else if (isWordByWord) {
-                        // Parse JSON to generate synced and plain versions
-                        val parsed = try {
-                            RhythmLyricsParser.parseWordByWordLyrics(sanitizedLyrics)
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
-                        
-                        val generatedLrc = if (parsed.isNotEmpty()) {
-                            try {
-                                RhythmLyricsParser.toLRCFormat(parsed)
-                            } catch (e: Exception) {
-                                null
-                            }
-                        } else null
-                        
-                        val generatedPlain = if (parsed.isNotEmpty()) {
-                            try {
-                                RhythmLyricsParser.toPlainText(parsed)
-                            } catch (e: Exception) {
-                                null
-                            }
-                        } else null
-                        
-                        LyricsData(
-                            plainLyrics = generatedPlain ?: existingLyricsData?.plainLyrics,
-                            syncedLyrics = generatedLrc ?: existingLyricsData?.syncedLyrics,
-                            wordByWordLyrics = sanitizedLyrics
-                        )
-                    } else if (isSynced) {
-                        val hasWordTimestamps = chromahub.rhythm.app.util.LyricsParser.hasWordTimestamps(sanitizedLyrics)
-                        if (hasWordTimestamps) {
-                            val parsedWordByWordLines = try {
-                                RhythmLyricsParser.parseEnhancedLRCtoWordByWord(sanitizedLyrics)
-                            } catch (e: Exception) {
-                                emptyList()
-                            }
-                            if (parsedWordByWordLines.isNotEmpty()) {
-                                val wordByWordJson = Gson().toJson(parsedWordByWordLines)
-                                val lrc = RhythmLyricsParser.toLRCFormat(parsedWordByWordLines)
-                                val plain = RhythmLyricsParser.toPlainText(parsedWordByWordLines)
-                                val hasWordTiming = RhythmLyricsParser.hasWordTiming(parsedWordByWordLines)
-                                LyricsData(
-                                    plainLyrics = plain,
-                                    syncedLyrics = lrc,
-                                    wordByWordLyrics = if (hasWordTiming) wordByWordJson else null,
-                                    source = "Local File",
-                                    isCorrected = true
-                                )
-                            } else {
-                                val generatedPlain = normalizedLyrics.lines().joinToString("\n") { line ->
-                                    line.replace(Regex("\\[\\d{2}:\\d{2}\\.\\d{2,3}]"), "").trim()
-                                }
-                                LyricsData(
-                                    plainLyrics = generatedPlain,
-                                    syncedLyrics = normalizedLyrics,
-                                    wordByWordLyrics = existingLyricsData?.wordByWordLyrics
-                                )
-                            }
-                        } else {
-                            // Generate plain text by removing LRC timestamps
-                            val generatedPlain = normalizedLyrics.lines().joinToString("\n") { line ->
-                                line.replace(Regex("\\[\\d{2}:\\d{2}\\.\\d{2,3}]"), "").trim()
-                            }
-                            
-                            LyricsData(
-                                plainLyrics = generatedPlain,
-                                syncedLyrics = normalizedLyrics,
-                                wordByWordLyrics = existingLyricsData?.wordByWordLyrics
-                            )
-                        }
-                    } else {
-                        LyricsData(
-                            plainLyrics = sanitizedLyrics,
-                            syncedLyrics = existingLyricsData?.syncedLyrics,
-                            wordByWordLyrics = existingLyricsData?.wordByWordLyrics
-                        )
-                    }
-                    
-                    // Save to cache (internal storage)
-                    val json = Gson().toJson(lyricsData)
-                    file.writeText(json)
-                    
-                    repository.updateLyricsCache(artist, title, song.id, lyricsData)
-
-                    // Update in-memory state
-                    _currentLyrics.value = lyricsData
-                    currentFetchingSongId = song.id
-                    
-                    Log.d(TAG, "Saved edited lyrics for: $title by $artist (format: $format, isSynced: $isSynced, isWordByWord: $isWordByWord)")
-                } else {
-                    Log.w(TAG, "Cannot save lyrics - no current song")
+        val song = currentSong.value ?: return
+        viewModelScope.launch {
+            val content = editedLyrics.replace("\uFEFF", "").replace("\r\n", "\n").replace("\r", "\n")
+                .take(MAX_EDITABLE_LYRICS_CHARS)
+            val edited = try {
+                withContext(Dispatchers.IO) {
+                    LyricsParser.parseEditorContent(content, format)?.copy(
+                        recordingId = song.id, userEdited = true, userOffsetMs = timeOffset,
+                    )?.takeIf { repository.saveEditedLyrics(song.artist, song.title, song.id, it) }
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error saving edited lyrics", e)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (edited == null) {
+                android.widget.Toast.makeText(getApplication<Application>(), R.string.lyrics_edit_save_failed,
+                    android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (currentSong.value?.id == song.id) {
+                lyricsFetchJob?.cancel()
+                _currentLyrics.value = edited
+                _lyricsTimeOffset.value = edited.userOffsetMs
+                _isLoadingLyrics.value = false
+                currentFetchingSongId = song.id
+                currentLoadedLyricsSongId = song.id
             }
         }
-    }
-
-    /**
-     * Normalize plain LRC text by fixing fragmented words (e.g., "some thing" -> "something")
-     * This handles LRC files where words have been split with spaces.
-     */
-    private fun normalizePlainLRC(lrcContent: String): String {
-        val lrcRegex = Regex("""^\[(\d{1,2}):(\d{2}(?:\.\d{2,3})?)\](.*)$""", RegexOption.MULTILINE)
-        return lrcContent.lines().map { line ->
-            val matchResult = lrcRegex.matchEntire(line.trim())
-            if (matchResult != null) {
-                val timestamp = matchResult.groupValues[0].substring(0, matchResult.groupValues[0].indexOf(']') + 1)
-                val text = matchResult.groupValues[3]
-                val normalizedText = chromahub.rhythm.app.util.LyricsParser.normalizeWordFlowText(text)
-                "$timestamp$normalizedText"
-            } else {
-                line
-            }
-        }.joinToString("\n")
     }
 
     fun setVolume(newVolume: Float) {
@@ -9635,7 +9469,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             songId = song.id,
             songUri = song.uri,
             sourcePreference = appSettings.lyricsSourcePreference.value,
-            forceRefresh = false
+            forceRefresh = false,
+            durationMs = song.duration,
         )
     }
 

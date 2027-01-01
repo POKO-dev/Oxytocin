@@ -32,6 +32,7 @@ internal fun Modifier.oxytocinProgressiveBackdropBlur(
     hazeState: HazeState,
     peakRadius: Dp,
     fadeAtStart: Boolean = false,
+    highQuality: Boolean = false,
     strength: () -> Float = { 1f },
 ): Modifier {
     val window = LocalInfinityHazeWindow.current
@@ -83,7 +84,7 @@ internal fun Modifier.oxytocinProgressiveBackdropBlur(
     return hazeBlur(
         input = HazeInput.Sources(state = hazeState),
         style = style,
-        performanceMode = if (hdr.uiHdrActive || hdr.twelveBitEnabled) HazePerformanceMode.Quality else null,
+        performanceMode = if (highQuality || hdr.uiHdrActive || hdr.twelveBitEnabled) HazePerformanceMode.Quality else null,
     )
 }
 

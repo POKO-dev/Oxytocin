@@ -7,7 +7,10 @@ package chromahub.rhythm.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsHdrTuning
 import chromahub.rhythm.app.shared.presentation.infinity.HdrColorVectorConverter
+import chromahub.rhythm.app.shared.presentation.infinity.forPlayerRendering
+import chromahub.rhythm.app.shared.presentation.infinity.toPlayerSupportingText
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientColors
@@ -65,6 +68,33 @@ class OxytocinHdrEngineTest {
         )
         assertEquals(4.2f, customHigh.effectivePeakHeadroom, 1e-4f)
         assertEquals(4.2f, customHigh.windowDesiredHdrHeadroom, 1e-4f)
+    }
+
+    @Test
+    fun playerColorsFollowAvailablePanelHeadroomEvenWhenTheCustomSettingIsHigher() {
+        val hdr = OxytocinHdrConfig(enabled = true, presetMode = "CUSTOM", peakHeadroom = 6f, displayHeadroom = 1.12f)
+        val player = hdr.forPlayerRendering()
+        assertEquals(1.12f, player.effectivePeakHeadroom, 0.001f)
+        assertTrue(OxytocinHdrRole.entries.all { player.linearExposureFor(it) in 1f..1.12f })
+        val supporting = Color.White.copy(alpha = 0.78f).toPlayerSupportingText(player)
+        assertEquals(0.78f, supporting.alpha, 0.002f)
+        assertTrue(supporting.convert(ColorSpaces.LinearExtendedSrgb).red in 1f..1.12f)
+        assertEquals(1f, hdr.copy(displayHeadroom = 1f).forPlayerRendering().effectivePeakHeadroom, 0.001f)
+    }
+
+    @Test
+    fun lyricBlurRollsOffOnlyHdrLiftAndGlowCanBeDisabled() {
+        val hdr = OxytocinHdrConfig(enabled = true, displayHeadroom = 4f).forPlayerRendering()
+        val tuning = LyricsHdrTuning(hdr)
+        val sharp = tuning.glyph().red
+        assertEquals(ColorSpaces.LinearExtendedSrgb, tuning.glyph().colorSpace)
+        assertTrue(sharp in 1.1f..hdr.effectivePeakHeadroom)
+        assertTrue(tuning.glyph(4.5f).red in 1f..sharp)
+        assertTrue(tuning.glyph(10.5f).red < tuning.glyph(4.5f).red)
+        assertTrue(tuning.haloExposure in sharp..hdr.effectivePeakHeadroom)
+        assertEquals(0f, LyricsHdrTuning(hdr.copy(glowIntensity = 0f)).bloomScale, 0f)
+        assertEquals(Color.White, LyricsHdrTuning(hdr.copy(hdrLyricsAndBadges = false)).glyph())
+        assertEquals(Color.White, LyricsHdrTuning(hdr.copy(enabled = false)).glyph())
     }
 
     @Test

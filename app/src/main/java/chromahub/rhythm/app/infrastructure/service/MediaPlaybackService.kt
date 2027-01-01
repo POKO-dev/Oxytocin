@@ -28,6 +28,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.Player
 import androidx.media3.common.ForwardingPlayer
+import chromahub.rhythm.app.shared.data.model.LyricsPositionChange
 import chromahub.rhythm.app.shared.data.model.TransitionSettings
 import chromahub.rhythm.app.shared.data.model.TransitionMode
 import androidx.media3.common.util.UnstableApi
@@ -483,6 +484,8 @@ class MediaPlaybackService : MediaLibraryService(), Player.Listener {
         val currentPlaybackQuality: StateFlow<PlaybackQualityInfo?> = _currentPlaybackQuality.asStateFlow()
         private val _streamHealthSnapshot = MutableStateFlow(StreamHealthSnapshot())
         val streamHealthSnapshot: StateFlow<StreamHealthSnapshot> = _streamHealthSnapshot.asStateFlow()
+        private val _lyricsPlaybackChange = MutableStateFlow<LyricsPositionChange?>(null)
+        internal val lyricsPlaybackChange = _lyricsPlaybackChange.asStateFlow()
         private const val TAG = "MediaPlaybackService"
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "RhythmMediaPlayback"
@@ -1371,6 +1374,10 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
+                val sequence = (_lyricsPlaybackChange.value?.sequence ?: 0L) + 1L
+                _lyricsPlaybackChange.value = LyricsPositionChange(
+                    sequence, newPosition.mediaItem?.mediaId, newPosition.positionMs,
+                )
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && appSettings.broadcastStatusEnabled.value) {
                     statusBroadcaster.broadcastPlaystateChanged(
                         isPlaying = isPlaybackActiveForBroadcast(player),
@@ -1987,7 +1994,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
                     val prefs = getSharedPreferences("widget_prefs", Context.MODE_PRIVATE)
                     Song(
                         id = songId,
-                        title = prefs.getString("song_title", "Rhythm") ?: "Rhythm",
+                        title = prefs.getString("song_title", "Oxytocin") ?: "Oxytocin",
                         artist = prefs.getString("artist_name", "") ?: "",
                         album = prefs.getString("album_name", "") ?: "",
                         uri = Uri.EMPTY,
@@ -2456,7 +2463,7 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
                         
                         val song = Song(
                             id = songId,
-                            title = prefs.getString("song_title", "Rhythm") ?: "Rhythm",
+                            title = prefs.getString("song_title", "Oxytocin") ?: "Oxytocin",
                             artist = prefs.getString("artist_name", "") ?: "",
                             album = prefs.getString("album_name", "") ?: "",
                             uri = Uri.EMPTY,
@@ -2959,6 +2966,14 @@ notificationManager.createNotificationChannel(sleepTimerChannel)
             mediaSession = null
         }
         super.onDestroy()
+    }
+
+    /** The live player clock, with the current deck selected by the playback engine. */
+    internal fun playerForLyrics(): Player? {
+        if (isServiceDestroyed || !::player.isInitialized ||
+            android.os.Looper.myLooper() != player.applicationLooper
+        ) return null
+        return player
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession

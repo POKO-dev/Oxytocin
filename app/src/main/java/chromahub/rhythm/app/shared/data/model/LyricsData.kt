@@ -16,7 +16,12 @@ data class LyricsData(
     val syncedLyrics: String?,
     val wordByWordLyrics: String? = null, // JSON string of Rhythm word-by-word lyrics
     val source: String? = null, // Source of lyrics: "LRCLib", "Embedded", "Local File", etc.
-    val isCorrected: Boolean? = null
+    val isCorrected: Boolean? = null,
+    val structuredTtml: String? = null,
+    val recordingId: String? = null,
+    val userEdited: Boolean = false,
+    val userOffsetMs: Int = 0,
+    val embeddedRawLyrics: String? = null,
 ) : Parcelable {
     
     /**
@@ -76,3 +81,6 @@ data class LyricsData(
         }
     }
 }
+
+/** A playback discontinuity belonging to a specific recording. */
+internal data class LyricsPositionChange(val sequence: Long, val songId: String?, val positionMs: Long)

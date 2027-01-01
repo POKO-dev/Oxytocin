@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -33,6 +34,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+
+internal val LocalOxytocinSuppressGlassReflections = compositionLocalOf { false }
 
 /** The glass treatment used by the player's Full-Screen quick actions panel. */
 @Composable
@@ -68,7 +71,9 @@ fun Modifier.oxytocinGlassSheen(
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
     subtle: Boolean = false,
     variant: InfinitySurfaceVariant = InfinitySurfaceVariant.PILL,
+    glowOnSheet: Boolean = false,
 ): Modifier {
+    if (LocalOxytocinSuppressGlassReflections.current) return this
     val enhancedEnabled = LocalEnhancedTexturesEnabled.current
     val enhancedScope = LocalEnhancedTexturesScope.current
     if (!enhancedEnabled || (enhancedScope != "ENTIRE_APP" && textureTarget != InfinityTextureTarget.BOTTOM_BAR)) {
@@ -184,7 +189,7 @@ fun Modifier.oxytocinGlassSheen(
                     )
                 }
             }
-            if (buttonGlow && !isCardOrSheet) {
+            if (buttonGlow && (!isCardOrSheet || glowOnSheet)) {
                 val light = if (hdr.uiHdrActive || hdr.twelveBitEnabled) {
                     palette.accent.toOxytocinHdrRole(OxytocinHdrRole.UI_GLOW, hdr)
                 } else {
@@ -192,11 +197,12 @@ fun Modifier.oxytocinGlassSheen(
                 }
                 val lightTransparent = light.hdrTransparent()
                 val peak = if (palette.isDark) 0.40f else 0.28f
+                val glowAlpha = if (isCardOrSheet) peak * 0.65f else peak
                 drawOutline(
                     outline = outline,
                     brush = Brush.radialGradient(
-                        0f to light.copy(alpha = peak),
-                        0.45f to light.copy(alpha = peak * 0.48f),
+                        0f to light.copy(alpha = glowAlpha),
+                        0.45f to light.copy(alpha = glowAlpha * 0.48f),
                         1f to lightTransparent,
                         center = Offset(size.width * 0.19f, size.height * 0.08f),
                         radius = minOf(size.width * 0.76f, 86.dp.toPx()),
@@ -224,6 +230,7 @@ fun Modifier.infinitySurfaceModifier(
     strongBorder: Boolean = false,
     textureTarget: InfinityTextureTarget = InfinityTextureTarget.GENERAL,
     sheenVariant: InfinitySurfaceVariant = variant,
+    glowOnSheet: Boolean = false,
 ): Modifier {
     val palette = InfinityTokens.palette(clarity = clarity)
     val hdr = LocalOxytocinHdrConfig.current
@@ -276,7 +283,12 @@ fun Modifier.infinitySurfaceModifier(
         )
 
     return base
-        .oxytocinGlassSheen(shape = shape, textureTarget = textureTarget, variant = sheenVariant)
+        .oxytocinGlassSheen(
+            shape = shape,
+            textureTarget = textureTarget,
+            variant = sheenVariant,
+            glowOnSheet = glowOnSheet,
+        )
         .then(
             if (borderWidth > 0.dp) {
                 Modifier.border(BorderStroke(borderWidth, borderColor), shape)

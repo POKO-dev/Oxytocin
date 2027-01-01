@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import chromahub.rhythm.app.shared.presentation.components.common.AutoScrollingText
 import chromahub.rhythm.app.shared.data.model.PlaybackQualityInfo
 import chromahub.rhythm.app.util.AudioQualityDetector
 import java.util.Locale
@@ -632,6 +634,7 @@ fun OxytocinBlurAnimatedText(
     overflow: TextOverflow = TextOverflow.Ellipsis,
     direction: Int = 1,
     durationMs: Int = 240,
+    scrollOverflow: Boolean = false,
 ) {
     val tabReveal = LocalTabTitleReveal.current
     val reducedMotion = LocalOxytocinReducedMotion.current
@@ -698,20 +701,32 @@ fun OxytocinBlurAnimatedText(
                 EnterExitState.Visible -> 0f
             }
         }
-        Text(
-            text = value,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = overflow,
-            textAlign = textAlign,
-            modifier = Modifier.graphicsLayer {
-                clip = false
-                val tabUnsettled = (1f - (tabReveal?.value ?: 1f)).coerceIn(0f, 1f)
-                val blurPx = maxOf(childBlurDp * density, tabUnsettled * 3.0f * density)
-                applyTextMotionBlur(blurPx, reducedMotion)
-            },
-        )
+        val textMotion = Modifier.graphicsLayer {
+            clip = false
+            val tabUnsettled = (1f - (tabReveal?.value ?: 1f)).coerceIn(0f, 1f)
+            val blurPx = maxOf(childBlurDp * density, tabUnsettled * 3.0f * density)
+            applyTextMotionBlur(blurPx, reducedMotion)
+        }
+        if (scrollOverflow && !reducedMotion) {
+            AutoScrollingText(
+                text = value,
+                modifier = textMotion.fillMaxWidth(),
+                style = style.copy(color = color),
+                textAlign = textAlign,
+                gradientEdgeColor = Color.Transparent,
+                gradientWidth = 8.dp,
+            )
+        } else {
+            Text(
+                text = value,
+                style = style,
+                color = color,
+                maxLines = maxLines,
+                overflow = overflow,
+                textAlign = textAlign,
+                modifier = textMotion,
+            )
+        }
     }
 }
 

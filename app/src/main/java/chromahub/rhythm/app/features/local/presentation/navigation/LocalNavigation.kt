@@ -318,7 +318,6 @@ sealed class Screen(val route: String) {
     object TunerQueue : Screen("tuner_queue_settings")
     object TunerPlayback : Screen("tuner_playback_settings")
     object TunerHomeScreen : Screen("tuner_home_screen_settings")
-    object TunerExpressiveShapes : Screen("tuner_expressive_shapes_settings")
     object TunerPlayerCustomization : Screen("tuner_player_customization_settings")
     object TunerMiniPlayerCustomization : Screen("tuner_miniplayer_customization_settings")
     object TunerExternalPlayerCustomization : Screen("tuner_external_player_customization_settings")
@@ -333,7 +332,6 @@ sealed class Screen(val route: String) {
     object TunerReplayGain : Screen("tuner_replay_gain_settings")
     object TunerCrossfade : Screen("tuner_crossfade_settings")
     object TunerRhythmHaptics : Screen("tuner_rhythm_haptics_settings")
-    object TunerRhythmThemes : Screen(SettingsRoutes.RHYTHM_THEMES)
     object TunerDefaultPlaylists : Screen("tuner_default_playlists_settings")
     object TunerNativeCapabilities : Screen(SettingsRoutes.NATIVE_CAPABILITIES)
     val TunerDeviceCapabilities = TunerNativeCapabilities
@@ -1679,7 +1677,7 @@ private fun LocalNavigationContent(
                             val blurPx = if (dockExit in 0.02f..0.98f) dockExit * 6.dp.toPx() else 0f
                             renderEffect = if (blurPx > 0.25f) {
                                 chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                    .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                    .directional(0f, blurPx, decal = true)
                             } else null
                         },
                     enter = slideInVertically(
@@ -1908,7 +1906,6 @@ private fun LocalNavigationContent(
             var wasRootVisible by remember { mutableStateOf(anyRootVisible) }
             val rootTabAlpha = remember { Animatable(1f) }
             val reducedMotion = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion.current
-            val animatorScale = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinAnimatorScale.current
             LaunchedEffect(anyRootVisible, targetTabIsLibrary) {
                 if (!anyRootVisible) {
                     wasRootVisible = false
@@ -1926,11 +1923,10 @@ private fun LocalNavigationContent(
                     }
                     settledRootIsLibrary = activeRootIsLibrary
                     activeRootIsLibrary = targetTabIsLibrary
-                    val dur = if (reducedMotion) 0 else InfinityMotion.resolveDuration(250, animatorScale)
-                    if (dur <= 0) {
+                    if (reducedMotion) {
                         rootTabAlpha.snapTo(1f)
                     } else {
-                        rootTabAlpha.animateTo(1f, tween(durationMillis = dur, easing = InfinityMotion.EasePhysical))
+                        rootTabAlpha.animateTo(1f, tween(durationMillis = 250, easing = InfinityMotion.EasePhysical))
                     }
                     settledRootIsLibrary = activeRootIsLibrary
                 }
@@ -2683,8 +2679,7 @@ private fun LocalNavigationContent(
 
                 composable(Screen.TunerThemeCustomization.route) {
                     ThemeCustomizationSettingsScreen(
-                        onBackClick = navigateBackOrToSettings,
-                        onNavigateToRhythmThemes = { navController.navigate(Screen.TunerRhythmThemes.route) }
+                        onBackClick = navigateBackOrToSettings
                     )
                 }
 
@@ -2782,6 +2777,8 @@ private fun LocalNavigationContent(
                         onBackClick = navigateBackOrToSettings,
                         onNavigateTo = { route ->
                             when (route) {
+                                SettingsRoutes.VIPER -> navController.navigate(Screen.TunerViper.route)
+                                SettingsRoutes.RHYTHM_HAPTICS -> navController.navigate(Screen.TunerRhythmHaptics.route)
                                 SettingsRoutes.REPLAY_GAIN -> navController.navigate(Screen.TunerReplayGain.route)
                                 SettingsRoutes.CROSSFADE -> navController.navigate(Screen.TunerCrossfade.route)
                                 SettingsRoutes.EXTERNAL_CAPABILITIES, SettingsRoutes.AUDIO_CAPABILITIES, SettingsRoutes.AUDIO_ENGINE -> navController.navigate(Screen.TunerExternalCapabilities.route)
@@ -2804,16 +2801,8 @@ private fun LocalNavigationContent(
                     RhythmHapticsSettingsScreen(onBackClick = navigateBackOrToSettings)
                 }
 
-                composable(Screen.TunerRhythmThemes.route) {
-                    LaunchedEffect(Unit) { navigateBackOrToSettings() }
-                }
-
                 composable(Screen.TunerHomeScreen.route) {
                     HomeScreenCustomizationSettingsScreen(onBackClick = navigateBackOrToSettings)
-                }
-
-                composable(Screen.TunerExpressiveShapes.route) {
-                    LaunchedEffect(Unit) { navigateBackOrToSettings() }
                 }
 
                 composable(Screen.TunerPlayerCustomization.route) {
@@ -4922,44 +4911,25 @@ private fun PersistentLocalTab(
                     }
                 }
                 .graphicsLayer {
+                    val p = revealState.value.coerceIn(0f, 1f)
                     if (!isPlaced) {
                         alpha = 0f
                         translationX = 0f
-                        scaleX = 1f
-                        scaleY = 1f
-                        renderEffect = null
                     } else if (!isTarget) {
-                        val p = revealState.value.coerceIn(0f, 1f)
                         val tOut = ((p - 0.08f) / (0.78f - 0.08f)).coerceIn(0f, 1f)
                         val outEase = tOut * tOut * (3f - 2f * tOut)
                         alpha = 1f - outEase
-                        scaleX = 1f
-                        scaleY = 1f
                         translationX = direction * p * 10.dp.toPx()
-                        val outBlur = if (!reducedMotion && p in 0.04f..0.96f) {
-                            val tB = ((p - 0.04f) / (0.72f - 0.04f)).coerceIn(0f, 1f)
-                            tB * tB * (3f - 2f * tB) * 1.8f * density
-                        } else 0f
-                        renderEffect = if (outBlur > 0.25f) {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                .isotropicClamp(outBlur)
-                        } else null
                     } else {
-                        val p = revealState.value.coerceIn(0f, 1f)
-                        val settle = (1f - p).coerceIn(0f, 1f)
                         val tIn = (p / 0.62f).coerceIn(0f, 1f)
                         alpha = tIn * tIn * (3f - 2f * tIn)
-                        scaleX = 1f
-                        scaleY = 1f
-                        translationX = direction * settle * 10.dp.toPx()
-                        val blurPx = if (!reducedMotion && settle > 0.02f) {
-                            settle * settle * 2.2f * density
-                        } else 0f
-                        renderEffect = if (blurPx > 0.25f) {
-                            chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                .isotropicClamp(blurPx)
-                        } else null
+                        translationX = direction * (1f - p) * 10.dp.toPx()
                     }
+                    val blurX = if (isPlaced && !reducedMotion && p in 0.04f..0.96f) {
+                        kotlin.math.sin(p * kotlin.math.PI).toFloat() * 2.4f * density
+                    } else 0f
+                    renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
+                        .directional(blurX, 0f)
                 },
         ) {
             content()

@@ -9,12 +9,10 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
-import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
-import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 
 import android.app.Activity
 import android.content.ClipData
@@ -60,7 +58,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -84,11 +81,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -154,13 +149,11 @@ import chromahub.rhythm.app.shared.presentation.components.dialogs.AppRestartDia
 import chromahub.rhythm.app.features.local.presentation.components.settings.HomeSectionOrderBottomSheet
 import chromahub.rhythm.app.features.local.presentation.components.settings.LibraryTabOrderBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
-import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
 
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingRow
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerAnimatedSwitch
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingCard
 import chromahub.rhythm.app.shared.presentation.screens.settings.SettingItem
-import chromahub.rhythm.app.shared.presentation.screens.settings.SettingGroup
 
 
 // Gestures Settings Screen
@@ -172,15 +165,8 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
 
     // Player Gestures
     val gesturePlayerSwipeDismiss by appSettings.gesturePlayerSwipeDismiss.collectAsState()
-    val gesturePlayerSwipeUpQueue by appSettings.gesturePlayerSwipeUpQueue.collectAsState()
     val gesturePlayerSwipeTracks by appSettings.gesturePlayerSwipeTracks.collectAsState()
-    val gestureArtworkDoubleTap by appSettings.gestureArtworkDoubleTap.collectAsState()
-    val gestureArtworkSingleTap by appSettings.gestureArtworkSingleTap.collectAsState()
 
-    // Mini Player Gestures
-    val miniPlayerSwipeGestures by appSettings.miniPlayerSwipeGestures.collectAsState()
-    val miniPlayerSwipeTracks by appSettings.miniPlayerSwipeTracks.collectAsState()
-    val miniPlayerSwipeDismiss by appSettings.miniPlayerSwipeDismiss.collectAsState()
 
     // Queue Gestures
     val gestureQueueSwipeToRemove by appSettings.gestureQueueSwipeToRemove.collectAsState()
@@ -191,10 +177,6 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
     val gestureSongSwipeAction by appSettings.gestureSongSwipeAction.collectAsState()
     var showSongSwipeActionSheet by remember { mutableStateOf(false) }
 
-    // Lyrics Gestures
-    val tapLyricsToFullScreen by appSettings.tapLyricsToFullScreen.collectAsState()
-    val tapLyricsToSeek by appSettings.tapLyricsToSeek.collectAsState()
-    val autoHideLyricsControls by appSettings.autoHideLyricsControls.collectAsState()
 
     CollapsibleHeaderScreen(
         settingsBackdrop = true,
@@ -224,16 +206,6 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
                         }
                     ),
                     SettingItem(
-                        icon = MaterialSymbolIcon("swipe_up", filled = true),
-                        title = context.getString(R.string.settings_swipe_up_queue),
-                        description = context.getString(R.string.settings_swipe_up_queue_desc),
-                        toggleState = gesturePlayerSwipeUpQueue,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setGesturePlayerSwipeUpQueue(it)
-                        }
-                    ),
-                    SettingItem(
                         icon = MaterialSymbolIcon("swipe_left", filled = true),
                         title = context.getString(R.string.settings_swipe_artwork_tracks),
                         description = context.getString(R.string.settings_swipe_artwork_tracks_desc),
@@ -243,79 +215,11 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
                             appSettings.setGesturePlayerSwipeTracks(it)
                         }
                     ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("touch_app", filled = true),
-                        title = context.getString(R.string.settings_double_tap_artwork),
-                        description = context.getString(R.string.settings_double_tap_artwork_desc),
-                        toggleState = gestureArtworkDoubleTap,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setGestureArtworkDoubleTap(it)
-                        }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("music_note", filled = true),
-                        title = context.getString(R.string.settings_tap_artwork_lyrics),
-                        description = context.getString(R.string.settings_tap_artwork_lyrics_desc),
-                        toggleState = gestureArtworkSingleTap,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setGestureArtworkSingleTap(it)
-                        }
-                    )
                 )
 
                 Material3SettingsGroup(
                     title = context.getString(R.string.settings_full_player),
                     items = playerGestureItems.map { item ->
-                        toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
-                    },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            // Mini Player Gestures
-            item(key = "miniplayer_gestures_group") {
-                Spacer(modifier = Modifier.height(24.dp))
-
-                val miniPlayerItems = listOf(
-                    SettingItem(
-                        icon = MaterialSymbolIcon("swipe", filled = true),
-                        title = context.getString(R.string.settings_swipe_gestures),
-                        description = context.getString(R.string.settings_swipe_gestures_desc),
-                        toggleState = miniPlayerSwipeGestures,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setMiniPlayerSwipeGestures(it)
-                        }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("fast_forward", filled = true),
-                        title = context.getString(R.string.settings_miniplayer_swipe_tracks),
-                        description = context.getString(R.string.settings_miniplayer_swipe_tracks_desc),
-                        toggleState = miniPlayerSwipeTracks,
-                        enabled = miniPlayerSwipeGestures,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setMiniPlayerSwipeTracks(it)
-                        }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("swipe_vertical", filled = true),
-                        title = context.getString(R.string.settings_miniplayer_swipe_dismiss),
-                        description = context.getString(R.string.settings_miniplayer_swipe_dismiss_desc),
-                        toggleState = miniPlayerSwipeDismiss,
-                        enabled = miniPlayerSwipeGestures,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setMiniPlayerSwipeDismiss(it)
-                        }
-                    )
-                )
-
-                Material3SettingsGroup(
-                    title = context.getString(R.string.settings_miniplayer),
-                    items = miniPlayerItems.map { item ->
                         toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
                     },
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -394,101 +298,7 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
                 )
             }
 
-            // Lyrics Gestures
-            item(key = "lyrics_gestures_group") {
-                Spacer(modifier = Modifier.height(24.dp))
 
-                val lyricsItems = listOf(
-                    SettingItem(
-                        icon = MaterialSymbolIcon("fullscreen", filled = true),
-                        title = context.getString(R.string.playercustomizationsettingsscreen_tap_lyrics_for_immersive),
-                        description = context.getString(R.string.lyrics_settings_open_fullscreen_desc),
-                        toggleState = tapLyricsToFullScreen,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setTapLyricsToFullScreen(it)
-                        }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("ads_click", filled = true),
-                        title = context.getString(R.string.settings_lyrics_tap_seek),
-                        description = context.getString(R.string.settings_lyrics_tap_seek_desc),
-                        toggleState = tapLyricsToSeek,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setTapLyricsToSeek(it)
-                        }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("visibility_off", filled = true),
-                        title = context.getString(R.string.lyrics_settings_autohide_controls),
-                        description = context.getString(R.string.lyrics_settings_autohide_controls_desc),
-                        toggleState = autoHideLyricsControls,
-                        onToggleChange = {
-                            HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                            appSettings.setAutoHideLyricsControls(it)
-                        }
-                    )
-                )
-
-                Material3SettingsGroup(
-                    title = context.getString(R.string.settings_lyrics_gestures),
-                    items = lyricsItems.map { item ->
-                        toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
-                    },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            // Tips
-            item(key = "gesture_tips") {
-                Spacer(modifier = Modifier.height(24.dp))
-                OxytocinSettingsPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon("lightbulb", filled = true),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = context.getString(R.string.settings_quick_tips),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        GestureTipItem(
-                            icon = MaterialSymbolIcon("swipe_vertical"),
-                            text = context.getString(R.string.settings_swipe_up_open)
-                        )
-                        GestureTipItem(
-                            icon = MaterialSymbolIcon("swipe_down"),
-                            text = context.getString(R.string.settings_swipe_down_dismiss_tip)
-                        )
-                        GestureTipItem(
-                            icon = MaterialSymbolIcon("touch_app"),
-                            text = context.getString(R.string.settings_double_tap_artwork_tip)
-                        )
-                        GestureTipItem(
-                            icon = MaterialSymbolIcon("speed"),
-                            text = context.getString(R.string.settings_disable_unused_gestures)
-                        )
-                    }
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 
@@ -496,32 +306,6 @@ fun GesturesSettingsScreen(onBackClick: () -> Unit) {
         SongSwipeActionBottomSheet(
             onDismiss = { showSongSwipeActionSheet = false },
             appSettings = appSettings
-        )
-    }
-}
-
-
-
-@Composable
-fun GestureTipItem(
-    icon: MaterialSymbolIcon,
-    text: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 6.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer
         )
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
@@ -73,6 +74,7 @@ data class LivingAmbientPalette(
     val chromeBorder: Color = Color.White.copy(alpha = 0.20f),
     val badgeTint: Color = Color(0xFF12141C).copy(alpha = 0.58f),
     val coverGlowColors: Pair<Color, Color>? = null,
+    val artworkEdgeMismatch: Float = 0f,
 ) {
     fun gridInto(out: FloatArray) {
         for (i in 0 until GRID_COUNT) {
@@ -338,8 +340,21 @@ fun extractLivingAmbientPalette(bitmap: Bitmap): LivingAmbientPalette {
     val midX = w / 2
     val seamTop = (h * 0.82f).toInt().coerceIn(0, h - 1)
     val topBandEnd = (h * 0.25f).toInt().coerceIn(1, h)
-    val seamLeft = harmonizeMoodTone(average(0, midX.coerceAtLeast(1), seamTop, h), minL = 0.11f, maxL = 0.28f, satBoost = 0.86f)
-    val seamRight = harmonizeMoodTone(average(midX, w, seamTop, h), minL = 0.11f, maxL = 0.28f, satBoost = 0.86f)
+    val rawSeamLeft = average(0, midX.coerceAtLeast(1), seamTop, h)
+    val rawSeamRight = average(midX, w, seamTop, h)
+    val seamLeft = harmonizeMoodTone(rawSeamLeft, minL = 0.11f, maxL = 0.28f, satBoost = 0.86f)
+    val seamRight = harmonizeMoodTone(rawSeamRight, minL = 0.11f, maxL = 0.28f, satBoost = 0.86f)
+
+    fun seamMismatch(artwork: Color, backdrop: Color): Float {
+        val luminanceDelta = abs(artwork.luminance() - backdrop.luminance())
+        val channelDelta = maxOf(
+            abs(artwork.red - backdrop.red),
+            abs(artwork.green - backdrop.green),
+            abs(artwork.blue - backdrop.blue),
+        )
+        return maxOf(luminanceDelta, channelDelta * 0.30f)
+    }
+    val edgeMismatch = maxOf(seamMismatch(rawSeamLeft, seamLeft), seamMismatch(rawSeamRight, seamRight))
 
     // Build 4x4 mesh: top rows anchor to seam bridge & mood, lower rows melt into deep anchor + secondary depth
     val grid = List(GRID_COUNT) { cell ->
@@ -371,6 +386,7 @@ fun extractLivingAmbientPalette(bitmap: Bitmap): LivingAmbientPalette {
         chromeBorder = chromeBorder,
         badgeTint = badgeTint,
         coverGlowColors = primaryRaw to (secondaryCandidate ?: primaryRaw),
+        artworkEdgeMismatch = edgeMismatch,
     )
 }
 

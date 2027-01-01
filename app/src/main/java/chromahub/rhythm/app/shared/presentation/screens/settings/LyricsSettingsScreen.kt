@@ -10,12 +10,10 @@ package chromahub.rhythm.app.shared.presentation.screens.settings
 
 
 
-import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
-import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 
 import android.app.Activity
 import android.content.ClipData
@@ -62,7 +60,6 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import chromahub.rhythm.app.shared.presentation.components.common.rememberSyncedSliderState
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -90,7 +87,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -162,7 +158,6 @@ import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingRow
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerAnimatedSwitch
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingCard
 import chromahub.rhythm.app.shared.presentation.screens.settings.SettingItem
-import chromahub.rhythm.app.shared.presentation.screens.settings.SettingGroup
 
 
 // Lyrics Settings Screen
@@ -173,8 +168,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
     val hapticFeedback = LocalHapticFeedback.current
 
     val lyricsSourcePreference by appSettings.lyricsSourcePreference.collectAsState()
-    val bluetoothLyricsEnabled by appSettings.bluetoothLyricsEnabled.collectAsState()
-    val broadcastStatusEnabled by appSettings.broadcastStatusEnabled.collectAsState()
     var showPriorityBottomSheet by remember { mutableStateOf(false) }
     var showLrcRenameBottomSheet by remember { mutableStateOf(false) }
 
@@ -211,23 +204,14 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
     }
 
     val showLyrics by appSettings.showLyrics.collectAsState()
-    val tapLyricsToFullScreen by appSettings.tapLyricsToFullScreen.collectAsState()
     val tapLyricsToSeek by appSettings.tapLyricsToSeek.collectAsState()
     val keepScreenOnLyrics by appSettings.keepScreenOnLyrics.collectAsState()
-    val autoHideLyricsControls by appSettings.autoHideLyricsControls.collectAsState()
-    val showLyricsBackgroundArtwork by appSettings.showLyricsBackgroundArtwork.collectAsState()
-    val playerLyricsTransition by appSettings.playerLyricsTransition.collectAsState()
     val playerLyricsTextSize by appSettings.playerLyricsTextSize.collectAsState()
     val playerLyricsAlignment by appSettings.playerLyricsAlignment.collectAsState()
-    val playerThemeId by appSettings.playerThemeId.collectAsState()
-    val isExpressiveActive = playerThemeId != "MATERIAL"
 
-    val lyricBold by appSettings.lyricBold.collectAsState()
     val trimLyrics by appSettings.trimLyrics.collectAsState()
-    val lyricNoAnimation by appSettings.lyricNoAnimation.collectAsState()
     val showLyricsTranslation by appSettings.showLyricsTranslation.collectAsState()
     val showLyricsRomanization by appSettings.showLyricsRomanization.collectAsState()
-    val lyricsWordDisplayStyleKey by appSettings.lyricsWordDisplayStyle.collectAsState()
     val autoWordSync by appSettings.translationAutoWord.collectAsState()
     val wordDisplayStyles = WordByWordDisplayStyle.entries
 
@@ -281,37 +265,11 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                     context = context,
                                     hapticFeedback = hapticFeedback,
                                     item = SettingItem(
-                                        icon = MaterialSymbolIcon("fullscreen", filled = true),
-                                        title = stringResource(R.string.playercustomizationsettingsscreen_tap_lyrics_for_immersive),
-                                        description = context.getString(R.string.lyrics_settings_open_fullscreen_desc),
-                                        toggleState = tapLyricsToFullScreen,
-                                        onToggleChange = { appSettings.setTapLyricsToFullScreen(it) }
-                                    )
-                                )
-                            )
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    hapticFeedback = hapticFeedback,
-                                    item = SettingItem(
                                         icon = MaterialSymbolIcon("ads_click"),
                                         title = stringResource(R.string.settings_lyrics_tap_seek),
                                         description = stringResource(R.string.settings_lyrics_tap_seek_desc),
                                         toggleState = tapLyricsToSeek,
                                         onToggleChange = { appSettings.setTapLyricsToSeek(it) }
-                                    )
-                                )
-                            )
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    hapticFeedback = hapticFeedback,
-                                    item = SettingItem(
-                                        icon = MaterialSymbolIcon("blur_on"),
-                                        title = stringResource(R.string.settings_show_lyrics_background_artwork),
-                                        description = stringResource(R.string.settings_show_lyrics_background_artwork_desc),
-                                        toggleState = showLyricsBackgroundArtwork,
-                                        onToggleChange = { appSettings.setShowLyricsBackgroundArtwork(it) }
                                     )
                                 )
                             )
@@ -351,19 +309,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                         description = context.getString(R.string.settings_keep_screen_on_lyrics_desc),
                                         toggleState = keepScreenOnLyrics,
                                         onToggleChange = { appSettings.setKeepScreenOnLyrics(it) }
-                                    )
-                                )
-                            )
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    hapticFeedback = hapticFeedback,
-                                    item = SettingItem(
-                                        icon = MaterialSymbolIcon("visibility_off"),
-                                        title = context.getString(R.string.lyrics_settings_autohide_controls),
-                                        description = context.getString(R.string.lyrics_settings_autohide_controls_desc),
-                                        toggleState = autoHideLyricsControls,
-                                        onToggleChange = { appSettings.setAutoHideLyricsControls(it) }
                                     )
                                 )
                             )
@@ -590,45 +535,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                 context = context,
                                 hapticFeedback = hapticFeedback,
                                 item = SettingItem(
-                                    icon = MaterialSymbolIcon("animation"),
-                                    title = context.getString(R.string.settings_lyrics_transition),
-                                    description = context.getString(R.string.lyrics_settings_switch_animation_desc)
-                                ),
-                                description = {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.settings_lyrics_transition_desc),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        ExpressiveButtonGroup(
-                                            items = listOf(
-                                                context.getString(R.string.animation_slide),
-                                                context.getString(R.string.animation_fade),
-                                                context.getString(R.string.animation_scale),
-                                                context.getString(R.string.animation_up)
-                                            ),
-                                            selectedIndex = playerLyricsTransition,
-                                            onItemClick = { index ->
-                                                HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
-                                                appSettings.setPlayerLyricsTransition(index)
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                            )
-                        )
-                        add(
-                            toMaterial3SettingsItem(
-                                context = context,
-                                hapticFeedback = hapticFeedback,
-                                item = SettingItem(
                                     icon = MaterialSymbolIcon("lyrics"),
                                     title = context.getString(R.string.lyrics_settings_auto_word_sync),
                                     description = context.getString(R.string.lyrics_settings_auto_word_sync_desc),
@@ -636,49 +542,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                     onToggleChange = { appSettings.setTranslationAutoWord(it) },
                                     settingKey = "translation_auto_word"
                                 )
-                            )
-                        )
-                        add(
-                            toMaterial3SettingsItem(
-                                context = context,
-                                hapticFeedback = hapticFeedback,
-                                item = SettingItem(
-                                    icon = MaterialSymbolIcon("gradient"),
-                                    title = context.getString(R.string.lyrics_settings_word_display_style),
-                                    description = context.getString(R.string.lyrics_settings_word_display_style_desc)
-                                ),
-                                description = {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.lyrics_settings_word_display_style_desc),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        val selectedStyleIndex = wordDisplayStyles.indexOf(
-                                            WordByWordDisplayStyle.fromKey(lyricsWordDisplayStyleKey)
-                                        ).coerceAtLeast(0)
-                                        ExpressiveButtonGroup(
-                                            items = listOf(
-                                                context.getString(R.string.lyrics_word_style_sweep),
-                                                context.getString(R.string.lyrics_word_style_current),
-                                                context.getString(R.string.lyrics_word_style_step)
-                                            ),
-                                            selectedIndex = selectedStyleIndex,
-                                            onItemClick = { index ->
-                                                HapticUtils.performHapticFeedback(context, hapticFeedback, HapticType.LIGHT)
-                                                wordDisplayStyles.getOrNull(index)?.let { style ->
-                                                    appSettings.setLyricsWordDisplayStyle(style.key)
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
                             )
                         )
                     }
@@ -708,17 +571,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                             context = context,
                             hapticFeedback = hapticFeedback,
                             item = SettingItem(
-                                icon = MaterialSymbolIcon("format_bold"),
-                                title = context.getString(R.string.lyrics_settings_bold_text),
-                                description = context.getString(R.string.lyrics_settings_bold_text_desc),
-                                toggleState = lyricBold,
-                                onToggleChange = { appSettings.setLyricBold(it) }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = hapticFeedback,
-                            item = SettingItem(
                                 icon = MaterialSymbolIcon("content_cut"),
                                 title = context.getString(R.string.lyrics_settings_trim_lyrics),
                                 description = context.getString(R.string.lyrics_settings_trim_lyrics_desc),
@@ -726,17 +578,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                                 onToggleChange = { appSettings.setTrimLyrics(it) }
                             )
                         ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = hapticFeedback,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("motion_photos_off"),
-                                title = context.getString(R.string.lyrics_settings_disable_animations),
-                                description = context.getString(R.string.lyrics_settings_disable_animations_desc),
-                                toggleState = lyricNoAnimation,
-                                onToggleChange = { appSettings.setLyricNoAnimation(it) }
-                            )
-                        )
 
                     ),
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -804,76 +645,6 @@ fun LyricsSettingsScreen(onBackClick: () -> Unit) {
                 )
             }
 
-            // Notification Lyrics
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.bluetooth_lyrics_enabled),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-
-                Material3SettingsGroup(
-                    items = listOf(
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = hapticFeedback,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("lyrics"),
-                                title = stringResource(R.string.bluetooth_lyrics_enabled),
-                                description = stringResource(R.string.bluetooth_lyrics_desc),
-                                toggleState = bluetoothLyricsEnabled,
-                                onToggleChange = {
-                                    appSettings.setBluetoothLyricsEnabled(it)
-                                    if (it && !broadcastStatusEnabled) {
-                                        appSettings.setBroadcastStatusEnabled(true)
-                                    }
-                                }
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            // Info Card
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                OxytocinSettingsPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbolIcon("lightbulb", filled = true),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.settings_about_lyrics_sources),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.lyricssourcesettingsscreen_embedded_lyrics_are_stored) +
-                                    stringResource(R.string.lyrics_settings_info_bullets),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            lineHeight = 20.sp
-                        )
-                    }
-                }
-            }
 
             item { Spacer(modifier = Modifier.height(8.dp)) }
         }

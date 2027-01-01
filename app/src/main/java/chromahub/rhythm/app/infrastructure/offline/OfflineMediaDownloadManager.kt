@@ -884,7 +884,7 @@ class OfflineMediaDownloadManager private constructor(context: Context) {
                     statusMessage = "Word-Synced Lyrics (${idx + 1}/${songs.size})",
                 )
             }
-            val file = File(lyricsDir, LyricsRepositoryDelegate.cacheFileName(song.artist, song.title))
+            val file = File(lyricsDir, LyricsRepositoryDelegate.cacheFileName(song.artist, song.title, song.id))
             if (file.exists() && file.length() > 32L) return@forEachIndexed
             if (!canUseNetwork()) return@forEachIndexed
             runCatching {
@@ -893,6 +893,7 @@ class OfflineMediaDownloadManager private constructor(context: Context) {
                     title = song.title,
                     songId = song.id,
                     songUri = song.uri,
+                    durationMs = song.duration,
                     forceRefresh = false,
                 )
             }

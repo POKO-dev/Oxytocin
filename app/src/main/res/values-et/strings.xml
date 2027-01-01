@@ -125,10 +125,10 @@
     <string name="settings_my_playlists">Minu esitusloendid</string>
     <string name="settings_no_custom_playlists">Sinu koostatud esitusloendeid pole</string>
     <string name="notification_updater_downloading">Laadin uuendust alla: %1$d%%</string>
-    <string name="notification_updater_title">Rhythmi tarkvarauuendus</string>
+    <string name="notification_updater_title">Oxytocini tarkvarauuendus</string>
     <string name="notification_updater_download_complete">Uuendus on paigalduseks valmis. Jätkamiseks klõpsa.</string>
     <string name="notification_updater_available_title">Uuendus on saadaval</string>
-    <string name="notification_updater_available_text">Saadaval on Rhythmi uus versioon.</string>
+    <string name="notification_updater_available_text">Saadaval on Oxytocini uus versioon.</string>
     <string name="dialog_delete">Kustuta</string>
     <string name="dialog_cancel">Tühista</string>
     <string name="action_switch">Vaheta</string>

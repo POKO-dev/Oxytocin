@@ -87,6 +87,7 @@ data class OxytocinHdrConfig(
     val colorGamut: String = "DISPLAY_P3", // "DISPLAY_P3", "BT2020", "EXTENDED_SRGB"
     val twelveBitDithering: Boolean = true,
     val displayHeadroom: Float = 2.45f, // live panel hdrSdrRatio (or default when unavailable)
+    internal val contentHeadroomCeiling: Float? = null,
 ) {
     /** True whenever HDR window mode is active (UI chrome, lyrics, badges, glows, glass sheen). */
     val uiHdrActive: Boolean get() = enabled
@@ -104,11 +105,12 @@ data class OxytocinHdrConfig(
         get() {
             if (!enabled) return 1f
             val liveMax = displayHeadroom.coerceIn(1.5f, 8.0f)
-            return if (presetMode == "BEST") {
+            val requested = if (presetMode == "BEST") {
                 liveMax
             } else {
                 peakHeadroom.coerceIn(1.2f, max(3.5f, liveMax))
             }
+            return min(requested, contentHeadroomCeiling ?: requested)
         }
 
     /**
@@ -257,6 +259,17 @@ private fun Color.convertSafely(target: ColorSpace): Color {
     if (colorSpace == target) return this
     return runCatching { convert(target) }.getOrDefault(this)
 }
+
+/** Player layers share the panel's current luminance ceiling, including in Custom mode. */
+internal fun OxytocinHdrConfig.forPlayerRendering(): OxytocinHdrConfig =
+    if (uiHdrActive) copy(contentHeadroomCeiling = displayHeadroom.coerceIn(1f, 8f)) else this
+
+/** Keeps supporting text near diffuse white while giving primary labels room above it. */
+internal fun Color.toPlayerSupportingText(config: OxytocinHdrConfig): Color =
+    if (config.uiHdrActive) {
+        val emphasis = config.linearExposureFor(OxytocinHdrRole.TEXT_EMPHASIS)
+        toOxytocinHdrColor(gain = kotlin.math.sqrt(1f + (emphasis - 1f) * 0.24f), config = config)
+    } else this
 
 /**
  * Promotes a Compose [Color] using calibrated linear-light HDR exposure for [role]
@@ -547,8 +560,7 @@ internal val HdrColorVectorConverter: TwoWayConverter<Color, AnimationVector4D> 
         val b = vec.v3.coerceIn(linearSpace.getMinValue(2), linearSpace.getMaxValue(2))
         val a = vec.v4.coerceIn(0f, 1f)
         val linColor = Color(r, g, b, a, linearSpace)
-        val target = if (r in 0f..1f && g in 0f..1f && b in 0f..1f) ColorSpaces.Srgb else ColorSpaces.ExtendedSrgb
-        linColor.convertSafely(target)
+        linColor.convertSafely(ColorSpaces.ExtendedSrgb)
     },
 )
 

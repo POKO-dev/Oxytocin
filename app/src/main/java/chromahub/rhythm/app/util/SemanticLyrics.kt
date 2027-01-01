@@ -93,9 +93,9 @@ private sealed class SyntacticLrc {
         private fun parseTime(match: MatchResult, second: Boolean): ULong {
             val offset = if (second) 3 else 0
             val minute = match.groupValues[offset+1].toULong()
-            val milliseconds = ((match.groupValues[offset+2] + match.groupValues[offset+3]
-                .replace(':', '.')).toDouble() * 1000L).toULong()
-            return minute * 60u * 1000u + milliseconds
+            val seconds = match.groupValues[offset+2].toULong()
+            val fraction = match.groupValues[offset+3].drop(1).take(3).padEnd(3, '0').toULong()
+            return minute * 60_000uL + seconds * 1_000uL + fraction
         }
 
         fun parseLrc(text: String, multiLineEnabled: Boolean): List<SyntacticLrc>? {
@@ -569,7 +569,7 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
         when (element) {
             is SyntacticLrc.Metadata -> {
                 if (element.name == "offset") {
-                    offset = element.value.toLong() * -1
+                    element.value.toIntOrNull()?.let { offset = -it.toLong() }
                 } else if (element.name == "emptyIsEnd") {
                     emptyIsEnd = element.value == "1"
                 }
@@ -636,8 +636,9 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
                         val endIndex = idx - endWhitespaceLength
                         if (startIndex == endIndex)
                             continue
-                        val endInclusive = if (i + 1 < currentLine.size) {
-                            currentLine[i + 1].first - 1uL
+                        val nextWordStart = currentLine.getOrNull(i + 1)?.first
+                        val endInclusive = if (nextWordStart != null && nextWordStart > current.first) {
+                            nextWordStart - 1uL
                         } else if (lastWordSyncPoint != null &&
                             lastWordSyncPoint > current.first
                         ) {
@@ -647,14 +648,13 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
                         ) {
                             pendingLineEndSyncPoint - 1uL
                         } else null
-                        if (endInclusive == null || endInclusive > current.first)
-                            wout.add(
-                                SemanticLyrics.Word(
-                                    current.first, endInclusive,
-                                    startIndex..<endIndex,
-                                    isRtl = false
-                                )
+                        wout.add(
+                            SemanticLyrics.Word(
+                                current.first, endInclusive,
+                                startIndex..<endIndex,
+                                isRtl = false
                             )
+                        )
                     }
                     wout
                 } else null
@@ -681,7 +681,7 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
                     val start = if (currentLine.isNotEmpty()) lastSyncPoint
                         ?: currentLine.first().first
                     else lastWordSyncPoint ?: lastSyncPoint!!
-                    val lastWordSyncForEnd = lastWordSyncPoint?.let { it - 1uL }
+                    val lastWordSyncForEnd = lastWordSyncPoint?.takeIf { it > 0uL }?.minus(1uL)
                     val lastWordBegin = words?.lastOrNull()?.begin
                     val end = pendingLineEndSyncPoint?.also { pendingLineEndSyncPoint = null }
                         ?: if (lastWordSyncForEnd != null && lastWordBegin != null &&
@@ -731,6 +731,7 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
         }
     }
     out.sortBy { it.start }
+    val blankCues = out.filter { it.text.isBlank() }.map { it.start }
     var previousLyric: SemanticLyrics.LyricLine? = null
     out.forEach { lyric ->
         if (!hadVoice2) {
@@ -764,10 +765,14 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
                 lyric.end = wordWithoutEnd?.endInclusive
                     ?: out.find { it.start > lyric.start }?.start?.minus(1uL)
                             ?: Long.MAX_VALUE.toULong()
-                lyric.endIsImplicit = wordWithoutEnd == null
+                val blankIndex = blankCues.binarySearch(lyric.start).let { if (it < 0) -it - 1 else it }
+                val blank = blankCues.getOrNull(blankIndex)?.takeIf { it > lyric.start && it <= lyric.end + 1uL }
+                if (wordWithoutEnd == null && blank != null) lyric.end = blank
+                lyric.endIsImplicit = wordWithoutEnd == null && blank == null
             }
         }
         lyric.isTranslated = lyric.start == previousLyric?.start &&
+                (lyric.speaker == null || lyric.speaker == previousLyric.speaker) &&
                 (previousLyric.text.isNotBlank() || lyric.text.isBlank())
         previousLyric = lyric
     }
@@ -1122,7 +1127,7 @@ private class TtmlTimeTracker(private val parser: XmlPullParser, private val isA
             val subFrameSecs = clockMatch.groupValues[6].toDoubleOrNull()
                 ?.div(subFrameRate)?.div(effectiveFrameRate) ?: 0.0
             return ((hours * 3600000 + minutes * 60000 + (seconds + frameSecs +
-                    subFrameSecs) * 1000).toLong() + offset + (audioOffset ?: 0L)) * multiplier
+                    subFrameSecs) * 1000).toLong() + (if (isApple) 0L else offset) + (audioOffset ?: 0L)) * multiplier
         }
 
         // Try apple/simple time (MM:SS.mmm or HH:MM:SS.mmm or SS.mmm)
@@ -1159,7 +1164,7 @@ private class TtmlTimeTracker(private val parser: XmlPullParser, private val isA
         val num = cleanInput.toDoubleOrNull()
         if (num != null) {
             val ms = if (num > 100000) num.toLong() else (num * 1000).toLong()
-            return (ms + offset + (audioOffset ?: 0L)) * multiplier
+            return (ms + (if (isApple) 0L else offset) + (audioOffset ?: 0L)) * multiplier
         }
 
         return null
@@ -1170,26 +1175,22 @@ private class TtmlTimeTracker(private val parser: XmlPullParser, private val isA
             parser.getAttributeValue(null, "begin") ?: parser.getAttributeValue("", "begin"),
             offset.toLong(),
             false
-        )?.toULong()
+        )?.coerceAtLeast(0L)?.toULong()
         val dur = parseTimestampMs(
             parser.getAttributeValue(null, "dur") ?: parser.getAttributeValue("", "dur"),
             0L,
             false
-        )?.toULong()
+        )?.coerceAtLeast(0L)?.toULong()
         var end = parseTimestampMs(
             parser.getAttributeValue(null, "end") ?: parser.getAttributeValue("", "end"),
             offset.toLong(),
             false
-        )?.toULong()
-        if (begin == null && end == null || end == null && dur == null
-            || begin == null && dur == null
-        )
-            return null
-        if (begin == null && dur != null)
-            begin = (end ?: 0uL) - dur
-        if (end == null && dur != null)
-            end = (begin ?: 0uL) + dur
-        return (begin ?: 0uL)..(end ?: 0uL)
+        )?.coerceAtLeast(0L)?.toULong()
+        if (begin == null && end == null) return null
+        if (begin == null && dur != null) begin = (end ?: 0uL).let { if (it >= dur) it - dur else 0uL }
+        if (end == null && dur != null) end = (begin ?: 0uL) + dur
+        val start = begin ?: offset
+        return start..maxOf(start, end ?: start)
     }
 
     private class TtmlLevel(val time: ULongRange?, val level: Int, var seq: ULong?)
@@ -1260,16 +1261,16 @@ private class TtmlParserState(
         var activeLevel = level
         var activePLevel = plevel
         if (parser.eventType == XmlPullParser.TEXT) {
-            if (parser.text.isBlank() && parser.text.contains("\n"))
-                return
             if (texts == null) {
                 if (parser.text.isNotBlank())
                     throw IllegalStateException("found TEXT \"${parser.text}\" but text isn't allowed here (forgot <p>?)")
                 return
             }
-            if (activeLevel < activePLevel)
+            if (activeLevel <= activePLevel)
                 activeTime = null
-            texts!!.add(Text(parser.text, activeTime, activeRole))
+            val content = parser.text
+            val folded = if (content.isBlank() && content.contains('\n')) " " else content
+            texts!!.add(Text(folded, activeTime, activeRole))
             return
         }
         if (parser.eventType != XmlPullParser.START_TAG)
@@ -1293,12 +1294,10 @@ private class TtmlParserState(
                 activePLevel = activeLevel
             }
             "body", "span" -> {}
+            "br" -> texts?.add(Text(" ", null, activeRole))
             else -> throw IllegalStateException("unknown tag ${parser.name}, wanted body/span/div/p")
         }
         while (parser.next() != XmlPullParser.END_TAG) {
-            if (parser.eventType == XmlPullParser.START_TAG) {
-                activePLevel = activeLevel
-            }
             parse(activeTime, activeLevel, activePLevel, activeAgent, activeSongPart, activeKey, activeRole)
         }
         timer.endBlock()
@@ -1307,7 +1306,10 @@ private class TtmlParserState(
                 texts!!.removeAt(0)
             while (texts!!.isNotEmpty() && texts!![texts!!.size - 1].text.isBlank())
                 texts!!.removeAt(texts!!.size - 1)
-            paragraphs.add(P(texts!!, activeTime, activeAgent, activeSongPart, activeKey, activeRole))
+            val childTimes = texts!!.mapNotNull { it.time }
+            val start = activeTime?.first ?: childTimes.minOfOrNull { it.first }
+            val end = maxOf(activeTime?.last ?: 0uL, childTimes.maxOfOrNull { it.last } ?: 0uL)
+            paragraphs.add(P(texts!!, start?.let { it..maxOf(it, end) }, activeAgent, activeSongPart, activeKey, activeRole))
             texts = null
         }
         if (parser.eventType != XmlPullParser.END_TAG)
@@ -1315,7 +1317,18 @@ private class TtmlParserState(
     }
 }
 
-fun parseTtml(audioMimeType: String?, lyricText: String): SemanticLyrics? {
+private fun newTtmlParser(): XmlPullParser? =
+    runCatching { Xml.newPullParser() }.getOrNull()
+        ?: runCatching { org.xmlpull.v1.XmlPullParserFactory.newInstance().newPullParser() }.getOrNull()
+
+fun parseTtml(audioMimeType: String?, lyricText: String): SemanticLyrics? =
+    parseTtml(audioMimeType, lyricText, ::newTtmlParser)
+
+internal fun parseTtml(
+    audioMimeType: String?,
+    lyricText: String,
+    parserFactory: () -> XmlPullParser?,
+): SemanticLyrics? {
     // Reject oversized payloads and external DTD/entity declarations (XXE / billion-laughs hardening).
     if (lyricText.isBlank() || lyricText.length > 2_000_000) return null
     val upperPrefix = lyricText.take(4096).uppercase()
@@ -1327,15 +1340,7 @@ fun parseTtml(audioMimeType: String?, lyricText: String): SemanticLyrics? {
     }
     val formattedLyricText = lyricText
         .replace(Regex("&(?!#?[a-zA-Z0-9]+;)"), "&amp;")
-    val parser = try {
-        Xml.newPullParser()
-    } catch (_: Throwable) {
-        try {
-            org.xmlpull.v1.XmlPullParserFactory.newInstance().newPullParser()
-        } catch (_: Throwable) {
-            return null
-        }
-    } ?: return null
+    val parser = parserFactory() ?: return null
     try {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     } catch (_: Throwable) {}
@@ -1669,8 +1674,17 @@ fun parseTtml(audioMimeType: String?, lyricText: String): SemanticLyrics? {
         }
         val isLineOrNoneTiming = timing.equals("Line", ignoreCase = true) || timing.equals("None", ignoreCase = true)
         val theWords = if (!isLineOrNoneTiming) it.texts.mapIndexed { i, item -> item to words[i] }
-            .filter { item -> item.first.time != null }
-            .map { item -> SemanticLyrics.Word(item.first.time!!, item.second, false) }
+            .filter { (item, _) -> item.time != null && item.text.isNotBlank() }
+            .let { timed ->
+                timed.mapIndexed { index, (item, chars) ->
+                    // Preserve punctuation and untimed fragments between adjacent word spans.
+                    val from = if (index == 0) 0 else chars.first
+                    val to = timed.getOrNull(index + 1)?.second?.first ?: text.length
+                    val range = item.time!!
+                    SemanticLyrics.Word(range.first, range.last.takeIf { it > range.first },
+                        from until to, false)
+                }
+            }
             .takeIf { item -> item.isNotEmpty() }
             ?.toMutableList() else null
         val isBg = it.role == "x-bg"
@@ -1690,11 +1704,23 @@ fun parseTtml(audioMimeType: String?, lyricText: String): SemanticLyrics? {
             isBg -> SpeakerEntity.VoiceBackground
             else -> SpeakerEntity.Voice
         }
-        val effectiveTime = it.time ?: paragraphs.getOrNull(j - 1)?.time ?: 0uL..0uL
-        val next = paragraphs.getOrNull(j + 1)?.time?.first
+        val effectiveTime = it.time ?: 0uL..0uL
+        val lastWordStart = theWords?.maxOfOrNull { it.begin } ?: effectiveTime.first
+        val implicitEnd = effectiveTime.last <= lastWordStart
+        val next = if (implicitEnd) {
+            (j + 1 until paragraphs.size).firstNotNullOfOrNull { index ->
+                paragraphs[index].time?.first?.takeIf { start -> start > lastWordStart }
+            }
+        } else null
+        val end = if (implicitEnd) next ?: (lastWordStart + 1600uL) else effectiveTime.last
+        theWords?.forEachIndexed { index, word ->
+            if (word.endInclusive == null) {
+                word.endInclusive = theWords.getOrNull(index + 1)?.begin?.takeIf { start -> start > word.begin }
+                    ?: maxOf(end, word.begin + 1uL)
+            }
+        }
         SemanticLyrics.LyricLine(
-            text.toString(), effectiveTime.first, effectiveTime.last, theWords == null
-                    && next != null && (effectiveTime.last == next || effectiveTime.last == next - 1uL),
+            text.toString(), effectiveTime.first, end, implicitEnd,
             theWords, speaker, it.translated
         )
     }).also { splitBidirectionalWords(it) }

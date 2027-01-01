@@ -5,7 +5,6 @@
 
 package chromahub.rhythm.app.shared.presentation.infinity
 
-import android.graphics.Shader
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -170,7 +169,7 @@ fun OxytocinAlbumArtworkTransitionOverlay(
                         maxBlurDp = 2.4f,
                         reducedMotion = reducedMotion,
                     )
-                    renderEffect = OxytocinMotionBlurCache.directional(bx, by, Shader.TileMode.CLAMP)
+                    renderEffect = OxytocinMotionBlurCache.directional(bx, by, decal = false)
                 },
         )
     }

@@ -1932,6 +1932,8 @@
     <string name="betaprogrampopup_youre_part_of_an">You\'re part of an exclusive group helping shape the future of Oxytocin</string>
     <string name="betaprogrampopup_start_exploring">Start Exploring</string>
     <string name="switchmodedialog_switch_play">Switch &amp; Play</string>
+    <string name="lyrics_edit_save_failed">Could not save lyrics. Check the format and try again.</string>
+    <string name="player_open_full_lyrics">Full lyrics</string>
     <string name="fullscreenlyricsview_cover_artwork">Cover Artwork</string>
     <string name="fullscreenlyricsview_loading_synced_lyrics">Loading synced lyrics…</string>
     <string name="fullscreenlyricsview_lyrics_arent_available_for">Lyrics aren\'t available for this song</string>
@@ -3012,8 +3014,8 @@
     <string name="viper_engine_status_subtitle">ViPER4Android DSP Monitor</string>
     <string name="viper_engine_upstream">ViPER4Android on GitHub</string>
 
-    <!-- Tactile Haptics -->
-    <string name="settings_rhythm_haptics">Tactile Haptics</string>
+    <!-- Dopamine Haptics -->
+    <string name="settings_rhythm_haptics">Dopamine Haptics</string>
     <string name="settings_rhythm_haptics_desc">Vibrate in time with music</string>
     <string name="settings_rhythm_haptics_config">Configuration</string>
     <string name="settings_rhythm_haptics_mode">Haptic Style</string>
@@ -3055,17 +3057,17 @@
     <string name="extra_control_bookmarks_desc">Save &amp; jump to timestamps</string>
     <string name="share_lyrics_card_title">Share Lyrics Card</string>
     <string name="share_lyrics_card_selection">Select 1 to 4 lines (%1$d/4)</string>
-    <string name="stats_recap">Rewind</string>
+    <string name="stats_recap">Recap</string>
     <string name="stats_recap_desc">Spin back through your year in sound</string>
     <string name="home_rerhythm_launch_tagline">Spin your year in sound</string>
-    <string name="recap_hub_title">Rewind</string>
+    <string name="recap_hub_title">Recap</string>
     <string name="recap_hub_status_in_progress">Still spinning</string>
     <string name="recap_hub_status_complete">Full setlist</string>
     <plurals name="recap_hub_summary">
         <item quantity="one">%1$s min · %2$d active day</item>
         <item quantity="other">%1$s min · %2$d active days</item>
     </plurals>
-    <string name="recap_hub_play">Play Rewind</string>
+    <string name="recap_hub_play">Play Recap</string>
     <string name="recap_hub_privacy">Mixed locally on your device. Zero clouds attached.</string>
     <string name="recap_step_intro">Warm-up</string>
     <string name="recap_step_minutes">Airtime</string>
@@ -3103,15 +3105,15 @@
     <string name="recap_habits_headline">How you kept\nthe beat</string>
     <string name="recap_habits_longest_label">Longest jam</string>
     <string name="recap_personality_badge">Sound persona</string>
-    <string name="recap_brand_short">Rewind %1$02d</string>
-    <string name="recap_brand_name">Rewind</string>
+    <string name="recap_brand_short">Recap %1$02d</string>
+    <string name="recap_brand_name">Recap</string>
     <string name="recap_summary_minutes">minutes</string>
     <string name="recap_summary_top_artists">Top headliners</string>
     <string name="recap_summary_top_songs">Top tracks</string>
     <string name="recap_summary_genre">Top vibe</string>
     <string name="recap_summary_personality">Persona</string>
     <string name="recap_summary_replay">Play again</string>
-    <string name="recap_summary_share">Share Rewind</string>
+    <string name="recap_summary_share">Share Recap</string>
     <string name="recap_share_title">Share Card</string>
     <string name="recap_share_save">Save</string>
     <string name="recap_share_share">Share</string>

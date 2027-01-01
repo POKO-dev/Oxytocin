@@ -110,10 +110,12 @@ import chromahub.rhythm.app.shared.presentation.components.bottomsheets.DeviceCo
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinPopoverChoice
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityAmbientHeaderGlow
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
+import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
@@ -137,7 +139,6 @@ import chromahub.rhythm.app.shared.presentation.infinity.OxytocinTopProgressiveB
 import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
 import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientStops
 import chromahub.rhythm.app.shared.presentation.infinity.hdrTransparent
-import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.viewmodel.rememberMusicViewModel
@@ -1525,11 +1526,13 @@ private fun EqPopoverActionRow(
 ) {
     val palette = InfinityTokens.palette()
     val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
+            .oxytocinPopoverChoice(onClick = onClick)
             .infinityPress(interactionSource = interaction, pressedScale = 0.97f)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),

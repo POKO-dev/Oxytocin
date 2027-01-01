@@ -7,13 +7,11 @@
 
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
-import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,20 +21,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,12 +40,9 @@ import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
 import chromahub.rhythm.app.shared.presentation.components.common.CollapsibleHeaderScreen
-import chromahub.rhythm.app.shared.presentation.components.common.rememberSyncedSliderState
-import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
-import chromahub.rhythm.app.ui.theme.ActiveItemShape
 import chromahub.rhythm.app.util.HapticType
 import chromahub.rhythm.app.util.HapticUtils
 import java.util.Locale
@@ -84,78 +73,34 @@ fun CrossfadeSettingsScreen(
         title = context.getString(R.string.settings_crossfade),
         showBackButton = true,
         onBackClick = onBackClick,
-        headerContent = {
-            OxytocinSettingsPanel(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbolIcon("compare_arrows", filled = true),
-                        contentDescription = null,
-                        tint = if (crossfade && !isOffloadEnforced && !isBitPerfect) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(35.dp)
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when {
-                                isBitPerfect -> "Disabled (Bit-Perfect)"
-                                isOffloadEnforced -> "Disabled (Lite Mode)"
-                                else -> stringResource(if (crossfade) R.string.status_active else R.string.status_disabled)
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (isBitPerfect) {
-                            Text(
-                                text = stringResource(R.string.audio_routing_bit_perfect_disabled_effect),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (isOffloadEnforced) {
-                            Text(
-                                text = "Unavailable in Lite Mode",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (isAudioOffloadActive && !crossfade) {
-                            Text(
-                                text = stringResource(R.string.replay_gain_offload_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    TunerAnimatedSwitch(
-                        checked = if (isOffloadEnforced || isBitPerfect) false else crossfade,
-                        onCheckedChange = { enabled ->
-                            if (!isOffloadEnforced && !isBitPerfect) {
-                                appSettings.setCrossfade(enabled)
-                            }
-                        },
-                        enabled = !isOffloadEnforced && !isBitPerfect
-                    )
-                }
-            }
-        }
     ) { modifier ->
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding(),
+            ),
             modifier = modifier
                 .fillMaxSize()
                 .padding(horizontal = 24.dp)
         ) {
+            item(key = "crossfade_switch") {
+                val available = !isOffloadEnforced && !isBitPerfect
+                Material3SettingsGroup(
+                    items = listOf(toMaterial3SettingsItem(context, SettingItem(
+                        icon = MaterialSymbolIcon("compare_arrows", filled = true),
+                        title = context.getString(R.string.settings_crossfade),
+                        description = when {
+                            isBitPerfect -> context.getString(R.string.audio_routing_bit_perfect_disabled_effect)
+                            isOffloadEnforced -> "Unavailable in Lite Mode"
+                            isAudioOffloadActive && !crossfade -> context.getString(R.string.replay_gain_offload_warning)
+                            else -> context.getString(R.string.settings_crossfade_desc)
+                        },
+                        toggleState = crossfade && available,
+                        onToggleChange = appSettings::setCrossfade,
+                        enabled = available,
+                    ), haptic)),
+                )
+            }
             item(key = "crossfade_controls") {
                 AnimatedVisibility(
                     visible = crossfade && !isOffloadEnforced && !isBitPerfect,
@@ -242,21 +187,11 @@ fun CrossfadeSettingsScreen(
                         )
                     )
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Material3SettingsGroup(
-                            title = stringResource(R.string.settings_crossfade_configuration),
-                            items = settingItems,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
-                    }
+                    Material3SettingsGroup(
+                        title = stringResource(R.string.settings_crossfade_configuration),
+                        items = settingItems,
+                    )
                 }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(100.dp))
             }
         }
     }

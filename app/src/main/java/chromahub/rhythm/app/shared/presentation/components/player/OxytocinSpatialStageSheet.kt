@@ -202,7 +202,7 @@ fun OxytocinSpatialStageSheet(
                             reducedMotion = reducedMotion,
                         )
                     renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                        .directional(0f, blurY, android.graphics.Shader.TileMode.CLAMP)
+                        .directional(0f, blurY, decal = false)
                 },
             enter = slideInVertically(InfinityMotion.sheetSpring()) { it },
             exit = slideOutVertically(InfinityMotion.fastTween()) { it },

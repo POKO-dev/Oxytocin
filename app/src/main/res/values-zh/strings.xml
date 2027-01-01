@@ -394,7 +394,7 @@
     <string name="common_home">首页</string>
     <string name="common_library">音乐库</string>
     <!-- Splash/Loading -->
-    <string name="splash_tagline">你的音乐，你的Rhythm</string>
+    <string name="splash_tagline">你的音乐，你的Oxytocin</string>
     <string name="splash_ready">准备好啦！</string>
     <!-- Audio Quality -->
     
@@ -422,7 +422,7 @@
     <string name="updates_channel_desc">选择要遵循的更新渠道：</string>
     <!-- Onboarding -->
     <string name="onboarding_welcome_to">欢迎来到</string>
-    <string name="onboarding_welcome_subtitle">你的音乐，你的Rhythm</string>
+    <string name="onboarding_welcome_subtitle">你的音乐，你的Oxytocin</string>
     <string name="onboarding_get_started">开始使用</string>
     <string name="onboarding_android13_notice">Android 13+ 通知</string>
     <string name="onboarding_android13_desc">在较新的 Android 版本上，您将看到多个权限请求。请授予对音频文件和通知的访问权限，以获得最佳体验。</string>
@@ -497,7 +497,7 @@
     <string name="onboarding_default_screen_title">默认启动页面</string>
     <string name="onboarding_default_screen_desc">选择启动 Oxytocin 时打开的屏幕</string>
     <string name="onboarding_system_volume_title">系统音量控制</string>
-    <string name="onboarding_system_volume_desc">允许设备的物理音量按钮控制Rhythm的播放音量。</string>
+    <string name="onboarding_system_volume_desc">允许设备的物理音量按钮控制Oxytocin的播放音量。</string>
     <string name="onboarding_auto_queue_title">自动添加到队列</string>
     <string name="onboarding_auto_queue_desc">播放歌曲时自动从专辑/艺术家创建上下文队列。</string>
     <string name="onboarding_show_lyrics_title">显示歌词</string>
@@ -942,15 +942,15 @@
     <!-- Fallback Metadata -->
     
     <!-- Service Notifications -->
-    <string name="service_app_updates">Rhythm更新程序</string>
-    <string name="service_update_status">Rhythm更新程序状态</string>
+    <string name="service_app_updates">Oxytocin更新程序</string>
+    <string name="service_update_status">Oxytocin更新程序状态</string>
     <string name="service_rhythm_pulse">Oxytocin 提示</string>
     <string name="service_rhythm_guard_alerts">Oxytocin 警卫警报</string>
     <string name="service_rhythm_guard_timers">Oxytocin 保护定时器</string>
     <string name="service_rhythm_music">Oxytocin 音乐</string>
     <string name="service_update_status_desc">后台更新检查的状态结果</string>
-    <string name="service_rhythm_pulse_desc">来自Rhythm的友好聆听提醒和提示</string>
-    <string name="service_rhythm_guard_alerts_desc">来自Rhythm警卫的安全警报</string>
+    <string name="service_rhythm_pulse_desc">来自Oxytocin的友好聆听提醒和提示</string>
+    <string name="service_rhythm_guard_alerts_desc">来自Oxytocin警卫的安全警报</string>
     <string name="service_rhythm_guard_timers_desc">Oxytocin 防守突破和超时提醒</string>
     <string name="service_ready">Oxytocin 准备就绪。</string>
     <string name="service_init_failed">Oxytocin 无法启动。请重新打开该应用程序。</string>
@@ -1072,7 +1072,7 @@
     <string name="settings_rhythm_guard_alert_threshold_search_title">暴露警报阈值</string>
     <string name="settings_rhythm_guard_alert_threshold_search_desc">设置每天收听多少次会触发安全警报</string>
     <string name="settings_rhythm_guard_warning_timeout_search_title">警报冷却时间</string>
-    <string name="settings_rhythm_guard_warning_timeout_search_desc">设置重复Rhythm守卫警报之间的冷却时间</string>
+    <string name="settings_rhythm_guard_warning_timeout_search_desc">设置重复Oxytocin守卫警报之间的冷却时间</string>
     <string name="settings_rhythm_guard_post_timeout_cooldown_search_title">超时后冷却</string>
     <string name="settings_rhythm_guard_post_timeout_cooldown_search_desc">设置超时结束后的冷却时间，然后才能触发另一个曝光超时</string>
     <string name="settings_rhythm_guard_protection_presets_search_title">保护预设</string>
@@ -1081,7 +1081,7 @@
     <string name="settings_rhythm_guard_break_resume_search_desc">设置默认监听中断持续多长时间</string>
     <string name="settings_rhythm_guard_enable_search_title">Oxytocin 守卫力量</string>
     <string name="settings_rhythm_guard_enable_search_desc">启用或禁用 Oxytocin Guard 保护</string>
-    <string name="settings_rhythm_guard_notification_alert_title">Rhythm警卫安全警报</string>
+    <string name="settings_rhythm_guard_notification_alert_title">Oxytocin警卫安全警报</string>
     <string name="settings_rhythm_guard_notification_timer_active_title">Oxytocin 防护超时激活</string>
     <string name="settings_rhythm_guard_notification_timer_active_text">在 %1$s 处继续播放。</string>
     <string name="settings_rhythm_guard_notification_timer_scheduled_title">Oxytocin Guard 已安排休息时间</string>
@@ -1110,7 +1110,7 @@
     <!-- Content Descriptions (additional) -->
     <string name="cd_reorder_home_sections">重新排序主页部分</string>
     <string name="cd_remove">删除</string>
-    <string name="cd_rhythm_logo">Rhythm标志</string>
+    <string name="cd_rhythm_logo">Oxytocin标志</string>
     <string name="cd_telegram_support">电报支持</string>
     <!-- Queue &amp; Playlist Dialogs -->
     <!-- Artist Settings -->
@@ -1265,7 +1265,7 @@
     <string name="settings_discover_carousel_info">发现轮播展示精选专辑</string>
     <string name="settings_display_options">显示选项</string>
     <string name="settings_examples">例子</string>
-    <string name="settings_multi_artist_parsing_info">启用后，Rhythm将自动分割包含多个艺术家的艺术家标签。这对于使用 yt-dlp 或其他使用“/”等分隔符来分隔艺术家的工具下载的歌曲非常有用。\n\n反斜杠 (\\) 可用于转义分隔符。</string>
+    <string name="settings_multi_artist_parsing_info">启用后，Oxytocin将自动分割包含多个艺术家的艺术家标签。这对于使用 yt-dlp 或其他使用“/”等分隔符来分隔艺术家的工具下载的歌曲非常有用。\n\n反斜杠 (\\) 可用于转义分隔符。</string>
     <!-- Format Strings with Placeholders -->
     <string name="settings_cache_size_2gb">2GB</string>
     <string name="settings_cache_size_64mb">64MB</string>
@@ -1345,7 +1345,7 @@
     <string name="settings_cache_info_4">自动清除有助于保持最佳性能</string>
     <!-- Updates Settings -->
     <string name="updates_status_error">错误</string>
-    <string name="updates_rhythm_logo_cd">Rhythm标志</string>
+    <string name="updates_rhythm_logo_cd">Oxytocin标志</string>
     <string name="updates_version_prefix">V %1$s</string>
     <string name="updates_released_prefix">发布：%1$s</string>
     <string name="updates_unknown_error">发生未知错误</string>
@@ -1665,7 +1665,7 @@
     <!-- Library Screen scanning overlay -->
     <string name="settings_scanning">扫描</string>
     <!-- Settings Search -->
-    <string name="search_settings_hint">搜索Rhythm设置…</string>
+    <string name="search_settings_hint">搜索Oxytocin设置…</string>
     <string name="clear_search">清除搜索</string>
     <string name="no_results_found">未找到结果</string>
     <string name="try_different_search">尝试不同的搜索词</string>

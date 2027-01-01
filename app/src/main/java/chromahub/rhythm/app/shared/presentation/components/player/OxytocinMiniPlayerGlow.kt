@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -47,15 +48,19 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import chromahub.rhythm.app.infrastructure.audio.rememberBpmGlowPulse
+import chromahub.rhythm.app.infrastructure.service.player.automix.TagBpmReader
 import chromahub.rhythm.app.shared.data.model.AppSettings
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
+import chromahub.rhythm.app.shared.presentation.infinity.forPlayerRendering
 import chromahub.rhythm.app.shared.presentation.infinity.hdrGradientStops
 import chromahub.rhythm.app.shared.presentation.infinity.rememberLivingAmbientPalette
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val SUPER_ISLAND_GLOW_AGSL = """
 uniform float2 resolution;
@@ -67,6 +72,7 @@ uniform float drift;
 uniform float pulse;
 uniform float isDark;
 uniform float hdrGain;
+uniform float panelPeak;
 uniform float wideChroma;
 uniform float toneMode;
 uniform float ditherScale;
@@ -89,7 +95,7 @@ half4 main(float2 fragCoord) {
 
     // Beat-breathing upward wash anchored gently at the lower edge with soft horizontal taper.
     float edgeSoft = 0.86 + 0.14 * sin(uv.x * 3.14159265);
-    float reach = mix(0.46, 0.82, clamp(pulse, 0.0, 1.0));
+    float reach = mix(0.46, 0.65, clamp(pulse, 0.0, 1.0));
     float yFromBottom = 1.0 - uv.y;
     float verticalMask = 1.0 - smoothstep(0.0, reach, yFromBottom);
     float glowField = verticalMask * verticalMask * (3.0 - 2.0 * verticalMask) * edgeSoft;
@@ -100,6 +106,11 @@ half4 main(float2 fragCoord) {
 
     float3 col = max(rawMix, float3(0.0));
     float3 lin = pow(col, float3(2.2));
+    if (panelPeak > 0.0) {
+        // Palette uniforms contain extended-sRGB code values.
+        float3 decoded = pow((col + 0.055) / 1.055, float3(2.4));
+        lin = mix(col / 12.92, decoded, step(float3(0.04045), col));
+    }
 
     if (toneMode > 0.5 && toneMode < 1.5) {
         lin = pow(max(lin, float3(0.0)), float3(1.10));
@@ -110,7 +121,7 @@ half4 main(float2 fragCoord) {
 
     // Calibrated linear-light HDR bloom driven smoothly by the live beat envelope.
     float safeGain = 1.0 + min(max(hdrGain - 1.0, 0.0), 2.2) * 0.44;
-    float beatBloom = 1.0 + clamp(pulse, 0.0, 1.0) * 0.36;
+    float beatBloom = 1.0 + clamp(pulse, 0.0, 1.0) * 0.22;
     float coreWeight = smoothstep(0.10, 0.90, glowField);
     lin *= mix(1.0, safeGain * beatBloom, coreWeight);
 
@@ -126,6 +137,13 @@ half4 main(float2 fragCoord) {
 
     float3 smokeCol = isDark > 0.5 ? float3(0.018, 0.020, 0.028) : float3(0.95, 0.96, 0.98);
     float3 finalLin = mix(smokeCol, lin, clamp(glowField * 1.18, 0.0, 1.0));
+
+    if (panelPeak > 0.0) {
+        // Bound linear RGB together so bright lobes retain the artwork's hue.
+        float maxChannel = max(finalLin.r, max(finalLin.g, finalLin.b));
+        finalLin *= min(1.0, panelPeak / max(maxChannel, 0.001));
+        return half4(half3(fromLinearSrgb(finalLin) * outAlpha), half(outAlpha));
+    }
 
     float3 outCol = pow(max(finalLin, float3(0.0)), float3(1.0 / 2.2));
     if (hdrGain <= 1.005) {
@@ -207,6 +225,8 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
     artwork: Uri?,
     isPlaying: Boolean,
     visible: Boolean = true,
+    trackId: String? = null,
+    trackUri: Uri? = null,
 ) {
     val context = LocalContext.current
     val settings = remember(context) { AppSettings.getInstance(context) }
@@ -220,9 +240,23 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
 
     val occluded = chromahub.rhythm.app.shared.presentation.infinity.LocalHostOverlayOccluded.current
     val palette = InfinityTokens.palette()
-    val hdr = LocalOxytocinHdrConfig.current
+    val windowHdr = LocalOxytocinHdrConfig.current
+    val hdr = remember(windowHdr) { windowHdr.forPlayerRendering() }
     val isActive = isPlaying && visible && enabled && !occluded
-    val bpmPulseState = rememberBpmGlowPulse(isPlaying = isPlaying, active = visible && enabled && !occluded)
+    val taggedBpm by key(context, trackId, trackUri, enabled) {
+        produceState<Float?>(initialValue = null) {
+            if (enabled && trackUri != null && (trackUri.scheme == "content" || trackUri.scheme == "file")) {
+                value = withContext(Dispatchers.IO) { TagBpmReader.readFromUri(context, trackUri).bpm }
+            }
+        }
+    }
+    val bpmPulseState = rememberBpmGlowPulse(
+        isPlaying = isPlaying,
+        active = visible && enabled && !occluded,
+        followTrackBpm = true,
+        trackId = trackId,
+        taggedBpm = taggedBpm,
+    )
     val volumeFractionState = rememberMusicVolumeFraction(context)
     val playEnergyState = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.30f,
@@ -307,7 +341,7 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
                             val pulse = if (isPlaying) bpmPulseState.value.coerceIn(0f, 1f) else 0f
                             val volFactor = (0.58f + 0.48f * volumeFractionState.value).coerceIn(0.58f, 1.06f)
                             val drift = glowDrift?.value ?: 0f
-                            val strength = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.32f) * volFactor * fade).coerceIn(0f, 0.82f)
+                            val strength = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.22f) * volFactor * fade).coerceIn(0f, 0.82f)
                             val hdrGain = if (hdr.uiHdrActive) {
                                 1f + (hdr.linearExposureFor(OxytocinHdrRole.UI_GLOW) - 1f) * volFactor
                             } else 1f
@@ -323,6 +357,7 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
                             shader.setFloatUniform("pulse", pulse)
                             shader.setFloatUniform("isDark", if (palette.isDark) 1f else 0f)
                             shader.setFloatUniform("hdrGain", hdrGain)
+                            shader.setFloatUniform("panelPeak", if (hdr.uiHdrActive) hdr.effectivePeakHeadroom else 0f)
                             shader.setFloatUniform("wideChroma", if (hdr.uiHdrActive) hdr.wideGamutChromaScale else 1f)
                             shader.setFloatUniform("toneMode", hdr.toneModeFloat)
                             shader.setFloatUniform("ditherScale", hdr.agslDitherScale)
@@ -370,7 +405,7 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
         if (fade <= 0.002f) return@Canvas
         val pulse = if (isPlaying) bpmPulseState.value.coerceIn(0f, 1f) else 0f
         val volFactor = (0.58f + 0.48f * volumeFractionState.value).coerceIn(0.58f, 1.06f)
-        val energy = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.32f) * volFactor * fade).coerceIn(0f, 0.82f)
+        val energy = ((0.26f + playEnergyState.value * 0.16f + pulse * 0.22f) * volFactor * fade).coerceIn(0f, 0.82f)
         val corner = 28.dp.toPx()
         val aL = animLeftState.value
         val aC = animCenterState.value
@@ -386,8 +421,8 @@ internal fun BoxScope.OxytocinMiniPlayerGlow(
         val vertVeil = Brush.verticalGradient(
             colorStops = hdrGradientStops(
                 0f to Color.Transparent,
-                (1f - (0.46f + 0.36f * pulse)).coerceIn(0.18f, 0.56f) to Color.White.copy(alpha = 0.08f + pulse * 0.18f),
-                0.76f to Color.White.copy(alpha = 0.46f + pulse * 0.22f),
+                (1f - (0.46f + 0.19f * pulse)).coerceIn(0.18f, 0.56f) to Color.White.copy(alpha = 0.08f + pulse * 0.11f),
+                0.76f to Color.White.copy(alpha = 0.46f + pulse * 0.14f),
                 1f to Color.White,
             ),
         )

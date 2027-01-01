@@ -601,7 +601,9 @@ fun RhythmTheme(
             motionScheme = MotionScheme.expressive(),
             typography = typography,
             shapes = Shapes,
-            content = content
+            content = {
+                chromahub.rhythm.app.shared.presentation.infinity.OxytocinDropdownPopoverHost(content)
+            }
         )
     }
 }

@@ -62,7 +62,6 @@ fun PlaybackSettingsScreen(
     val skipSilenceEnabled by appSettings.skipSilenceEnabled.collectAsState()
     val repeatModePersistence by appSettings.repeatModePersistence.collectAsState()
     val shuffleModePersistence by appSettings.shuffleModePersistence.collectAsState()
-    val keepShuffleOnSelection by appSettings.keepShuffleOnSelection.collectAsState()
     val smartTasteQueueEnabled by appSettings.smartTasteQueueEnabled.collectAsState()
     val useHoursInTimeFormat by appSettings.useHoursInTimeFormat.collectAsState()
     val showRemainingTime by appSettings.showRemainingTime.collectAsState()
@@ -87,6 +86,19 @@ fun PlaybackSettingsScreen(
 
     val audioRoutingMode by appSettings.audioRoutingMode.collectAsState()
     val isBitPerfect = audioRoutingMode == "app"
+    val playbackPrefs = appSettings.playbackPrefs
+    val musicHapticsEnabled by playbackPrefs.musicHapticsEnabled.collectAsState()
+    val musicHapticsIntensity by playbackPrefs.musicHapticsIntensity.collectAsState()
+    var showAudioRoutingDialog by remember { mutableStateOf(false) }
+
+    if (showAudioRoutingDialog) {
+        AudioRoutingDialog(
+            onDismiss = { showAudioRoutingDialog = false },
+            appSettings = appSettings,
+            context = context,
+            haptic = hapticFeedback
+        )
+    }
 
     CollapsibleHeaderScreen(
         settingsBackdrop = true,
@@ -98,6 +110,37 @@ fun PlaybackSettingsScreen(
             SettingGroup(
                 title = context.getString(R.string.settings_section_volume_device),
                 items = listOf(
+                    SettingItem(
+                        icon = RhythmIcons.Devices.Usb,
+                        title = context.getString(R.string.settings_audio_routing_mode),
+                        description = when (audioRoutingMode) {
+                            "app" -> context.getString(R.string.audio_routing_app)
+                            "system" -> context.getString(R.string.audio_routing_system)
+                            else -> context.getString(R.string.audio_routing_default)
+                        },
+                        onClick = { showAudioRoutingDialog = true },
+                        settingKey = "audioRoutingMode"
+                    ),
+                    SettingItem(
+                        icon = MaterialSymbolIcon("developer_board", filled = true),
+                        title = context.getString(R.string.settings_viper_title),
+                        description = context.getString(R.string.settings_viper_desc),
+                        onClick = { onNavigateTo(SettingsRoutes.VIPER) }
+                    ),
+                    SettingItem(
+                        icon = MaterialSymbolIcon("vibration", filled = true),
+                        title = context.getString(R.string.settings_rhythm_haptics),
+                        description = when {
+                            isBitPerfect -> context.getString(R.string.audio_routing_bit_perfect_disabled_effect)
+                            musicHapticsEnabled -> "${context.getString(R.string.status_active)} • ${(musicHapticsIntensity * 100).toInt()}%"
+                            else -> context.getString(R.string.settings_rhythm_haptics_desc)
+                        },
+                        toggleState = musicHapticsEnabled && !isBitPerfect,
+                        onToggleChange = { playbackPrefs.setMusicHapticsEnabled(it) },
+                        onClick = { if (!isBitPerfect) onNavigateTo(SettingsRoutes.RHYTHM_HAPTICS) },
+                        enabled = !isBitPerfect,
+                        settingKey = "music_haptics_enabled"
+                    ),
                     SettingItem(
                         icon = RhythmIcons.Player.VolumeUp,
                         title = context.getString(R.string.settings_system_volume),
@@ -137,13 +180,6 @@ fun PlaybackSettingsScreen(
                         description = "Learn from completions, skips, sessions, and time of day to rank upcoming tracks",
                         toggleState = smartTasteQueueEnabled,
                         onToggleChange = { appSettings.setSmartTasteQueueEnabled(it) }
-                    ),
-                    SettingItem(
-                        icon = MaterialSymbolIcon("shuffle_on", filled = true),
-                        title = context.getString(R.string.settings_keep_shuffle_on_selection),
-                        description = context.getString(R.string.settings_keep_shuffle_on_selection_desc),
-                        toggleState = keepShuffleOnSelection,
-                        onToggleChange = { appSettings.setKeepShuffleOnSelection(it) }
                     ),
                     SettingItem(
                         icon = MaterialSymbolIcon("stop_circle", filled = true),

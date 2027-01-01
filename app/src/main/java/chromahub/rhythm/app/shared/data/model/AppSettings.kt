@@ -117,6 +117,10 @@ enum class LyricsApiPriority(val displayName: String) {
     }
 }
 
+enum class MiniPlayerTitleMode {
+    DEFAULT, SCROLL, WRAP,
+}
+
 /**
  * Singleton class to manage all app settings using SharedPreferences
  */
@@ -207,10 +211,15 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_BUTTON_GLOW = "oxytocin_button_glow"
         private const val KEY_PILL_PHYSICS_ENABLED = "oxytocin_pill_physics_enabled"
         private const val KEY_MINI_PLAYER_GLOW = "oxytocin_mini_player_glow"
+        private const val KEY_MINI_PLAYER_TITLE_MODE = "oxytocin_mini_player_title_mode"
         private const val KEY_ENHANCED_TEXTURES_SCOPE = "oxytocin_enhanced_textures_scope"
         private const val KEY_OXYTOCIN_CUTE_CATS_ENABLED = "oxytocin_cute_cats_enabled"
         private const val KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED = "oxytocin_experimental_hdr_enabled"
         private const val KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL = "oxytocin_connected_artwork_pull"
+        private const val KEY_FROSTED_SEEK_BAR = "oxytocin_frosted_seek_bar"
+        private const val KEY_LIVE_PLAYER_ARTWORK_BLUR = "oxytocin_live_player_artwork_blur"
+        private const val KEY_ADAPTIVE_PLAYER_ARTWORK_BLEND = "oxytocin_adaptive_player_artwork_blend"
+        private const val KEY_IMMERSIVE_PLAYER_ARTWORK_ENABLED = "oxytocin_immersive_player_artwork_enabled"
         private const val KEY_OXYTOCIN_HDR_SCOPE = "oxytocin_hdr_scope"
         private const val KEY_OXYTOCIN_HDR_PEAK_HEADROOM = "oxytocin_hdr_peak_headroom"
         private const val KEY_OXYTOCIN_HDR_TONE_MAPPING = "oxytocin_hdr_tone_mapping"
@@ -1058,6 +1067,14 @@ class AppSettings private constructor(context: Context) {
     private val _miniPlayerGlow = MutableStateFlow(prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false))
     val miniPlayerGlow: StateFlow<Boolean> = _miniPlayerGlow.asStateFlow()
 
+    private val _miniPlayerTitleMode = MutableStateFlow(readMiniPlayerTitleMode())
+    val miniPlayerTitleMode: StateFlow<MiniPlayerTitleMode> = _miniPlayerTitleMode.asStateFlow()
+
+    private fun readMiniPlayerTitleMode(): MiniPlayerTitleMode {
+        val savedMode = prefs.getString(KEY_MINI_PLAYER_TITLE_MODE, null)
+        return MiniPlayerTitleMode.entries.firstOrNull { it.name == savedMode } ?: MiniPlayerTitleMode.SCROLL
+    }
+
     private val _enhancedTexturesScope = MutableStateFlow(
         prefs.getString(KEY_ENHANCED_TEXTURES_SCOPE, "ENTIRE_APP") ?: "ENTIRE_APP"
     )
@@ -1071,6 +1088,18 @@ class AppSettings private constructor(context: Context) {
 
     private val _connectedArtworkPullEnabled = MutableStateFlow(prefs.getBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, false))
     val connectedArtworkPullEnabled: StateFlow<Boolean> = _connectedArtworkPullEnabled.asStateFlow()
+
+    private val _frostedSeekBarEnabled = MutableStateFlow(prefs.getBoolean(KEY_FROSTED_SEEK_BAR, false))
+    val frostedSeekBarEnabled: StateFlow<Boolean> = _frostedSeekBarEnabled.asStateFlow()
+
+    private val _livePlayerArtworkBlurEnabled = MutableStateFlow(prefs.getBoolean(KEY_LIVE_PLAYER_ARTWORK_BLUR, false))
+    val livePlayerArtworkBlurEnabled: StateFlow<Boolean> = _livePlayerArtworkBlurEnabled.asStateFlow()
+
+    private val _adaptivePlayerArtworkBlendEnabled = MutableStateFlow(prefs.getBoolean(KEY_ADAPTIVE_PLAYER_ARTWORK_BLEND, false))
+    val adaptivePlayerArtworkBlendEnabled: StateFlow<Boolean> = _adaptivePlayerArtworkBlendEnabled.asStateFlow()
+
+    private val _immersivePlayerArtworkEnabled = MutableStateFlow(prefs.getBoolean(KEY_IMMERSIVE_PLAYER_ARTWORK_ENABLED, false))
+    val immersivePlayerArtworkEnabled: StateFlow<Boolean> = _immersivePlayerArtworkEnabled.asStateFlow()
 
     private val _hdrScope = MutableStateFlow(prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING")
     val hdrScope: StateFlow<String> = _hdrScope.asStateFlow()
@@ -3052,6 +3081,11 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _pillPhysicsEnabled.value = enabled
     }
 
+    fun setMiniPlayerTitleMode(mode: MiniPlayerTitleMode) {
+        prefs.edit { putString(KEY_MINI_PLAYER_TITLE_MODE, mode.name) }
+        _miniPlayerTitleMode.value = mode
+    }
+
     fun setMiniPlayerGlow(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_MINI_PLAYER_GLOW, enabled) }
         _miniPlayerGlow.value = enabled
@@ -3076,6 +3110,26 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
     fun setConnectedArtworkPullEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, enabled) }
         _connectedArtworkPullEnabled.value = enabled
+    }
+
+    fun setFrostedSeekBarEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_FROSTED_SEEK_BAR, enabled) }
+        _frostedSeekBarEnabled.value = enabled
+    }
+
+    fun setLivePlayerArtworkBlurEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_LIVE_PLAYER_ARTWORK_BLUR, enabled) }
+        _livePlayerArtworkBlurEnabled.value = enabled
+    }
+
+    fun setAdaptivePlayerArtworkBlendEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_ADAPTIVE_PLAYER_ARTWORK_BLEND, enabled) }
+        _adaptivePlayerArtworkBlendEnabled.value = enabled
+    }
+
+    fun setImmersivePlayerArtworkEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_IMMERSIVE_PLAYER_ARTWORK_ENABLED, enabled) }
+        _immersivePlayerArtworkEnabled.value = enabled
     }
 
     fun setHdrScope(scope: String) {
@@ -6522,10 +6576,15 @@ private val _autoCheckForUpdates = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CH
         _buttonGlow.value = prefs.getBoolean(KEY_BUTTON_GLOW, false)
         _pillPhysicsEnabled.value = prefs.getBoolean(KEY_PILL_PHYSICS_ENABLED, false)
         _miniPlayerGlow.value = prefs.getBoolean(KEY_MINI_PLAYER_GLOW, false)
+        _miniPlayerTitleMode.value = readMiniPlayerTitleMode()
         _enhancedTexturesScope.value = prefs.getString(KEY_ENHANCED_TEXTURES_SCOPE, "ENTIRE_APP") ?: "ENTIRE_APP"
         _cuteCatsEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CUTE_CATS_ENABLED, false)
         _experimentalHdrEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_EXPERIMENTAL_HDR_ENABLED, false)
         _connectedArtworkPullEnabled.value = prefs.getBoolean(KEY_OXYTOCIN_CONNECTED_ARTWORK_PULL, false)
+        _frostedSeekBarEnabled.value = prefs.getBoolean(KEY_FROSTED_SEEK_BAR, false)
+        _livePlayerArtworkBlurEnabled.value = prefs.getBoolean(KEY_LIVE_PLAYER_ARTWORK_BLUR, false)
+        _adaptivePlayerArtworkBlendEnabled.value = prefs.getBoolean(KEY_ADAPTIVE_PLAYER_ARTWORK_BLEND, false)
+        _immersivePlayerArtworkEnabled.value = prefs.getBoolean(KEY_IMMERSIVE_PLAYER_ARTWORK_ENABLED, false)
         _hdrScope.value = prefs.getString(KEY_OXYTOCIN_HDR_SCOPE, "EVERYTHING") ?: "EVERYTHING"
         _hdrPeakHeadroom.value = prefs.getFloat(KEY_OXYTOCIN_HDR_PEAK_HEADROOM, 2.35f).coerceIn(1.2f, 8.0f)
         _hdrToneMapping.value = prefs.getString(KEY_OXYTOCIN_HDR_TONE_MAPPING, "VIVID") ?: "VIVID"

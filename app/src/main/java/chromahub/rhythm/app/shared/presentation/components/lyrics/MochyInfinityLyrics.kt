@@ -28,14 +28,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalContentColor
-import chromahub.rhythm.app.shared.data.model.LyricsData
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.MaterialSymbolIcon
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonSize
@@ -111,22 +110,22 @@ private class OxytocinLyricsListPadding : PaddingValues {
  * living ambient backdrop.
  */
 @Composable
-fun MochyInfinityLyricsView(
-    lyrics: LyricsData?,
+internal fun MochyInfinityLyricsView(
     isLoadingLyrics: Boolean,
-    isPlaying: Boolean,
-    positionProvider: () -> Long,
+    lyricFrame: State<OxytocinLyricFrame>,
+    timeline: OxytocinLyricsTimeline,
+    parsedLyrics: OxytocinParsedLyrics,
+    playbackClock: OxytocinPlaybackClock,
     onLyricsSeek: ((Long) -> Unit)?,
     onRetryLyrics: () -> Unit,
     onShowLyricsEditor: () -> Unit,
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
     textAlignment: TextAlign = TextAlign.Start,
+    autoAlignVoices: Boolean = true,
     textSizeMultiplier: Float = 1f,
     edgeFadeColor: Color = Color.Transparent,
     useSoftLight: Boolean = true,
-    parsedLyrics: OxytocinParsedLyrics? = null,
-    playbackClock: OxytocinPlaybackClock? = null,
     songId: String? = null,
     onBackgroundTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -135,48 +134,9 @@ fun MochyInfinityLyricsView(
     val density = LocalDensity.current
     val hdr = LocalOxytocinHdrConfig.current
     val reducedMotion = LocalOxytocinReducedMotion.current
-    val currentPosProvider by rememberUpdatedState(positionProvider)
-    val currentIsPlaying by rememberUpdatedState(isPlaying)
-    val clock = remember(playbackClock) {
-        playbackClock ?: OxytocinPlaybackClock(
-            readPositionMs = { currentPosProvider() },
-            readIsPlaying = { currentIsPlaying },
-        )
-    }
-
-    val resolvedParsed by produceState(
-        initialValue = parsedLyrics ?: OxytocinLyricsBridge.peekCached(lyrics) ?: OxytocinParsedLyrics.Empty,
-        key1 = parsedLyrics,
-        key2 = lyrics,
-    ) {
-        if (parsedLyrics != null) {
-            value = parsedLyrics
-            return@produceState
-        }
-        val hit = OxytocinLyricsBridge.peekCached(lyrics)
-        if (hit != null) {
-            value = hit
-            return@produceState
-        }
-        value = withContext(Dispatchers.Default) {
-            OxytocinLyricsBridge.parseCached(lyrics)
-        }
-    }
-    val lines = resolvedParsed.lines
-    val unsynced = resolvedParsed.unsynced
-
-    // 15 Hz snapshot position ONLY drives derived line/interlude indices; 120 Hz sweep/dots read clock directly.
-    val sampledPositionMs = remember { mutableLongStateOf(clock()) }
-    LaunchedEffect(clock, songId, isPlaying, lines, unsynced) {
-        sampledPositionMs.longValue = clock()
-        if (lines.isEmpty() || unsynced) {
-            return@LaunchedEffect
-        }
-        while (true) {
-            sampledPositionMs.longValue = clock()
-            delay(if (isPlaying) 66L else 120L)
-        }
-    }
+    val clock = playbackClock
+    val lines = parsedLyrics.lines
+    val unsynced = parsedLyrics.unsynced
 
     // Pre-warm bold wraps off the main thread once lines land.
     LaunchedEffect(lines) {
@@ -186,7 +146,7 @@ fun MochyInfinityLyricsView(
         }
     }
 
-    val rows = remember(lines) { buildLyricRows(lines) }
+    val rows = timeline.rows
     val rowOfLine = remember(rows, lines) {
         IntArray(lines.size).also { map ->
             rows.forEachIndexed { rowIndex, row ->
@@ -195,59 +155,47 @@ fun MochyInfinityLyricsView(
         }
     }
 
-    val currentIndex by remember(lines, unsynced) {
-        derivedStateOf {
-            if (unsynced) -1 else findCurrentLineIndex(lines, sampledPositionMs.longValue)
-        }
-    }
-    val anchorIndex by remember(lines, unsynced) {
-        derivedStateOf {
-            if (unsynced) -1 else lyricAnchorIndex(lines, sampledPositionMs.longValue)
-        }
-    }
-    val activeInterlude by remember(rows, unsynced) {
-        derivedStateOf {
-            if (unsynced) NO_INTERLUDE else activeInterludeOf(rows, sampledPositionMs.longValue)
-        }
+    val latestFrame by rememberUpdatedState(lyricFrame)
+    val activeInterlude by remember(lyricFrame, unsynced) {
+        derivedStateOf { if (unsynced) NO_INTERLUDE else lyricFrame.value.interlude?.afterIndex ?: NO_INTERLUDE }
     }
 
     val initialRow = remember(songId, lines, rows) {
         Snapshot.withoutReadObservation {
             if (lines.isEmpty() || unsynced) 0
-            else rowOfLine.getOrNull(anchorIndex.coerceIn(0, (lines.size - 1).coerceAtLeast(0))) ?: 0
+            else {
+                val anchor = lyricFrame.value.anchor
+                if (anchor < 0) 0 else rowOfLine[anchor.coerceAtMost(lines.lastIndex)]
+            }
         }
     }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
+    val listState = key(songId) { rememberLazyListState(initialFirstVisibleItemIndex = initialRow) }
     var followPlayback by remember(songId) { mutableStateOf(true) }
-    var lastSongId by remember { mutableStateOf(songId) }
-    var scrollTrigger by remember { mutableIntStateOf(0) }
-    var autoScrollCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(songId) {
-        if (songId == lastSongId) return@LaunchedEffect
-        lastSongId = songId
-        followPlayback = true
-        sampledPositionMs.longValue = clock()
-        autoScrollCount++
-        try {
-            listState.scrollToItem(initialRow, 0)
-        } finally {
-            autoScrollCount = (autoScrollCount - 1).coerceAtLeast(0)
-        }
+    val initialSeekRevision = remember(listState, clock) {
+        Snapshot.withoutReadObservation { lyricFrame.value.seekRevision }
     }
+    val seekState = remember(listState, clock) { LyricsScrollSeekState(initialSeekRevision) }
+    var nextScrollToken by remember(listState) { mutableLongStateOf(0L) }
+    var activeScrollToken by remember(listState) { mutableLongStateOf(0L) }
+    var initiallyPositionedLines by remember(listState) { mutableStateOf<List<OxytocinLyricEntry>?>(null) }
     val isDraggedState = listState.interactionSource.collectIsDraggedAsState()
-    val userScrollingState = remember(listState) {
-        derivedStateOf { isDraggedState.value || (listState.isScrollInProgress && autoScrollCount == 0) }
+    val referenceScroll = parsedLyrics.mochyTiming
+    val userScrollingState = remember(listState, referenceScroll) {
+        derivedStateOf {
+            isDraggedState.value || (listState.isScrollInProgress && activeScrollToken == 0L &&
+                (referenceScroll || !followPlayback))
+        }
     }
 
     val stagger = remember(rows) { LyricsStagger(rows.size + 1) }
     LaunchedEffect(stagger) { stagger.run() }
 
-    val suppressEffectsProvider = remember(reducedMotion) {
+    val suppressEffectsProvider = remember(reducedMotion, userScrollingState) {
         { reducedMotion || userScrollingState.value }
     }
-    val holdSharpProvider = remember { { !followPlayback } }
+    val holdSharpProvider = remember(listState) { { !followPlayback } }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, referenceScroll) {
         snapshotFlow { userScrollingState.value }.collect { scrolling ->
             if (scrolling) followPlayback = false
         }
@@ -263,22 +211,55 @@ fun MochyInfinityLyricsView(
         }
     }
 
+    LaunchedEffect(listState, clock) {
+        var lastObserved = initialSeekRevision
+        snapshotFlow { latestFrame.value.seekRevision }.collect { revision ->
+            if (revision > lastObserved) {
+                lastObserved = revision
+                followPlayback = true
+            }
+        }
+    }
+
     val cascade = !reducedMotion
-    LaunchedEffect(followPlayback, lines, unsynced) {
-        if (!followPlayback || lines.isEmpty() || unsynced) return@LaunchedEffect
-        snapshotFlow { anchorIndex to scrollTrigger }.collectLatest { (target, _) ->
-            autoScrollCount++
+    val lyricScrollVelocity = remember(listState, clock) { FloatArray(1) }
+    LaunchedEffect(listState, clock, followPlayback, lines, unsynced, referenceScroll, reducedMotion) {
+        if (lines.isEmpty()) return@LaunchedEffect
+        if (initiallyPositionedLines !== lines) {
+            val token = ++nextScrollToken
+            activeScrollToken = token
             try {
-                if (target !in lines.indices) {
-                    listState.animateScrollToItem(0)
-                    return@collectLatest
-                }
-                val targetRow = rowOfLine[target]
+                listState.scrollToItem(initialRow)
+                initiallyPositionedLines = lines
+            } finally {
+                if (activeScrollToken == token) activeScrollToken = 0L
+            }
+        }
+        if (unsynced || !followPlayback) return@LaunchedEffect
+        snapshotFlow {
+            val frame = latestFrame.value
+            frame.anchor to frame.seekRevision
+        }.collectLatest { (target, revision) ->
+            val seeking = seekState.consume(revision)
+            if (seeking) {
+                stagger.clear()
+                lyricScrollVelocity[0] = 0f
+            }
+            val token = ++nextScrollToken
+            activeScrollToken = token
+            try {
+                // The completed timeline reports lines.size. Keep the last verse in place.
+                if (target == lines.size) return@collectLatest
+                val targetRow = if (target < 0) 0 else rowOfLine[target]
                 val viewportHeight = snapshotFlow { listState.layoutInfo.viewportSize.height }
                     .first { it > 0 }
                 val minOffsetPx = with(density) { MinPastLineVisibleHeight.toPx() }
                 val restingOffset = maxOf(viewportHeight * ACTIVE_LINE_VIEWPORT_FRACTION, minOffsetPx).roundToInt()
 
+                if (reducedMotion) {
+                    listState.scrollToItem(targetRow)
+                    return@collectLatest
+                }
                 val layoutInfo = listState.layoutInfo
                 val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetRow }
                 if (visible != null) {
@@ -289,18 +270,36 @@ fun MochyInfinityLyricsView(
                     val distance = (current - restingOffset - collapsing).toFloat()
                     if (abs(distance) < 1f) return@collectLatest
                     stagger.anchorRow = targetRow
+                    val untilNext = lines.getOrNull(target + 1)?.time?.minus(clock())
+                        ?: LYRICS_RECENTER_DURATION_MS.toLong()
+                    val duration = if (referenceScroll) LYRICS_RECENTER_DURATION_MS
+                        else untilNext.coerceIn(90L, LYRICS_RECENTER_DURATION_MS.toLong()).toInt()
+                    val slope = (lyricScrollVelocity[0] * duration / (1000f * distance)).coerceIn(0f, 2f)
+                    val easing = if (referenceScroll || (slope == 0f && duration == LYRICS_RECENTER_DURATION_MS))
+                        LyricsSmoothRecenterEasing
+                        else androidx.compose.animation.core.Easing { t -> t * (slope + t * (3f - 2f * slope + t * (slope - 2f))) }
                     listState.scroll {
                         var previous = 0f
+                        var scrollConsumed = 0f
                         androidx.compose.animation.core.animate(
                             initialValue = 0f,
-                            targetValue = distance,
-                            animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = LYRICS_RECENTER_DURATION_MS,
-                                easing = LyricsSmoothRecenterEasing,
-                            ),
-                        ) { value, _ ->
-                            val consumed = scrollBy(value - previous)
-                            previous += consumed
+                            targetValue = 1f,
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = duration, easing = easing),
+                        ) { progress, velocity ->
+                            val measured = listState.layoutInfo
+                            val targetItem = measured.visibleItemsInfo.firstOrNull { it.index == targetRow }
+                            val stillToGo = if (targetItem == null) distance * (1f - previous) else {
+                                val gaps = measured.visibleItemsInfo
+                                    .filter { it.index < targetRow && rows.getOrNull(it.index) is LyricRow.Interlude }
+                                    .sumOf { it.size }
+                                (targetItem.offset - measured.viewportStartOffset - restingOffset - gaps).toFloat()
+                            }
+                            val fraction = ((progress - previous) / (1f - previous).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+                            val delta = if (referenceScroll) progress * distance - scrollConsumed else stillToGo * fraction
+                            val consumed = scrollBy(delta)
+                            scrollConsumed += consumed
+                            previous = progress
+                            lyricScrollVelocity[0] = velocity * distance
                             if (cascade && consumed != 0f) {
                                 for (item in listState.layoutInfo.visibleItemsInfo) {
                                     if (item.index > targetRow) stagger.holdBack(item.index, consumed)
@@ -308,35 +307,40 @@ fun MochyInfinityLyricsView(
                             }
                         }
                     }
+                    lyricScrollVelocity[0] = 0f
                 } else {
+                    lyricScrollVelocity[0] = 0f
                     val firstVisible = listState.firstVisibleItemIndex
                     if (abs(targetRow - firstVisible) > 8) {
+                        if (!referenceScroll || seeking) {
+                            listState.scrollToItem(targetRow)
+                            return@collectLatest
+                        }
                         val stagingRow = (targetRow + if (targetRow > firstVisible) -4 else 4)
-                            .coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-                        listState.scrollToItem(stagingRow, 0)
+                            .coerceIn(0, rows.lastIndex)
+                        listState.scrollToItem(stagingRow)
                     }
-                    listState.animateScrollToItem(targetRow, 0)
+                    listState.animateScrollToItem(targetRow)
                 }
             } finally {
-                autoScrollCount = (autoScrollCount - 1).coerceAtLeast(0)
+                if (activeScrollToken == token) activeScrollToken = 0L
             }
         }
     }
 
-    val useAgentAlignment = remember(lines) { usesAgentAlignment(lines) }
+    val useAgentAlignment = remember(lines, autoAlignVoices) { autoAlignVoices && usesAgentAlignment(lines) }
     val defaultAlignment = textAlignToLyricsAlignment(textAlignment)
     val appRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val mirrored = remember(lines, appRtl) { lyricsReadRtl(lines) != appRtl }
 
-    val edgeBlend = remember(listState, stagger, edgeFadeColor) {
-        if (edgeFadeColor == Color.Transparent && SoftLightSupported) {
+    val blend = remember(listState, stagger, edgeFadeColor, useSoftLight) {
+        if (useSoftLight && edgeFadeColor == Color.Transparent && SoftLightSupported) {
             LyricsBackdropBlend(TOP_FADE_FRACTION, BOTTOM_FADE_START) {
                 listState.layoutInfo
                 stagger.observe()
             }
         } else null
     }
-    val blend = if (useSoftLight) edgeBlend else null
 
     val listPadding = remember { OxytocinLyricsListPadding() }
     val currentBgTap by rememberUpdatedState(onBackgroundTap)
@@ -453,8 +457,8 @@ fun MochyInfinityLyricsView(
                                 .fillMaxSize()
                                 .clipToBounds()
                                 .then(
-                                    if (edgeBlend != null) {
-                                        Modifier.onPlaced { edgeBlend.list = it }
+                                    if (blend != null) {
+                                        Modifier.onPlaced { blend.list = it }
                                     } else {
                                         Modifier
                                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -478,7 +482,7 @@ fun MochyInfinityLyricsView(
                         ) {
                             itemsIndexed(
                                 items = rows,
-                                key = { _, row -> row.key },
+                                key = { _, row -> "${songId.orEmpty()}:${row.key}" },
                                 contentType = { _, row -> if (row is LyricRow.Interlude) "interlude" else "lyric" },
                             ) { listIndex, row ->
                                 when (row) {
@@ -496,23 +500,15 @@ fun MochyInfinityLyricsView(
                                             bloom = !reducedMotion,
                                             modifier = Modifier
                                                 .graphicsLayer { translationY = stagger.lagOf(listIndex) }
-                                                .lyricsEdgeFade(edgeBlend),
+                                                .lyricsEdgeFade(blend),
                                         )
                                     }
 
                                     is LyricRow.Line -> {
                                         val index = row.index
                                         val entry = row.entry
-                                        val look by remember(index, lines, unsynced) {
-                                            derivedStateOf {
-                                                lineLook(
-                                                    index = index,
-                                                    current = currentIndex,
-                                                    anchor = anchorIndex,
-                                                    unsynced = unsynced,
-                                                    interlude = activeInterlude != NO_INTERLUDE,
-                                                )
-                                            }
+                                        val look by remember(index, lyricFrame, unsynced) {
+                                            derivedStateOf { lyricFrame.value.look(index, unsynced) }
                                         }
                                         val rowIndex = rowOfLine[index]
                                         val lineAlignment = alignmentFor(entry, defaultAlignment, useAgentAlignment, mirrored)
@@ -531,11 +527,7 @@ fun MochyInfinityLyricsView(
                                             onClick = {
                                                 if (!unsynced && onLyricsSeek != null) {
                                                     performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                                    followPlayback = true
-                                                    clock.snapTo(entry.time)
-                                                    sampledPositionMs.longValue = entry.time
-                                                    scrollTrigger++
-                                                    onLyricsSeek(entry.time)
+                                                    onLyricsSeek(clock.snapToLyricTime(entry.time))
                                                 } else {
                                                     onBackgroundTap?.invoke()
                                                 }
@@ -546,8 +538,7 @@ fun MochyInfinityLyricsView(
                                                     if (blend != null) {
                                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                                     }
-                                                }
-                                                .then(if (blend == null) Modifier.lyricsEdgeFade(edgeBlend) else Modifier),
+                                                },
                                         )
                                     }
                                 }
@@ -557,5 +548,16 @@ fun MochyInfinityLyricsView(
                 }
             }
         }
+    }
+}
+
+/** Retains the last consumed seek across follow toggles and Compose effect restarts. */
+internal class LyricsScrollSeekState(initialRevision: Long) {
+    private var handledRevision = initialRevision
+
+    fun consume(revision: Long): Boolean {
+        if (revision <= handledRevision) return false
+        handledRevision = revision
+        return true
     }
 }

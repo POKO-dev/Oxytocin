@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.shared.data.model.LyricsData
 import chromahub.rhythm.app.shared.presentation.infinity.HdrColorVectorConverter
@@ -74,12 +77,15 @@ import chromahub.rhythm.app.util.EnhancedLyricLine
 import chromahub.rhythm.app.util.EnhancedWord
 import chromahub.rhythm.app.util.LyricsParser
 import chromahub.rhythm.app.util.RhythmLyricsParser
+import chromahub.rhythm.app.util.WordByWordLyricLine
 import chromahub.rhythm.app.util.WordByWordLyricsPolicy
 import chromahub.rhythm.app.util.WordByWordWord
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -120,6 +126,7 @@ data class OxytocinLyricEntry(
     val agent: String? = null,
     val isBackground: Boolean = false,
     val backing: List<OxytocinLyricEntry> = emptyList(),
+    val endTimeMs: Long? = null,
 ) : Comparable<OxytocinLyricEntry> {
     override fun compareTo(other: OxytocinLyricEntry): Int = time.compareTo(other.time)
 }
@@ -128,6 +135,7 @@ data class OxytocinLyricEntry(
 data class OxytocinParsedLyrics(
     val lines: List<OxytocinLyricEntry>,
     val unsynced: Boolean,
+    val mochyTiming: Boolean = false,
 ) {
     val isEmpty: Boolean get() = lines.isEmpty()
 
@@ -158,6 +166,7 @@ internal data class OxytocinLyricsCacheKey(
     val wordByWord: String?,
     val synced: String?,
     val plain: String?,
+    val embedded: String?,
 )
 
 internal object OxytocinLyricsBridge {
@@ -177,32 +186,55 @@ internal object OxytocinLyricsBridge {
     private val LRC_TIME_TAG_REGEX = "\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]".toRegex()
     private val LRC_META_LINE_REGEX = "^\\[[a-zA-Z#]+:.*\\]$".toRegex()
 
-    @Synchronized
     fun peekCached(lyrics: LyricsData?): OxytocinParsedLyrics? {
         if (lyrics == null || lyrics.isErrorMessage()) return OxytocinParsedLyrics.Empty
         val key = keyFor(lyrics)
-        return cache[key]
+        return synchronized(cache) { cache[key] }
     }
 
     fun parseCached(lyrics: LyricsData?): OxytocinParsedLyrics {
         if (lyrics == null || lyrics.isErrorMessage()) return OxytocinParsedLyrics.Empty
         val key = keyFor(lyrics)
         synchronized(cache) { cache[key] }?.let { return it }
-        val parsed = parseRaw(key.wordByWord, key.synced, key.plain)
+        val parsed = key.embedded?.let(::parseMochyEmbedded)
+            ?: parseRaw(key.wordByWord, key.synced, key.plain)
         synchronized(cache) { cache[key] = parsed }
         return parsed
     }
 
-    @Synchronized
     fun clearCache() {
-        cache.clear()
+        synchronized(cache) { cache.clear() }
     }
 
     private fun keyFor(lyrics: LyricsData): OxytocinLyricsCacheKey = OxytocinLyricsCacheKey(
-        wordByWord = lyrics.wordByWordLyrics?.takeIf { it.isNotBlank() },
+        wordByWord = (lyrics.structuredTtml ?: lyrics.wordByWordLyrics)?.takeIf { it.isNotBlank() },
         synced = lyrics.syncedLyrics?.takeIf { it.isNotBlank() },
         plain = lyrics.plainLyrics?.takeIf { it.isNotBlank() },
+        embedded = lyrics.embeddedRawLyrics?.takeUnless { lyrics.userEdited },
     )
+
+    private fun parseMochyEmbedded(raw: String): OxytocinParsedLyrics? {
+        val parser = chromahub.rhythm.app.util.lyrics.MochyEmbeddedLyricsParser
+        val timed = parser.parseLyrics(raw)
+        val entries = timed.ifEmpty { parser.parsePlainLyrics(raw) }
+        if (entries.isEmpty()) return null
+        fun convert(word: chromahub.rhythm.app.util.lyrics.MochyWordCue) =
+            OxytocinWordTimestamp(word.text, word.startTime, word.endTime)
+        return OxytocinParsedLyrics(
+            entries.map { entry ->
+                OxytocinLyricEntry(
+                    time = entry.time,
+                    text = entry.text,
+                    words = entry.words?.map(::convert),
+                    syllables = entry.syllables?.map(::convert),
+                    agent = entry.agent,
+                    isBackground = entry.isBackground,
+                )
+            },
+            unsynced = timed.isEmpty() || parser.isUnsynced(timed),
+            mochyTiming = true,
+        )
+    }
 
     internal fun parseRaw(
         rawWordIn: String?,
@@ -220,27 +252,23 @@ internal object OxytocinLyricsBridge {
             return OxytocinParsedLyrics.Empty
         }
 
+        val ttml = listOfNotNull(rawWord, rawSynced, rawPlain)
+            .firstOrNull(RhythmLyricsParser::isTtmlContent)
+        if (ttml != null) {
+            val lines = runCatching {
+                val parsed = RhythmLyricsParser.parseTtmlLyrics(ttml)
+                val wordLines = RhythmLyricsParser.parseWordByWordLyrics(parsed)
+                groupEnhancedLines(wordLines.map {
+                    it.toEnhancedLine(wordTimed = RhythmLyricsParser.isLineWordTimed(it))
+                })
+            }.getOrDefault(emptyList())
+            if (lines.isNotEmpty()) return OxytocinParsedLyrics(lines, unsynced = false)
+        }
+
         // 1. Rhythm word-by-word JSON
         val jsonWordLines = if (rawWord != null && rawWord.trimStart().startsWith("[")) {
             runCatching {
-                RhythmLyricsParser.parseWordByWordLyrics(rawWord).map { wLine ->
-                    EnhancedLyricLine(
-                        words = wLine.words.map { w ->
-                            EnhancedWord(
-                                text = w.text,
-                                timestamp = w.timestamp,
-                                endtime = w.endtime,
-                                isPart = w.isPart,
-                            )
-                        },
-                        lineTimestamp = wLine.lineTimestamp,
-                        lineEndtime = wLine.lineEndtime,
-                        translation = wLine.translation,
-                        romanization = wLine.romanization,
-                        voiceTag = wLine.voiceTag,
-                        background = wLine.background,
-                    )
-                }
+                RhythmLyricsParser.parseWordByWordLyrics(rawWord).map { it.toEnhancedLine() }
             }.getOrDefault(emptyList())
         } else emptyList()
 
@@ -287,6 +315,7 @@ internal object OxytocinLyricsBridge {
                             romanization = line.romanization?.let(RhythmLyricsParser::decodeLyricsEntities)?.takeIf { it.isNotBlank() },
                             agent = line.voiceTag,
                             isBackground = false,
+                            endTimeMs = line.endTime,
                         )
                     }
                     .sorted()
@@ -313,7 +342,26 @@ internal object OxytocinLyricsBridge {
         return OxytocinParsedLyrics.Empty
     }
 
-    private fun groupEnhancedLines(source: List<EnhancedLyricLine>): List<OxytocinLyricEntry> {
+    private fun WordByWordLyricLine.toEnhancedLine(
+        wordTimed: Boolean? = this.wordTimed ?: words.singleOrNull()?.text?.trim()
+            ?.takeIf { it.any(Char::isWhitespace) }?.let { false },
+    ) = EnhancedLyricLine(
+        words = words.map { word ->
+            EnhancedWord(word.text, word.timestamp, word.endtime, word.isPart)
+        },
+        lineTimestamp = lineTimestamp,
+        lineEndtime = lineEndtime,
+        translation = translation,
+        romanization = romanization,
+        voiceTag = voiceTag,
+        background = background,
+        wordTimed = wordTimed,
+        endIsImplicit = endIsImplicit,
+    )
+
+    private fun groupEnhancedLines(
+        source: List<EnhancedLyricLine>,
+    ): List<OxytocinLyricEntry> {
         val ordered = source
             .filter { it.words.isNotEmpty() }
             .sortedWith(compareBy({ it.lineTimestamp }, { it.background }))
@@ -349,21 +397,29 @@ internal object OxytocinLyricsBridge {
                 )
             }
             val mergedWords = mergeContiguousWordTokens(policyWords, rawTokens)
+            val wordTimed = raw.wordTimed != false
             val entry = OxytocinLyricEntry(
                 time = normalized.lineTimestamp,
                 text = text,
-                words = mergedWords,
-                syllables = rawTokens.takeIf { it.size != mergedWords.size },
+                words = mergedWords.takeIf { wordTimed },
+                syllables = rawTokens.takeIf { wordTimed && it.size != mergedWords.size },
+                endTimeMs = normalized.lineEndtime.takeIf {
+                    !raw.endIsImplicit || wordTimed || raw.lineTimestamp > 0L
+                },
                 translation = normalized.translation?.let(RhythmLyricsParser::decodeLyricsEntities)?.takeIf { it.isNotBlank() },
                 romanization = normalized.romanization?.let(RhythmLyricsParser::decodeLyricsEntities)?.takeIf { it.isNotBlank() },
                 agent = normalized.voiceTag,
                 isBackground = normalized.background,
             )
 
-            val parent = leads.lastOrNull()
-            val parentEndMs = parent?.let { lineEndMsOf(it, nextStartMs = null) } ?: 0L
-            if (parent != null && entry.isBackground && !parent.isBackground && entry.time <= parentEndMs + 200L) {
-                leads[leads.lastIndex] = parent.copy(backing = parent.backing + entry)
+            val parentIndex = if (entry.isBackground) leads.indexOfLast { parent ->
+                !parent.isBackground &&
+                    (entry.agent == null || parent.agent == null || entry.agent == parent.agent) &&
+                    entry.time <= lineEndMsOf(parent, nextStartMs = null) + 200L
+            } else -1
+            if (parentIndex >= 0) {
+                val parent = leads[parentIndex]
+                leads[parentIndex] = parent.copy(backing = parent.backing + entry)
             } else {
                 leads += entry
             }
@@ -417,21 +473,13 @@ internal object OxytocinLyricsBridge {
         val lineStart = line.lineTimestamp.coerceAtLeast(0L)
         val fallbackEnd = lineStart + (line.words.size * 380L).coerceAtLeast(1_600L)
         val nextStart = nextLineStart?.takeIf { it > lineStart }
-        val explicitEnd = line.lineEndtime.takeIf { it > lineStart }
-        val boundary = minOf(nextStart ?: Long.MAX_VALUE, explicitEnd ?: Long.MAX_VALUE)
-        val lastTimedWord = line.words
-            .filter { it.timestamp in lineStart until boundary }
-            .maxByOrNull { it.timestamp }
-        val estimatedEnd = if (lastTimedWord != null) {
-            val hasValidExplicitEnd = lastTimedWord.endtime > lastTimedWord.timestamp && lastTimedWord.endtime <= boundary
-            val tail = when {
-                hasValidExplicitEnd -> lastTimedWord.endtime
-                lastTimedWord.endtime > lastTimedWord.timestamp -> minOf(lastTimedWord.endtime, lastTimedWord.timestamp + MAX_WORD_SWEEP_MS)
-                else -> lastTimedWord.timestamp + 450L
-            }
-            maxOf(fallbackEnd, tail)
-        } else fallbackEnd
-        val lineEnd = minOf(boundary, estimatedEnd).coerceAtLeast(lineStart + 1L)
+        val explicitEnd = line.lineEndtime.takeIf { !line.endIsImplicit && it > lineStart && it < Long.MAX_VALUE }
+        val lastTimedWord = line.words.filter { it.timestamp >= lineStart }.maxByOrNull { it.timestamp }
+        val authoredWordEnd = line.words.maxOf { it.endtime.takeIf { end -> end < Long.MAX_VALUE } ?: it.timestamp }
+        val inferredTail = lastTimedWord?.let { it.timestamp + 450L } ?: fallbackEnd
+        val lineEnd = (if (line.wordTimed == false) explicitEnd ?: nextStart ?: fallbackEnd
+            else explicitEnd ?: maxOf(minOf(fallbackEnd, nextStart ?: fallbackEnd),
+            authoredWordEnd, minOf(inferredTail, nextStart ?: inferredTail))).coerceAtLeast(lineStart + 1L)
         val count = line.words.size
         val starts = LongArray(count) { -1L }
         var lastValid = -1L
@@ -465,16 +513,21 @@ internal object OxytocinLyricsBridge {
         }
         val normalizedWords = line.words.mapIndexed { idx, word ->
             val ts = starts[idx]
-            val nextTs = if (idx + 1 < count) starts[idx + 1] else lineEnd
+            val nextTs = starts.firstOrNullAfter(idx, ts) ?: lineEnd
             val nextBound = nextTs.coerceAtLeast(ts + 1L)
-            val end = if (word.endtime > ts) {
-                word.endtime.coerceAtMost(nextBound)
+            val end = if (word.endtime > ts && word.endtime < Long.MAX_VALUE) {
+                word.endtime.coerceAtMost(lineEnd)
             } else {
                 minOf(nextBound, ts + MAX_WORD_SWEEP_MS)
             }
             word.copy(timestamp = ts, endtime = end)
         }
         return line.copy(lineTimestamp = lineStart, lineEndtime = lineEnd, words = normalizedWords)
+    }
+
+    private fun LongArray.firstOrNullAfter(index: Int, time: Long): Long? {
+        for (i in index + 1 until size) if (this[i] > time) return this[i]
+        return null
     }
 
     private fun parseMochyRichSync(raw: String): List<OxytocinLyricEntry> {
@@ -589,10 +642,11 @@ internal object OxytocinLyricsBridge {
         .replace("\\t", "\t")
 
     fun isUnsynced(lines: List<OxytocinLyricEntry>): Boolean {
-        if (lines.size < 2) return false
-        if (lines.any { !it.words.isNullOrEmpty() || !it.syllables.isNullOrEmpty() }) return false
+        if (lines.isEmpty()) return true
+        if (lines.any { !it.words.isNullOrEmpty() || !it.syllables.isNullOrEmpty() ||
+                (it.endTimeMs ?: it.time) > it.time }) return false
         val first = lines.first().time
-        return lines.all { it.time == first }
+        return first == 0L && lines.all { it.time == first && it.agent == null }
     }
 }
 
@@ -600,13 +654,18 @@ internal object OxytocinLyricsBridge {
 // Mochy Exact Timing, Interlude & Look Functions
 // =====================================================================
 
-private fun lineEndMsOf(entry: OxytocinLyricEntry, nextStartMs: Long?): Long {
-    val tokens = entry.syllables ?: entry.words
-    val leadEnd = tokens?.lastOrNull()?.let { (it.endTime * 1000.0).toLong() }
-    val backingEnd = entry.backing.maxOfOrNull { b ->
-        (b.syllables ?: b.words)?.lastOrNull()?.let { (it.endTime * 1000.0).toLong() } ?: (b.time + 2_500L)
-    }
-    val bestExplicit = listOfNotNull(leadEnd, backingEnd).maxOrNull()
+private fun endOfTimedWords(entry: OxytocinLyricEntry): Long? =
+    (entry.syllables ?: entry.words)?.maxOfOrNull { (it.endTime * 1000.0).roundToLong() }
+
+private fun lineEndMsOf(
+    entry: OxytocinLyricEntry,
+    nextStartMs: Long?,
+    includeBacking: Boolean = true,
+): Long {
+    val backingEnd = if (includeBacking) {
+        entry.backing.maxOfOrNull { lineEndMsOf(it, nextStartMs = null) }
+    } else null
+    val bestExplicit = listOfNotNull(entry.endTimeMs, endOfTimedWords(entry), backingEnd).maxOrNull()
     if (bestExplicit != null) return maxOf(entry.time, bestExplicit)
     if (nextStartMs != null) return maxOf(entry.time, nextStartMs)
     return entry.time + UNTIMED_LINE_DURATION_MS
@@ -614,13 +673,14 @@ private fun lineEndMsOf(entry: OxytocinLyricEntry, nextStartMs: Long?): Long {
 
 internal fun lineEndMs(lines: List<OxytocinLyricEntry>, index: Int): Long {
     val entry = lines.getOrNull(index) ?: return 0L
-    val nextStart = lines.getOrNull(index + 1)?.time
-    return lineEndMsOf(entry, nextStart)
+    var next = index + 1
+    while (next < lines.size && lines[next].time == entry.time) next++
+    return lineEndMsOf(entry, lines.getOrNull(next)?.time)
 }
 
 internal fun lyricsEndMs(lines: List<OxytocinLyricEntry>): Long {
     if (lines.isEmpty()) return 0L
-    return lineEndMs(lines, lines.lastIndex)
+    return lines.indices.maxOf { lineEndMs(lines, it) }
 }
 
 internal fun findCurrentLineIndex(
@@ -628,7 +688,7 @@ internal fun findCurrentLineIndex(
     positionMs: Long,
 ): Int {
     if (lines.isEmpty()) return -1
-    if (positionMs >= lyricsEndMs(lines)) return lines.size
+    if (positionMs >= lineEndMs(lines, lines.lastIndex) && positionMs >= lyricsEndMs(lines)) return lines.size
     val lead = positionMs + LINE_LEAD_IN_MS
     var low = 0
     var high = lines.size
@@ -639,19 +699,105 @@ internal fun findCurrentLineIndex(
     return low - 1
 }
 
-internal fun lyricAnchorIndex(lines: List<OxytocinLyricEntry>, positionMs: Long): Int {
-    var i = findCurrentLineIndex(lines, positionMs)
-    if (i <= 0 || i >= lines.size) return i
-    while (i > 0) {
-        val previous = i - 1
-        val prevEntry = lines[previous]
-        val hasExplicitTiming = !(prevEntry.syllables ?: prevEntry.words).isNullOrEmpty() || prevEntry.backing.isNotEmpty()
-        if (!hasExplicitTiming) return i
-        val endMs = lineEndMsOf(prevEntry, nextStartMs = null)
-        if (endMs <= positionMs) return i
-        i = previous
+internal fun lyricAnchorIndex(lines: List<OxytocinLyricEntry>, positionMs: Long): Int =
+    OxytocinLyricsTimeline(lines).at(positionMs).anchor
+
+internal data class OxytocinLyricFrame(
+    val current: Int,
+    val anchor: Int = current,
+    val active: Set<Int> = emptySet(),
+    val interlude: LyricRow.Interlude? = null,
+    val prepared: Int = current,
+    val primary: Int? = active.minOrNull(),
+    val mochy: Boolean = false,
+    val referenceTicker: TickerSlot? = null,
+    val seekRevision: Long = 0L,
+) {
+    fun look(index: Int, unsynced: Boolean): LineLook {
+        val look = lineLook(index, current, anchor, unsynced, interlude != null)
+        return when {
+            unsynced || mochy -> look
+            index in active -> LineLook(LyricsLineState.ACTIVE, 0)
+            index <= current -> LineLook(LyricsLineState.PAST, look.blurStage.coerceAtLeast(1))
+            else -> look
+        }
     }
-    return i
+}
+
+internal class OxytocinLyricsTimeline(
+    val lines: List<OxytocinLyricEntry>,
+    durationMs: Long? = null,
+    useMochyTiming: Boolean = false,
+) {
+    private val mochy = if (useMochyTiming) MochyEmbeddedLyricsTimeline(lines) else null
+    val rows = mochy?.rows ?: buildLyricRows(lines)
+    private val interludes = rows.filterIsInstance<LyricRow.Interlude>().associateBy { it.afterIndex }
+    private val ends = LongArray(lines.size) { index ->
+        val next = lines.getOrNull(index + 1)?.time
+        val nextDistinct = next?.takeIf { it > lines[index].time }
+        val end = interludes[index]?.startMs ?: if (nextDistinct != null) {
+            lineEndMsOf(lines[index], nextDistinct)
+        } else {
+            lineEndMs(lines, index)
+        }
+        if (durationMs != null) end.coerceAtMost(durationMs) else end
+    }
+    private val leadEnds = LongArray(lines.size) { index ->
+        val entry = lines[index]
+        val next = lines.getOrNull(index + 1)?.time
+        val nextDistinct = if (next != entry.time) next
+            else (index + 2 until lines.size).firstNotNullOfOrNull { lines[it].time.takeIf { time -> time > entry.time } }
+        val leadEnd = endOfTimedWords(entry) ?: lineEndMsOf(entry, nextDistinct, includeBacking = false)
+        minOf(leadEnd, ends[index])
+    }
+    private val cumulativeEnd = LongArray(lines.size).apply {
+        for (i in indices) this[i] = maxOf(ends[i], getOrElse(i - 1) { 0L })
+    }
+    private val boundaries = mochy?.boundaries ?: (lines.map { it.time } + ends.toList() + leadEnds.toList() +
+        lines.map { (it.time - LINE_LEAD_IN_MS + 1L).coerceAtLeast(0L) } +
+        interludes.values.map { it.startMs }).distinct().sorted()
+
+    fun interludeAfter(index: Int): LyricRow.Interlude? = interludes[index]
+
+    fun tickerLineEnd(index: Int): Long = mochy?.lineEnd(index) ?: lineEndMs(lines, index)
+
+    fun nextBoundaryAfter(positionMs: Long): Long? {
+        val found = boundaries.binarySearch(positionMs)
+        return boundaries.getOrNull(if (found >= 0) found + 1 else -found - 1)
+    }
+
+    fun at(positionMs: Long): OxytocinLyricFrame {
+        mochy?.let { return it.at(positionMs) }
+        if (lines.isEmpty()) return OxytocinLyricFrame(-1)
+        if (positionMs >= cumulativeEnd.last()) return OxytocinLyricFrame(lines.size)
+        val current = latestLineAt(positionMs)
+        val prepared = latestLineAt(positionMs + LINE_LEAD_IN_MS - 1L)
+        val gap = interludes[current]?.takeIf { positionMs in it.startMs until it.endMs }
+        if (current < 0 || gap != null) return OxytocinLyricFrame(current, interlude = gap, prepared = prepared)
+
+        var index = current
+        val active = buildSet {
+            while (index >= 0 && cumulativeEnd[index] > positionMs) {
+                if (ends[index] > positionMs) add(index)
+                index--
+            }
+        }
+        // A lingering backing vocal stays visible while the scroll and ticker follow the lead.
+        val primary = active.filter { !lines[it].isBackground && positionMs < leadEnds[it] }.minOrNull()
+            ?: active.maxOrNull()
+        return OxytocinLyricFrame(current, anchor = primary ?: current, active = active,
+            prepared = prepared, primary = primary)
+    }
+
+    private fun latestLineAt(positionMs: Long): Int {
+        var low = 0
+        var high = lines.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (lines[mid].time <= positionMs) low = mid + 1 else high = mid
+        }
+        return low - 1
+    }
 }
 
 internal fun buildLyricRows(lines: List<OxytocinLyricEntry>): List<LyricRow> {
@@ -660,18 +806,22 @@ internal fun buildLyricRows(lines: List<OxytocinLyricEntry>): List<LyricRow> {
     if (lines.first().time >= MIN_INTERLUDE_GAP_MS) {
         rows.add(LyricRow.Interlude(afterIndex = -1, startMs = 0L, endMs = lines.first().time))
     }
+    var previousExplicitEnd = 0L
     for (index in lines.indices) {
         val entry = lines[index]
         rows.add(LyricRow.Line(index, entry))
         val next = lines.getOrNull(index + 1) ?: continue
-        val hasExplicitEnd = !(entry.syllables ?: entry.words).isNullOrEmpty()
-        val gapStart = if (hasExplicitEnd) {
+        val hasExplicitEnd = entry.endTimeMs != null || !(entry.syllables ?: entry.words).isNullOrEmpty() ||
+            entry.backing.isNotEmpty()
+        if (hasExplicitEnd) previousExplicitEnd = maxOf(previousExplicitEnd, lineEndMs(lines, index))
+        val nominalGapStart = if (hasExplicitEnd) {
             lineEndMs(lines, index)
         } else if (next.time - entry.time >= LONG_UNBOUNDED_GAP_MS) {
             entry.time + 5_500L
         } else {
             next.time
         }
+        val gapStart = maxOf(previousExplicitEnd, nominalGapStart)
         if (next.time - gapStart >= MIN_INTERLUDE_GAP_MS) {
             rows.add(LyricRow.Interlude(afterIndex = index, startMs = gapStart, endMs = next.time))
         }
@@ -777,75 +927,158 @@ internal fun textAlignToLyricsAlignment(align: TextAlign): LyricsAlignment = whe
 // =====================================================================
 
 private const val CLOCK_SNAP_MS = 250.0
+private const val SEEK_HOLD_MS = 450L
+private const val SEEK_CONFIRM_TOLERANCE_MS = 150L
 private const val CLOCK_PULL_TIME_MS = 60.0
 private const val CLOCK_STALE_MS = 200L
-private const val CLOCK_CARRY_MAX_MS = 2000L
+private const val CLOCK_CARRY_MAX_MS = 80L
 
 @Stable
 class OxytocinPlaybackClock(
-    private val readPositionMs: () -> Long,
+    private val readPositionMs: () -> Long?,
     private val readIsPlaying: () -> Boolean,
     private val readSpeed: () -> Float = { 1f },
     private val offsetMs: () -> Long = { 0L },
     private val hasSource: () -> Boolean = { true },
+    val useMochyTiming: Boolean = false,
+    private val nowMs: () -> Long = AnimationUtils::currentAnimationTimeMillis,
 ) : () -> Long {
+    private val mochyClock = if (useMochyTiming) MochyLyricsPlaybackClock() else null
     private var frameMs = Long.MIN_VALUE
     private var smoothed = 0.0
     private var reportedMs = Long.MIN_VALUE
     private var reportedAtMs = 0L
+    private var pendingSeekMs: Long? = null
+    private var positionBeforeSeekMs: Long? = null
+    private val changes = MutableStateFlow(0L)
+    val changeCount: Long get() = changes.value
+    internal var seekRevision = 0L
+        private set
+
+    fun invalidate() {
+        changes.value++
+    }
+
+    suspend fun awaitChange(observed: Long) {
+        changes.first { it != observed }
+    }
 
     fun isPlayingNow(): Boolean = hasSource() && readIsPlaying()
 
+    internal fun playbackSpeedNow(): Float = readSpeed().coerceAtLeast(0.25f)
+
+    internal fun reportedLyricPosition(): Long? = readPositionMs()?.plus(offsetMs())
+
+    fun snapToLyricTime(lyricTimeMs: Long): Long {
+        val mediaTimeMs = (lyricTimeMs - offsetMs()).coerceAtLeast(0L)
+        snapTo(mediaTimeMs)
+        return mediaTimeMs
+    }
+
     fun snapTo(positionMs: Long) {
-        val now = AnimationUtils.currentAnimationTimeMillis()
+        if (mochyClock != null) return
+        seekRevision++
+        val now = nowMs()
         val clamped = positionMs.coerceAtLeast(0L)
         frameMs = now
         reportedMs = clamped
         reportedAtMs = now
+        positionBeforeSeekMs = readPositionMs()
+        pendingSeekMs = clamped
         smoothed = clamped.toDouble()
+        invalidate()
+    }
+
+    internal fun syncToTransport(fallbackPositionMs: Long) {
+        // The transport already confirmed the seek. Its position may have advanced
+        // before the UI received the notification, so no optimistic hold is needed.
+        val position = (readPositionMs() ?: fallbackPositionMs).coerceAtLeast(0L)
+        seekRevision++
+        mochyClock?.let {
+            it.reset(position)
+            invalidate()
+            return
+        }
+        val now = nowMs()
+        pendingSeekMs = null
+        positionBeforeSeekMs = null
+        frameMs = now
+        reportedMs = position
+        reportedAtMs = now
+        smoothed = position.toDouble()
+        invalidate()
     }
 
     fun reset(initialMs: Long = 0L) {
+        mochyClock?.reset(initialMs.coerceAtLeast(0L))
         frameMs = Long.MIN_VALUE
         reportedMs = Long.MIN_VALUE
         reportedAtMs = 0L
+        pendingSeekMs = null
+        positionBeforeSeekMs = null
         smoothed = initialMs.coerceAtLeast(0L).toDouble()
+        invalidate()
     }
 
     override fun invoke(): Long {
-        val now = AnimationUtils.currentAnimationTimeMillis()
+        val now = nowMs()
+        mochyClock?.let {
+            return (it.position(now, readPositionMs, readIsPlaying, readSpeed) + offsetMs()).coerceAtLeast(0L)
+        }
         if (now != frameMs) advance(now)
         return (smoothed.toLong() + offsetMs()).coerceAtLeast(0L)
     }
 
     private fun advance(now: Long) {
-        if (!hasSource()) return
+        if (!hasSource()) {
+            frameMs = now
+            return
+        }
         val playing = readIsPlaying()
         val speed = readSpeed().coerceIn(0.25f, 3f)
         val fresh = frameMs == Long.MIN_VALUE || now - frameMs !in 1..CLOCK_STALE_MS
         val elapsed = (now - frameMs).toDouble()
         frameMs = now
-        val heard = carried(readPositionMs().coerceAtLeast(0L), now, elapsed, fresh, playing, speed)
-        if (fresh) {
+        val actual = readPositionMs()?.coerceAtLeast(0L) ?: return
+        pendingSeekMs?.let { target ->
+            val age = now - reportedAtMs
+            val origin = positionBeforeSeekMs
+            val targetDistance = abs(actual - target)
+            val ordinaryAdvance = if (playing) age * speed else 0f
+            val reachedTarget = actual == target || (
+                origin != null && abs(actual - origin) > ordinaryAdvance &&
+                    targetDistance < abs(origin - target) && targetDistance <= SEEK_CONFIRM_TOLERANCE_MS
+                )
+            if (age < SEEK_HOLD_MS && !reachedTarget) {
+                smoothed = target.toDouble() + if (playing) age * speed.toDouble() else 0.0
+                return
+            }
+            pendingSeekMs = null
+        }
+        val heard = carried(actual, now, fresh, playing, speed)
+        if (fresh || !playing) {
             smoothed = heard
             return
         }
         val predicted = if (playing) smoothed + elapsed * speed else smoothed
         val gap = heard - predicted
-        smoothed = if (abs(gap) > CLOCK_SNAP_MS) heard else predicted + gap * (1.0 - exp(-elapsed / CLOCK_PULL_TIME_MS))
+        val updated = if (abs(gap) > CLOCK_SNAP_MS) heard
+            else predicted + gap * (1.0 - exp(-elapsed / CLOCK_PULL_TIME_MS))
+        smoothed = updated.coerceAtMost(actual + CLOCK_CARRY_MAX_MS * speed.toDouble())
     }
 
     private fun carried(
         reported: Long,
         now: Long,
-        elapsed: Double,
         fresh: Boolean,
         playing: Boolean,
         speed: Float,
     ): Double {
         if (fresh || reported != reportedMs) {
             reportedMs = reported
-            reportedAtMs = if (fresh) now else now - (elapsed / 2.0).toLong()
+            // A changed reading is the controller's current estimate. Extrapolate
+            // only when a later frame observes that same position again.
+            reportedAtMs = now
         }
         if (!playing) {
             reportedAtMs = now
@@ -915,6 +1148,13 @@ internal class LyricsStagger(rowCount: Int) {
 
     fun observe() {
         version.intValue
+    }
+
+    fun clear() {
+        lags.fill(0f)
+        velocities.fill(0f)
+        version.intValue++
+        moving.value = false
     }
 
     fun holdBack(row: Int, px: Float) {
@@ -1236,17 +1476,32 @@ private fun ContentDrawScope.drawCopy(
     layer.blendMode = blendMode
     layer.renderEffect = blur
     layer.compositingStrategy = if (mask != null) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-    layer.record {
+    // The viewport mask follows the row but its recording also needs room for the halo.
+    val bleed = if (mask != null || blur != null) 24.dp.roundToPx() else 0
+    val inset = bleed.toFloat()
+    val recordingSize = IntSize(size.width.roundToInt() + 2 * bleed, size.height.roundToInt() + 2 * bleed)
+    layer.record(size = recordingSize) {
         if (boost != null && boostLayer != null) {
             boostLayer.colorFilter = boost
-            boostLayer.record { this@drawCopy.drawContent() }
+            boostLayer.record(size = recordingSize) {
+                translate(inset, inset) { this@drawCopy.drawContent() }
+            }
             drawLayer(boostLayer)
         } else {
-            this@drawCopy.drawContent()
+            translate(inset, inset) { this@drawCopy.drawContent() }
         }
-        if (mask != null) drawRect(brush = mask, blendMode = BlendMode.DstIn)
+        if (mask != null) {
+            translate(inset, inset) {
+                drawRect(
+                    brush = mask,
+                    topLeft = Offset(-inset, -inset),
+                    size = Size(recordingSize.width.toFloat(), recordingSize.height.toFloat()),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
     }
-    drawLayer(layer)
+    translate(-inset, -inset) { drawLayer(layer) }
 }
 
 private const val BOOST_STEPS_PER_UNIT = 8f

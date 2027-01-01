@@ -14,6 +14,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -123,6 +124,8 @@ data class OxytocinAudioTelemetrySnapshot(
     val zoneEnergies: List<Float> = DEFAULT_ZONES,
     val sources: List<StageSourceVector> = emptyList(),
     val drumHits: DrumKitTelemetry = DrumKitTelemetry(),
+    val pcmSampleTimeMs: Long = 0L,
+    val lastBeatTimeMs: Long = 0L,
 ) {
     companion object {
         val DEFAULT_ZONES = listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f)
@@ -713,6 +716,8 @@ object OxytocinAudioTelemetry {
                     zoneEnergies = List(7) { smoothZones[it] },
                     sources = sourcesList,
                     drumHits = drums,
+                    pcmSampleTimeMs = nowMs,
+                    lastBeatTimeMs = lastBeatMs,
                 )
             }
         }
@@ -1105,6 +1110,9 @@ object OxytocinAudioTelemetry {
     }
 }
 
+internal fun OxytocinAudioTelemetrySnapshot.hasFreshPcm(nowMs: Long): Boolean =
+    pcmSampleTimeMs > 0L && nowMs - pcmSampleTimeMs in 0L..350L
+
 /**
  * Acquires [OxytocinAudioTelemetry] while composed and returns a vivid 0..1 beat-reactive pulse:
  * - Sharp attack + smooth exponential decay from real PCM beat hits (`0.06` valley -> `1.0` peak).
@@ -1115,6 +1123,9 @@ object OxytocinAudioTelemetry {
 fun rememberBpmGlowPulse(
     isPlaying: Boolean,
     active: Boolean = true,
+    followTrackBpm: Boolean = false,
+    trackId: String? = null,
+    taggedBpm: Float? = null,
 ): State<Float> {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isForeground by remember(lifecycleOwner) {
@@ -1144,8 +1155,9 @@ fun rememberBpmGlowPulse(
         }
     }
     val pulseState = remember { mutableFloatStateOf(0f) }
+    val latestTaggedBpm by rememberUpdatedState(taggedBpm)
 
-    LaunchedEffect(shouldObserve) {
+    LaunchedEffect(shouldObserve, followTrackBpm, trackId) {
         if (!shouldObserve) {
             val start = pulseState.floatValue
             if (start <= 0.01f) {
@@ -1164,6 +1176,7 @@ fun rememberBpmGlowPulse(
 
         var lastPcmActiveNs = withFrameNanos { it }
         var phase = 0.0
+        var lastSyncedBeatMs = 0L
         var lastFrameNs = lastPcmActiveNs
         var smoothed = pulseState.floatValue
 
@@ -1173,13 +1186,33 @@ fun rememberBpmGlowPulse(
             lastFrameNs = nowNs
 
             val snap = OxytocinAudioTelemetry.state.value
-            val pcmLive = snap.overallEnergy > 0.025f || snap.beatPulse > 0.05f
+            val audioMatchesTrack = trackId == null || snap.activeTrackId == trackId
+            val nowMs = if (followTrackBpm) SystemClock.elapsedRealtime() else 0L
+            val hasSignal = snap.overallEnergy > 0.025f || snap.beatPulse > 0.05f
+            val pcmLive = if (followTrackBpm) {
+                hasSignal && audioMatchesTrack && snap.hasFreshPcm(nowMs)
+            } else hasSignal
             if (pcmLive) {
                 lastPcmActiveNs = nowNs
             }
-            val useClockFallback = (nowNs - lastPcmActiveNs) > 350_000_000L
+            val useClockFallback = if (followTrackBpm) {
+                !pcmLive
+            } else (nowNs - lastPcmActiveNs) > 350_000_000L
 
-            val target = if (!useClockFallback) {
+            val trackBpm = if (followTrackBpm) {
+                snap.estimatedBpm.takeIf { audioMatchesTrack && it in 58f..210f }
+                    ?: latestTaggedBpm?.takeIf { it in 58f..210f }
+            } else null
+            val target = if (trackBpm != null) {
+                val beatTimeMs = snap.lastBeatTimeMs
+                if (pcmLive && beatTimeMs > lastSyncedBeatMs && nowMs - beatTimeMs in 0L..200L) {
+                    lastSyncedBeatMs = beatTimeMs
+                    phase = (0.065 + (nowMs - beatTimeMs) * trackBpm / 60_000.0) % 1.0
+                } else {
+                    phase = (phase + dtSec * trackBpm / 60.0) % 1.0
+                }
+                bpmClockGlow(phase)
+            } else if (!useClockFallback) {
                 val transient = snap.beatPulse.coerceIn(0f, 1f).toDouble().pow(0.72).toFloat()
                 val subBass = snap.zoneEnergies.getOrElse(1) { 0f }
                 val kickDrums = snap.zoneEnergies.getOrElse(2) { 0f }
@@ -1192,15 +1225,10 @@ fun rememberBpmGlowPulse(
                 val energyLift = (snap.overallEnergy * 0.28f).coerceIn(0f, 0.22f)
                 (0.06f + hit * 0.78f + energyLift).coerceIn(0.06f, 1f)
             } else {
-                val realBpm = snap.estimatedBpm.takeIf { it in 60f..195f }
+                val realBpm = snap.estimatedBpm.takeIf { !followTrackBpm && it in 60f..195f }
                 if (realBpm != null) {
                     phase = (phase + dtSec * (realBpm / 60.0)) % 1.0
-                    val wave = if (phase < 0.065) {
-                        (phase / 0.065).toFloat()
-                    } else {
-                        exp(-(phase - 0.065) * 5.6).toFloat()
-                    }
-                    (0.12f + wave * 0.76f).coerceIn(0.12f, 1f)
+                    bpmClockGlow(phase)
                 } else {
                     // Calm breathing aura when audio offload bypasses PCM and track has no BPM yet
                     phase = (phase + dtSec * 0.34) % 1.0
@@ -1217,4 +1245,13 @@ fun rememberBpmGlowPulse(
     }
 
     return pulseState
+}
+
+private fun bpmClockGlow(phase: Double): Float {
+    val wave = if (phase < 0.065) {
+        (phase / 0.065).toFloat()
+    } else {
+        exp(-(phase - 0.065) * 5.6).toFloat()
+    }
+    return (0.12f + wave * 0.76f).coerceIn(0.12f, 1f)
 }

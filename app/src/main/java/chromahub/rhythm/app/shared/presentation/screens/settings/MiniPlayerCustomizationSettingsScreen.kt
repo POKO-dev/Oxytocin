@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.data.model.AppSettings
+import chromahub.rhythm.app.shared.data.model.MiniPlayerTitleMode
 import chromahub.rhythm.app.shared.data.model.Playlist
 import chromahub.rhythm.app.shared.data.model.Song
 import chromahub.rhythm.app.shared.data.repository.PlaybackStatsRepository
@@ -173,6 +174,7 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
 
     val miniPlayerGlow by appSettings.miniPlayerGlow.collectAsState()
+    val titleMode by appSettings.miniPlayerTitleMode.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
     val miniPlayerAlwaysShowTablet by appSettings.miniPlayerAlwaysShowTablet.collectAsState()
     val miniPlayerSwipeGestures by appSettings.miniPlayerSwipeGestures.collectAsState()
@@ -210,6 +212,38 @@ fun MiniPlayerCustomizationSettingsScreen(onBackClick: () -> Unit) {
                                 toggleState = miniPlayerGlow,
                                 onToggleChange = appSettings::setMiniPlayerGlow,
                                 settingKey = "mini_player_glow",
+                            ),
+                        ),
+                        toMaterial3SettingsItem(
+                            context = context,
+                            hapticFeedback = haptics,
+                            item = SettingItem(
+                                icon = MaterialSymbolIcon("text_rotate_up"),
+                                title = "Scroll long song titles",
+                                description = "Scroll titles that do not fit while the mini-player stays fixed",
+                                toggleState = titleMode == MiniPlayerTitleMode.SCROLL,
+                                onToggleChange = {
+                                    appSettings.setMiniPlayerTitleMode(
+                                        if (it) MiniPlayerTitleMode.SCROLL else MiniPlayerTitleMode.DEFAULT,
+                                    )
+                                },
+                                settingKey = "miniPlayerScrollTitle",
+                            ),
+                        ),
+                        toMaterial3SettingsItem(
+                            context = context,
+                            hapticFeedback = haptics,
+                            item = SettingItem(
+                                icon = MaterialSymbolIcon("wrap_text"),
+                                title = "Wrap long song titles",
+                                description = "Give long titles two lines of space so the text can stay still",
+                                toggleState = titleMode == MiniPlayerTitleMode.WRAP,
+                                onToggleChange = {
+                                    appSettings.setMiniPlayerTitleMode(
+                                        if (it) MiniPlayerTitleMode.WRAP else MiniPlayerTitleMode.DEFAULT,
+                                    )
+                                },
+                                settingKey = "miniPlayerWrapTitle",
                             ),
                         ),
                         toMaterial3SettingsItem(

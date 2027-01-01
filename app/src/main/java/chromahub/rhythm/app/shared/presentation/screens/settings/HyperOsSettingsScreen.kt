@@ -72,7 +72,6 @@ fun HyperOsSettingsScreen(onBackClick: () -> Unit) {
     val palette = InfinityTokens.palette()
     val appSettings = remember(context) { AppSettings.getInstance(context) }
 
-    val stopOnClose by appSettings.stopPlaybackOnAppClose.collectAsState()
     val statusBarTicker by appSettings.uiPrefs.statusBarTickerEnabled.collectAsState()
     val liveSleepTimer by appSettings.liveUpdateSleepTimerEnabled.collectAsState()
     val liveOfflineDownload by appSettings.liveUpdateOfflineDownloadEnabled.collectAsState()
@@ -95,7 +94,6 @@ fun HyperOsSettingsScreen(onBackClick: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val keepPlayingAfterSwipe = !stopOnClose
 
     fun openBackgroundPermissions() {
         val miuiIntent = Intent().apply {
@@ -152,16 +150,6 @@ fun HyperOsSettingsScreen(onBackClick: () -> Unit) {
                         subtitle = "Keep audio alive when you leave or swipe the app away",
                         contentPadding = PaddingValues(16.dp),
                     ) {
-                        HyperOsToggleRow(
-                            icon = MaterialSymbolIcon("play_circle", filled = keepPlayingAfterSwipe),
-                            title = "Keep Playing After Swiping Away",
-                            subtitle = "Prevent playback from stopping when closing from recents",
-                            checked = keepPlayingAfterSwipe,
-                            onCheckedChange = { keep ->
-                                performInfinityHaptic(view, InfinityHapticKind.TICK)
-                                appSettings.setStopPlaybackOnAppClose(!keep)
-                            },
-                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
 

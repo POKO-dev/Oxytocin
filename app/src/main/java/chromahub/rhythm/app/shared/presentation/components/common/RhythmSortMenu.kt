@@ -56,6 +56,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
 import chromahub.rhythm.app.shared.presentation.infinity.animateHdrColorAsState
 import chromahub.rhythm.app.shared.presentation.infinity.infinityPress
+import chromahub.rhythm.app.shared.presentation.infinity.oxytocinPopoverChoice
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 
 data class RhythmSortOption(
@@ -153,6 +154,7 @@ private fun OxytocinSortRow(
             .heightIn(min = 42.dp)
             .clip(shape)
             .background(rowBg)
+            .oxytocinPopoverChoice(onClick = onClick)
             .infinityPress(interactionSource = interaction, pressedScale = 0.98f)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { this.selected = rowSelected }

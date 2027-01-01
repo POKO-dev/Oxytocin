@@ -41,7 +41,6 @@ import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.shared.data.model.*
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.screens.player.PlayerScreen
 import kotlin.math.roundToInt
 
@@ -152,6 +151,8 @@ fun RhythmPlayerSheet(
         val offsetAnim = remember {
             androidx.compose.animation.core.Animatable(if (isExpanded) expandedOffset else collapsedOffset)
         }
+        fun placedOffsetPx() = offsetAnim.value.coerceAtLeast(expandedOffset).roundToInt()
+
         var isDraggingSheet by remember { mutableStateOf(false) }
         var pendingReleaseVelocity by remember { mutableFloatStateOf(0f) }
         val dragVelocityTracker = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
@@ -295,25 +296,40 @@ fun RhythmPlayerSheet(
                             expanded = latestExpandedFull,
                             fraction = exp,
                         )
-                        val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
-                        val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop + 1f, size.height)
-                        val r = shell.cornerRadius.coerceAtLeast(0f)
+                        val placedTop = placedOffsetPx()
+                        val bottomProgress = FullPlayerCompositionPolicy.sheetBottomProgress(exp)
+                        val bottom = latestCollapsedCapsule.bottom +
+                            (latestExpandedFull.bottom - latestCollapsedCapsule.bottom) * bottomProgress
+                        val localTop = (shell.top - placedTop).coerceIn(0f, size.height)
+                        val localBottom = PlayerMorphGeometry.clampOutlineBottom(
+                            bottom = bottom - placedTop,
+                            top = localTop,
+                            layerHeight = size.height,
+                        )
+                        if (localBottom == localTop) {
+                            return androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect.Zero)
+                        }
+                        val r = androidx.compose.ui.geometry.CornerRadius(shell.cornerRadius.coerceAtLeast(0f))
+                        val lower = androidx.compose.ui.geometry.CornerRadius(r.x * (1f - bottomProgress))
                         return androidx.compose.ui.graphics.Outline.Rounded(
                             androidx.compose.ui.geometry.RoundRect(
                                 left = shell.left,
                                 top = localTop,
                                 right = shell.right,
                                 bottom = localBottom,
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                topLeftCornerRadius = r,
+                                topRightCornerRadius = r,
+                                bottomLeftCornerRadius = lower,
+                                bottomRightCornerRadius = lower,
                             )
                         )
                     }
                     val cornerBlend = FullPlayerCompositionPolicy.cornerBlendProgress(exp)
                     val smoothBlend = cornerBlend * cornerBlend
                     val topPx = with(density) { (maxCornerRadius * (1f - smoothBlend)).toPx() }
-                    val bottomPx = with(density) { (28.dp * (1f - exp)).toPx() }
-                    val bottomEdgePx = screenHeightState.floatValue - miniBottomOffsetState.floatValue * (1f - exp)
-                    val visualHeight = (bottomEdgePx - offsetAnim.value).coerceIn(0f, size.height)
+                    val bottomPx = with(density) { (28.dp * (1f - FullPlayerCompositionPolicy.sheetBottomProgress(exp))).toPx() }
+                    val bottomEdgePx = screenHeightState.floatValue - miniBottomOffsetState.floatValue * (1f - FullPlayerCompositionPolicy.sheetBottomProgress(exp))
+                    val visualHeight = (bottomEdgePx - placedOffsetPx()).coerceIn(0f, size.height)
                     return androidx.compose.ui.graphics.Outline.Rounded(
                         androidx.compose.ui.geometry.RoundRect(
                             left = 0f,
@@ -397,13 +413,6 @@ fun RhythmPlayerSheet(
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         }
-        val hdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-        val travelRimColor = if (hdr.uiHdrActive) {
-            Color.White.toOxytocinHdrRole(
-                chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN,
-                hdr,
-            )
-        } else Color.White
         val isTablet = windowScreenWidthDp() >= 600
 
         // Threshold-only derived states: recomposition occurs only when crossing 0.15f/0.25f/visibility.
@@ -536,7 +545,7 @@ fun RhythmPlayerSheet(
                     .onGloballyPositioned { coords ->
                         sheetRootOffsetInRoot = coords.positionInRoot()
                     }
-                    .offset { IntOffset(0, offsetAnim.value.roundToInt()) }
+                    .offset { IntOffset(0, placedOffsetPx()) }
             ) {
                 val baseHeightModifier = Modifier
                     .fillMaxWidth()
@@ -561,17 +570,7 @@ fun RhythmPlayerSheet(
                     }
                     .drawBehind {
                         val exp = expansionFractionProvider()
-                        if (isExpanded || exp > 0.005f) {
-                            val shell = PlayerMorphGeometry.interpolateShell(latestCollapsedCapsule, latestExpandedFull, exp)
-                            val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
-                            val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop, size.height)
-                            drawRoundRect(
-                                color = surfaceContainerColor,
-                                topLeft = androidx.compose.ui.geometry.Offset(shell.left, localTop),
-                                size = androidx.compose.ui.geometry.Size(shell.width, (localBottom - localTop).coerceAtLeast(0f)),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(shell.cornerRadius, shell.cornerRadius),
-                            )
-                        }
+                        if (keepFullLayoutHeight && (isExpanded || exp > 0.005f)) drawRect(color = surfaceContainerColor)
                     }
                     .then(dragModifier)
 
@@ -602,7 +601,7 @@ fun RhythmPlayerSheet(
                                     } else 0f
                                     renderEffect = if (blurPx > 0.25f) {
                                         chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                            .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                            .directional(0f, blurPx, decal = true)
                                     } else null
                                 }
                             }
@@ -688,7 +687,7 @@ fun RhythmPlayerSheet(
                                         null
                                     } else {
                                         chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                            .directional(0f, maxOf(blurY, travelBlur), android.graphics.Shader.TileMode.CLAMP)
+                                            .directional(0f, maxOf(blurY, travelBlur), decal = false)
                                     }
                                 }
                             }
@@ -697,36 +696,6 @@ fun RhythmPlayerSheet(
                             playerContentBlock()
                         }
                     }
-
-                    // HDR specular travel rim always mounted; draws strictly mid-flight
-                    androidx.compose.foundation.layout.Spacer(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(4f)
-                            .drawBehind {
-                                val exp = expansionFractionProvider()
-                                if (exp !in 0.005f..0.995f) return@drawBehind
-                                val rimAlpha = 0.36f * PlayerMorphGeometry.computeTravelRimAlpha(exp)
-                                if (rimAlpha > 0.005f) {
-                                    val shell = PlayerMorphGeometry.interpolateShell(latestCollapsedCapsule, latestExpandedFull, exp)
-                                    val localTop = (shell.top - offsetAnim.value).coerceIn(0f, size.height)
-                                    val localBottom = (shell.bottom - offsetAnim.value).coerceIn(localTop, size.height)
-                                    val strokePx = 1.dp.toPx()
-                                    val inset = strokePx * 0.5f
-                                    val r = (shell.cornerRadius - inset).coerceAtLeast(0f)
-                                    drawRoundRect(
-                                        color = travelRimColor.copy(alpha = rimAlpha),
-                                        topLeft = androidx.compose.ui.geometry.Offset(shell.left + inset, localTop + inset),
-                                        size = androidx.compose.ui.geometry.Size(
-                                            (shell.width - strokePx).coerceAtLeast(0f),
-                                            (localBottom - localTop - strokePx).coerceAtLeast(0f),
-                                        ),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-                                    )
-                                }
-                            }
-                    )
                 }
             }
         } else {
@@ -734,7 +703,7 @@ fun RhythmPlayerSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, offsetAnim.value.roundToInt()) }
+                .offset { IntOffset(0, placedOffsetPx()) }
         ) {
             val baseHeightModifier = Modifier
                 .fillMaxWidth()
@@ -771,15 +740,15 @@ fun RhythmPlayerSheet(
                             )
                         renderEffect = if (currentOff >= 0f) {
                             chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                .directional(0f, blurY, android.graphics.Shader.TileMode.CLAMP)
+                                .directional(0f, blurY, decal = false)
                         } else null
                     }
                     .drawBehind {
                         val exp = expansionFractionProvider()
                         val bgAlpha = if (isExpanded) 1f else (exp / 0.14f).coerceIn(0f, 1f)
                         if (bgAlpha > 0f) {
-                            val bottomEdgePx = screenHeightState.floatValue - miniBottomOffsetState.floatValue * (1f - exp)
-                            val visualHeight = (bottomEdgePx - offsetAnim.value).coerceIn(0f, size.height)
+                            val bottomEdgePx = screenHeightState.floatValue - miniBottomOffsetState.floatValue * (1f - FullPlayerCompositionPolicy.sheetBottomProgress(exp))
+                            val visualHeight = (bottomEdgePx - placedOffsetPx()).coerceIn(0f, size.height)
                             drawRect(
                                 color = surfaceContainerColor.copy(alpha = bgAlpha),
                                 size = androidx.compose.ui.geometry.Size(size.width, visualHeight)

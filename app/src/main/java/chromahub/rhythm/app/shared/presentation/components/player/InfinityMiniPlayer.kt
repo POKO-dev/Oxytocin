@@ -69,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.AppSettings
+import chromahub.rhythm.app.shared.data.model.MiniPlayerTitleMode
 import chromahub.rhythm.app.shared.data.model.Song
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityButtonTone
@@ -78,7 +79,9 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurface
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.forPlayerRendering
 import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.toPlayerSupportingText
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTextureTarget
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
@@ -124,6 +127,8 @@ fun InfinityMiniPlayer(
     val appSettings = remember { AppSettings.getInstance(context) }
     val coroutineScope = rememberCoroutineScope()
     val palette = InfinityTokens.palette()
+    val windowHdr = LocalOxytocinHdrConfig.current
+    val hdr = remember(windowHdr) { windowHdr.forPlayerRendering() }
 
     val miniPlayerSwipeGestures by appSettings.miniPlayerSwipeGestures.collectAsState()
     val miniPlayerSwipeTracks by appSettings.miniPlayerSwipeTracks.collectAsState()
@@ -131,6 +136,7 @@ fun InfinityMiniPlayer(
     val miniPlayerCornerRadius by appSettings.miniPlayerCornerRadius.collectAsState()
     val miniPlayerShowArtwork by appSettings.miniPlayerShowArtwork.collectAsState()
     val miniPlayerGlowEnabled by appSettings.miniPlayerGlow.collectAsState()
+    val titleMode by appSettings.miniPlayerTitleMode.collectAsState()
 
     val isTablet = windowScreenWidthDp() >= 600
     val alwaysShowTabletLayout by appSettings.miniPlayerAlwaysShowTablet.collectAsState()
@@ -494,7 +500,13 @@ fun InfinityMiniPlayer(
                 borderWidth = 0.dp,
                 textureTarget = InfinityTextureTarget.BOTTOM_BAR,
             ) {
-                OxytocinMiniPlayerGlow(song?.artworkUri, isPlaying, visible = isVisible)
+                OxytocinMiniPlayerGlow(
+                    artwork = song?.artworkUri,
+                    isPlaying = isPlaying,
+                    visible = isVisible,
+                    trackId = song?.id,
+                    trackUri = song?.uri,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -522,7 +534,7 @@ fun InfinityMiniPlayer(
                                         reducedMotion = reducedMotion,
                                     )
                                 renderEffect = chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                    .directional(blurX, 0f, android.graphics.Shader.TileMode.DECAL)
+                                    .directional(blurX, 0f, decal = true)
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -563,23 +575,27 @@ fun InfinityMiniPlayer(
                                     } else 0f
                                     renderEffect = if (blurPx > 0.25f) {
                                         chromahub.rhythm.app.shared.presentation.infinity.OxytocinMotionBlurCache
-                                            .directional(0f, blurPx, android.graphics.Shader.TileMode.DECAL)
+                                            .directional(0f, blurPx, decal = true)
                                     } else null
                                 }
-                                .drawWithContent {
-                                    drawContent()
-                                    val fadePx = 10.dp.toPx()
-                                    val w = size.width.coerceAtLeast(1f)
-                                    val rightFrac = (1f - fadePx / w).coerceIn(0.8f, 1f)
-                                    drawRect(
-                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                            0f to androidx.compose.ui.graphics.Color.Black,
-                                            rightFrac to androidx.compose.ui.graphics.Color.Black,
-                                            1f to androidx.compose.ui.graphics.Color.Transparent,
-                                        ),
-                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                                    )
-                                }
+                                .then(
+                                    if (titleMode == MiniPlayerTitleMode.DEFAULT) {
+                                        Modifier.drawWithContent {
+                                            drawContent()
+                                            val fadePx = 10.dp.toPx()
+                                            val w = size.width.coerceAtLeast(1f)
+                                            val rightFrac = (1f - fadePx / w).coerceIn(0.8f, 1f)
+                                            drawRect(
+                                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                    0f to androidx.compose.ui.graphics.Color.Black,
+                                                    rightFrac to androidx.compose.ui.graphics.Color.Black,
+                                                    1f to androidx.compose.ui.graphics.Color.Transparent,
+                                                ),
+                                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                            )
+                                        }
+                                    } else Modifier
+                                )
                                 .padding(end = 4.dp),
                         ) {
                             val artistSubtitleColor = palette.foreground.copy(
@@ -596,8 +612,10 @@ fun InfinityMiniPlayer(
                                 isExpressive = true,
                                 titleFontSize = if (useTabletLayout) 13 else 14,
                                 artistFontSize = if (useTabletLayout) 11 else 12,
-                                textColor = palette.foreground,
-                                subtextColor = artistSubtitleColor,
+                                textColor = palette.foreground.toPlayerSupportingText(hdr),
+                                subtextColor = artistSubtitleColor.toPlayerSupportingText(hdr),
+                                titleMode = titleMode,
+                                allowTitleScroll = isVisible,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -606,7 +624,6 @@ fun InfinityMiniPlayer(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     // Softly-rounded Oxytocin transport glyphs
-                    val hdr = LocalOxytocinHdrConfig.current
                     val skipTint = if (hdr.uiHdrActive) {
                         palette.foreground.copy(alpha = 0.86f).toOxytocinHdrRole(OxytocinHdrRole.TEXT_EMPHASIS, hdr)
                     } else {

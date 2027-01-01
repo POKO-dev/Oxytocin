@@ -582,8 +582,12 @@ class MediaScanEngine(
                 try {
                     val lyricsDir = File(context.filesDir, "lyrics")
                     val activePairs = scannedSongs.map { it.artist to it.title }
+                    val recordingFiles = scannedSongs.mapTo(mutableSetOf()) {
+                        chromahub.rhythm.app.features.local.data.repository.LyricsRepositoryDelegate
+                            .cacheFileName(it.artist, it.title, it.id)
+                    }
                     val pruned = chromahub.rhythm.app.util.OrphanedLyricsCleaner
-                        .pruneOrphanedAppLyricsCache(lyricsDir, activePairs)
+                        .pruneOrphanedAppLyricsCache(lyricsDir, activePairs, recordingFiles)
                     if (pruned > 0) {
                         Log.d(TAG, "Pruned $pruned orphaned lyric cache files")
                     }

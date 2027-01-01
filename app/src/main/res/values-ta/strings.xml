@@ -386,7 +386,7 @@
     <string name="sort_song_count">பாடல் எண்ணிக்கை</string>
     <!-- Storage Permission -->
     <string name="storage_permission_required">சேமிப்பக அனுமதி தேவை</string>
-    <string name="storage_permission_desc">உங்கள் இசைக் கோப்புகளை உலாவவும், உங்கள் சாதனத்தின் சேமிப்பகத்தை ஆராயவும், உங்கள் கோப்புகளையும் மீடியாவையும் அணுக Rhythmக்கு அனுமதி தேவை.</string>
+    <string name="storage_permission_desc">உங்கள் இசைக் கோப்புகளை உலாவவும், உங்கள் சாதனத்தின் சேமிப்பகத்தை ஆராயவும், உங்கள் கோப்புகளையும் மீடியாவையும் அணுக Oxytocinக்கு அனுமதி தேவை.</string>
     <string name="storage_permission_audio_only">இது ஆடியோ கோப்புகள் மற்றும் இசை கொண்ட கோப்புறைகளை மட்டுமே அணுக அனுமதிக்கிறது.</string>
     <!-- PlayerScreen -->
     <string name="player_loading_lyrics">பாடல் வரிகளை ஏற்றுகிறது…</string>
@@ -492,7 +492,7 @@
     <string name="onboarding_grant_permissions">அனுமதிகளை வழங்கவும்</string>
     <string name="onboarding_permissions_granted_desc">தேவையான அனைத்து அனுமதிகளும் வழங்கப்பட்டுள்ளன. நீங்கள் தொடர தயாராக உள்ளீர்கள்!</string>
     <string name="onboarding_redirect_settings_desc">தேவையான அனுமதிகளை வழங்க, உங்கள் சாதனத்தில் உள்ள ஆப்ஸ் அமைப்புகளுக்கு செல்லவும்.</string>
-    <string name="onboarding_rationale_desc">சரியாகச் செயல்பட Rhythmக்கு சில அனுமதிகள் தேவை. தொடர அனுமதிக்கவும்.</string>
+    <string name="onboarding_rationale_desc">சரியாகச் செயல்பட Oxytocinக்கு சில அனுமதிகள் தேவை. தொடர அனுமதிக்கவும்.</string>
     <string name="onboarding_permissions_required_desc">Oxytocin இன் அம்சங்களை முழுமையாகப் பயன்படுத்த, குறிப்பிட்ட சாதனத் திறன்களை அணுக உங்கள் அனுமதி தேவை.</string>
     <string name="onboarding_permission_music_title">இசை நூலக அணுகல்</string>
     <string name="onboarding_permission_music_desc">உங்கள் உள்ளூர் இசைக் கோப்புகளைப் படித்து அவற்றை பயன்பாட்டில் காண்பிக்கவும்</string>
@@ -506,7 +506,7 @@
     <string name="onboarding_permission_tip_2">நீங்கள் பின்னர் அமைப்புகளில் அனுமதிகளை மாற்றலாம்</string>
     <!-- Onboarding Audio &amp; Playback -->
     <string name="onboarding_default_screen_title">இயல்புநிலை லேண்டிங் ஸ்கிரீன்</string>
-    <string name="onboarding_default_screen_desc">நீங்கள் Rhythmஐத் தொடங்கும்போது எந்தத் திரை திறக்கும் என்பதைத் தேர்வுசெய்யவும்</string>
+    <string name="onboarding_default_screen_desc">நீங்கள் Oxytocinஐத் தொடங்கும்போது எந்தத் திரை திறக்கும் என்பதைத் தேர்வுசெய்யவும்</string>
     <string name="onboarding_system_volume_title">சிஸ்டம் வால்யூம் கண்ட்ரோல்</string>
     <string name="onboarding_system_volume_desc">Oxytocin இன் பிளேபேக் ஒலியளவைக் கட்டுப்படுத்த உங்கள் சாதனத்தின் இயற்பியல் தொகுதி பொத்தான்களை அனுமதிக்கவும்.</string>
     <string name="onboarding_auto_queue_title">வரிசையில் தானாக சேர்</string>

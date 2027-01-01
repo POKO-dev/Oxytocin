@@ -28,7 +28,8 @@ object OrphanedLyricsCleaner {
      */
     fun pruneOrphanedAppLyricsCache(
         lyricsCacheDir: File,
-        activeSongs: List<Pair<String, String>>
+        activeSongs: List<Pair<String, String>>,
+        activeRecordingFiles: Set<String> = emptySet(),
     ): Int {
         if (activeSongs.isEmpty() || !lyricsCacheDir.exists() || !lyricsCacheDir.isDirectory) {
             return 0
@@ -41,7 +42,7 @@ object OrphanedLyricsCleaner {
 
         var deletedCount = 0
         lyricsCacheDir.listFiles()?.forEach { file ->
-            if (!file.isFile) return@forEach
+            if (!file.isFile || file.name in activeRecordingFiles) return@forEach
             val ext = file.extension.lowercase()
             if (ext !in LYRICS_EXTENSIONS) return@forEach
             val stem = file.nameWithoutExtension

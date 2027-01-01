@@ -5,7 +5,6 @@
 
 package chromahub.rhythm.app.shared.presentation.components.player
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import chromahub.rhythm.app.R
 import chromahub.rhythm.app.shared.data.model.Song
-import chromahub.rhythm.app.shared.presentation.components.common.AutoScrollingTextOnDemand
+import chromahub.rhythm.app.shared.data.model.MiniPlayerTitleMode
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinBlurAnimatedText
 
 /**
@@ -45,7 +44,9 @@ fun MiniPlayerContent(
     progress: Float = 0f,
     useHoursFormat: Boolean = false,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    subtextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    titleMode: MiniPlayerTitleMode = MiniPlayerTitleMode.DEFAULT,
+    allowTitleScroll: Boolean = true,
 ) {
     val dirInt = if (direction == TrackChangeDirection.BACKWARD) -1 else 1
     Column(
@@ -54,13 +55,18 @@ fun MiniPlayerContent(
         verticalArrangement = Arrangement.Center
     ) {
         if (song != null) {
+            val wrapTitle = titleMode == MiniPlayerTitleMode.WRAP
+            val titleStyle = MaterialTheme.typography.titleMedium
             OxytocinBlurAnimatedText(
                 text = song.title,
-                style = MaterialTheme.typography.titleMedium.copy(
+                style = titleStyle.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = titleFontSize.sp,
                     letterSpacing = (-0.25).sp,
+                    lineHeight = if (wrapTitle) (titleFontSize + 3).sp else titleStyle.lineHeight,
                 ),
+                maxLines = if (wrapTitle) 2 else 1,
+                scrollOverflow = titleMode == MiniPlayerTitleMode.SCROLL && allowTitleScroll,
                 color = textColor,
                 textAlign = TextAlign.Start,
                 direction = dirInt,

@@ -458,7 +458,7 @@
     <string name="onboarding_library_1">Anpassa flikordningen i biblioteket för snabb åtkomst till dina favoriter</string>
     <string name="onboarding_library_2">Skapa och hantera spellistor direkt från biblioteksskärmen</string>
     <string name="onboarding_theme_title">Gör Oxytocin till din</string>
-    <string name="onboarding_theme_desc">Anpassa Rhythms utseende för att matcha din stil. Välj ditt systemtema, typsnitt eller Material dina dynamiska färger (Android 12+).</string>
+    <string name="onboarding_theme_desc">Anpassa Oxytocins utseende för att matcha din stil. Välj ditt systemtema, typsnitt eller Material dina dynamiska färger (Android 12+).</string>
     <string name="onboarding_more_tuner">Mer anpassning i Inställningar</string>
     <string name="onboarding_tuner_1">Anpassade färgscheman och färgextraktion för albumomslag</string>
     <string name="onboarding_tuner_2">Teckensnittsanpassning och typografiinställningar</string>
@@ -493,7 +493,7 @@
     <string name="onboarding_permissions_granted_desc">Alla nödvändiga tillstånd har beviljats. Du är redo att fortsätta!</string>
     <string name="onboarding_redirect_settings_desc">För att ge de nödvändiga behörigheterna, vänligen navigera till appinställningarna på din enhet.</string>
     <string name="onboarding_rationale_desc">Oxytocin kräver vissa behörigheter för att fungera korrekt. Vänligen ge dem att fortsätta.</string>
-    <string name="onboarding_permissions_required_desc">För att kunna använda Rhythms funktioner fullt ut behöver vi ditt tillstånd för att få åtkomst till vissa enhetsfunktioner.</string>
+    <string name="onboarding_permissions_required_desc">För att kunna använda Oxytocins funktioner fullt ut behöver vi ditt tillstånd för att få åtkomst till vissa enhetsfunktioner.</string>
     <string name="onboarding_permission_music_title">Tillgång till musikbibliotek</string>
     <string name="onboarding_permission_music_desc">Läs dina lokala musikfiler och visa dem i appen</string>
     <string name="onboarding_permission_bluetooth_title">Bluetooth-anslutning</string>
@@ -508,7 +508,7 @@
     <string name="onboarding_default_screen_title">Standard landningsskärm</string>
     <string name="onboarding_default_screen_desc">Välj vilken skärm som öppnas när du startar Oxytocin</string>
     <string name="onboarding_system_volume_title">Systemvolymkontroll</string>
-    <string name="onboarding_system_volume_desc">Låt enhetens fysiska volymknappar styra Rhythms uppspelningsvolym.</string>
+    <string name="onboarding_system_volume_desc">Låt enhetens fysiska volymknappar styra Oxytocins uppspelningsvolym.</string>
     <string name="onboarding_auto_queue_title">Lägg till automatiskt i kö</string>
     <string name="onboarding_auto_queue_desc">Skapa automatiskt en kontextuell kö från albumet/artist när du spelar en låt.</string>
     <string name="onboarding_show_lyrics_title">Visa sångtexter</string>

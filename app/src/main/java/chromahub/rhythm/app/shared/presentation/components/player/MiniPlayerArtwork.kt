@@ -5,7 +5,6 @@
 
 package chromahub.rhythm.app.shared.presentation.components.player
 
-import android.graphics.Shader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
@@ -75,7 +74,7 @@ fun MiniPlayerArtwork(
                         blurAmount * 4.5.dp.toPx()
                     } else 0f
                     renderEffect = if (b > 0.25f) {
-                        OxytocinMotionBlurCache.directional(b, 0f, Shader.TileMode.DECAL)
+                        OxytocinMotionBlurCache.directional(b, 0f, decal = true)
                     } else null
                 }
 

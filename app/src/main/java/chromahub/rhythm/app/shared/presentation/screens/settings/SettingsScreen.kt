@@ -151,9 +151,7 @@ import chromahub.rhythm.app.shared.presentation.infinity.InfinitySurfaceVariant
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySwitch
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityMotion
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
-import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinIcons
-import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
@@ -234,7 +232,6 @@ object SettingsRoutes {
     const val REPLAY_GAIN = "replay_gain_settings"
     const val CROSSFADE = "crossfade_settings"
     const val RHYTHM_HAPTICS = "rhythm_haptics_settings"
-    const val RHYTHM_THEMES = "rhythm_themes_settings"
     const val NATIVE_CAPABILITIES = "tuner_native_capabilities_settings"
     const val EXTERNAL_CAPABILITIES = "tuner_external_capabilities_settings"
     const val DECODER_EXTENSIONS = "tuner_decoder_extensions_settings"
@@ -413,10 +410,10 @@ fun SettingsScreen(
                             // 1. Appearance — theme, player & navigation in one airy group
                             add(
                                 OxytocinSettingsSection(
-                                    title = "Look & Feel",
+                                    title = "Appearance",
                                     entries = buildList {
-                                        add(OxytocinSettingsRowEntry("Theme & Typography", "Dark mode, Sakura Pink, font & textures", RhythmIcons.Palette, onClick = { openRoute(SettingsRoutes.THEME_CUSTOMIZATION) }))
-                                        add(OxytocinSettingsRowEntry("Now Playing", "Animated covers, blur & controls", RhythmIcons.MusicNote, onClick = { openRoute(SettingsRoutes.PLAYER_CUSTOMIZATION) }))
+                                        add(OxytocinSettingsRowEntry("Theme & Typography", "Theme, typography, materials & HDR", RhythmIcons.Palette, onClick = { openRoute(SettingsRoutes.THEME_CUSTOMIZATION) }))
+                                        add(OxytocinSettingsRowEntry("Now Playing", "Animated covers & quality badges", RhythmIcons.MusicNote, onClick = { openRoute(SettingsRoutes.PLAYER_CUSTOMIZATION) }))
                                         add(OxytocinSettingsRowEntry("Mini-Player & Dock", "Floating bar & bottom navigation", MaterialSymbolIcon("dock_to_bottom"), onClick = { openRoute(SettingsRoutes.MINIPLAYER_CUSTOMIZATION) }))
                                         if (appMode == "LOCAL") {
                                             add(OxytocinSettingsRowEntry("Library", "Tabs & sorting", RhythmIcons.Library, onClick = { openRoute(SettingsRoutes.LIBRARY_SETTINGS) }))
@@ -478,7 +475,7 @@ fun SettingsScreen(
                                 OxytocinSettingsSection(
                                     title = "System & Updates",
                                     entries = listOf(
-                                        OxytocinSettingsRowEntry("Gestures & Haptics", "Swipes & playback shortcuts", MaterialSymbolIcon("gesture"), onClick = { openRoute(SettingsRoutes.GESTURES) }),
+                                        OxytocinSettingsRowEntry("Gestures", "Swipes & playback shortcuts", MaterialSymbolIcon("gesture"), onClick = { openRoute(SettingsRoutes.GESTURES) }),
                                         OxytocinSettingsRowEntry(
                                             title = context.getString(R.string.settings_haptic_feedback),
                                             subtitle = "Tactile ticks on controls",
@@ -499,7 +496,7 @@ fun SettingsScreen(
                                             icon = RhythmIcons.Update,
                                             onClick = { openRoute(SettingsRoutes.UPDATES) },
                                         ),
-                                        OxytocinSettingsRowEntry("Experimental Labs", "HDR & early features", MaterialSymbolIcon("science"), onClick = { openRoute(SettingsRoutes.LABS) }),
+                                        OxytocinSettingsRowEntry("Experimental Labs", "Early features", MaterialSymbolIcon("science"), onClick = { openRoute(SettingsRoutes.LABS) }),
                                         OxytocinSettingsRowEntry("Crash Logs", "Recent error reports", RhythmIcons.BugReport, onClick = { openRoute(SettingsRoutes.CRASH_LOG_HISTORY) }),
                                         OxytocinSettingsRowEntry("About Oxytocin", "Credits & GPL-3.0", RhythmIcons.Info, onClick = { openRoute(SettingsRoutes.ABOUT) }),
                                     )
@@ -509,14 +506,11 @@ fun SettingsScreen(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             curatedSections.forEach { section ->
                                 OxytocinSettingsSectionLabel(section.title)
-                                OxytocinGroupedSettingsCard(
-                                    entries = section.entries,
-                                    hapticFeedback = hapticFeedback,
-                                )
+                                OxytocinGroupedSettingsCard(section.entries, hapticFeedback)
                             }
                         }
                     }
@@ -1295,8 +1289,7 @@ fun SettingsScreenWrapper(
                         SettingsRoutes.CACHE_MANAGEMENT -> CacheManagementSettingsScreen(onBackClick = handleBack)
                         SettingsRoutes.BACKUP_RESTORE -> BackupRestoreSettingsScreen(onBackClick = handleBack)
                         SettingsRoutes.THEME_CUSTOMIZATION -> ThemeCustomizationSettingsScreen(
-                            onBackClick = handleBack,
-                            onNavigateToRhythmThemes = { }
+                            onBackClick = handleBack
                         )
                         SettingsRoutes.PLAYER_CUSTOMIZATION -> PlayerCustomizationSettingsScreen(
                             onBackClick = handleBack,
@@ -1462,8 +1455,7 @@ fun SettingsScreenWrapper(
                 SettingsRoutes.CACHE_MANAGEMENT -> CacheManagementSettingsScreen(onBackClick = handleBack)
                 SettingsRoutes.BACKUP_RESTORE -> BackupRestoreSettingsScreen(onBackClick = handleBack)
                 SettingsRoutes.THEME_CUSTOMIZATION -> ThemeCustomizationSettingsScreen(
-                    onBackClick = handleBack,
-                    onNavigateToRhythmThemes = { }
+                    onBackClick = handleBack
                 )
                 SettingsRoutes.PLAYER_CUSTOMIZATION -> PlayerCustomizationSettingsScreen(
                     onBackClick = handleBack,

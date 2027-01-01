@@ -32,7 +32,7 @@
     <string name="settings_rhythm_guard_alert_notifications_desc">Oxytocin Guard が危険な音量または音響暴露を検出したときに通知を表示します</string>
     <string name="settings_rhythm_guard_timer_notifications">休憩のお知らせ</string>
     <string name="settings_rhythm_guard_timer_notifications_desc">休憩通知とアクティブなタイマーの通知を表示します</string>
-    <string name="settings_rhythm_pulse_notifications">Rhythmのヒント通知</string>
+    <string name="settings_rhythm_pulse_notifications">Oxytocinのヒント通知</string>
     <string name="settings_rhythm_pulse_notifications_desc">個人向けのリマインダーとリスニング設定のヒントを受け取ります</string>
     <string name="settings_rhythm_pulse_interval">ヒントの間隔</string>
     <!-- Settings - Queue & Playback -->
@@ -985,7 +985,7 @@
     <string name="settings_artist_parsing_desc">セパレータ、表示</string>
     <string name="settings_rhythm_stats">Oxytocin 統計</string>
     <string name="settings_rhythm_stats_desc">再生時間、よく聴いている曲、トレンド</string>
-    <string name="settings_rhythm_guard">Rhythmガード</string>
+    <string name="settings_rhythm_guard">Oxytocinガード</string>
     <string name="settings_rhythm_guard_list_desc">Oxytocin 統計を活用したリスニング健康ガードレール</string>
     <string name="settings_rhythm_guard_mode_title">保護モード</string>
     <string name="settings_rhythm_guard_mode_desc">Oxytocin Guard がリスニング状態を管理する方法を選択します</string>
@@ -1345,7 +1345,7 @@
     <string name="settings_cache_info_4">自動クリアにより最適なパフォーマンスを維持できます</string>
     <!-- Updates Settings -->
     <string name="updates_status_error">エラー</string>
-    <string name="updates_rhythm_logo_cd">Rhythmのロゴ</string>
+    <string name="updates_rhythm_logo_cd">Oxytocinのロゴ</string>
     <string name="updates_version_prefix">V%1$s</string>
     <string name="updates_released_prefix">公開日: %1$s</string>
     <string name="updates_unknown_error">不明なエラーが発生しました</string>
@@ -2397,7 +2397,7 @@
     <string name="settings_library_operations_notifications">音楽ライブラリとバックアップ</string>
     <string name="settings_system_notification_channels">Androidの通知設定</string>
     <string name="settings_notification_permission_title">通知権限が必要</string>
-    <string name="settings_notification_permission_desc">通知権限を有効にするとRhythmは音楽の制御やバックグラウンドのタスク更新通知を受けとることができます</string>
+    <string name="settings_notification_permission_desc">通知権限を有効にするとOxytocinは音楽の制御やバックグラウンドのタスク更新通知を受けとることができます</string>
     <string name="settings_notification_permission_grant">通知を有効にする</string>
     <string name="settings_queue_autofill">自動追加</string>
     <string name="settings_queue_display">再生キューを表示</string>

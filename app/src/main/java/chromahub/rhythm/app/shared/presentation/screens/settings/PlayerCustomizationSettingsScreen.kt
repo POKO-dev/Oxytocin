@@ -17,11 +17,6 @@ import chromahub.rhythm.app.shared.presentation.components.bottomsheets.groupedB
 
 
 import chromahub.rhythm.app.shared.data.model.CanvasNetworkMode
-import chromahub.rhythm.app.shared.presentation.infinity.InfinityHapticKind
-import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
-import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
-import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
-import chromahub.rhythm.app.shared.presentation.infinity.performInfinityHaptic
 import chromahub.rhythm.app.ui.LocalMiniPlayerPadding
 import androidx.compose.foundation.layout.PaddingValues
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -103,7 +98,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -169,13 +163,11 @@ import chromahub.rhythm.app.shared.presentation.components.player.ExpressiveBott
 import chromahub.rhythm.app.features.local.presentation.components.settings.HomeSectionOrderBottomSheet
 import chromahub.rhythm.app.features.local.presentation.components.settings.LibraryTabOrderBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
-import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
 
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingRow
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerAnimatedSwitch
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingCard
 import chromahub.rhythm.app.shared.presentation.screens.settings.SettingItem
-import chromahub.rhythm.app.shared.presentation.screens.settings.SettingGroup
 
 
 // Player Customization Screen
@@ -185,839 +177,76 @@ fun PlayerCustomizationSettingsScreen(
     onNavigateToOfflineDownloads: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val view = androidx.compose.ui.platform.LocalView.current
     val appSettings = AppSettings.getInstance(context)
     val haptics = LocalHapticFeedback.current
-    val infPalette = InfinityTokens.palette()
-
-    // State variables
-    val playerThemeId by appSettings.playerThemeId.collectAsState()
-    val effectiveThemeId = if (playerThemeId == "EXPRESSIVE") "EXPRESSIVE" else "INFINITY"
-    val isExpressiveActive = true
     val appleCanvasEnabled by appSettings.appleCanvasEnabled.collectAsState()
     val appleCanvasNetworkMode by appSettings.appleCanvasNetworkMode.collectAsState()
-    val playerShowSeekButtons by appSettings.playerShowSeekButtons.collectAsState()
-    val playerSeekIntervalSeconds by appSettings.playerSeekIntervalSeconds.collectAsState()
-    val playerTextAlignment by appSettings.playerTextAlignment.collectAsState()
-    val playerArtworkCornerRadius by appSettings.playerArtworkCornerRadius.collectAsState()
     val playerShowAudioQualityBadges by appSettings.playerShowAudioQualityBadges.collectAsState()
-    val expressiveQualityBadgeAlwaysVisible by appSettings.expressiveQualityBadgeAlwaysVisible.collectAsState()
-    val expressiveShapesEnabled by appSettings.expressiveShapesEnabled.collectAsState()
-    val playerAmbientBackdropEnabled by appSettings.playerAmbientBackdropEnabled.collectAsState()
-    val playerAmbientBackdropIntensity by appSettings.playerAmbientBackdropIntensity.collectAsState()
-    val playerAmbientInfiniteZoom by appSettings.playerAmbientInfiniteZoom.collectAsState()
-    val agslFluidBackdropEnabled by appSettings.uiPrefs.agslFluidBackdropEnabled.collectAsState()
-    val playerArtworkColorIgnoreTheme by appSettings.playerArtworkColorIgnoreTheme.collectAsState()
-    val playerMergeControlsToBottom by appSettings.playerMergeControlsToBottom.collectAsState()
-    val materialMoveControlsUp by appSettings.materialMoveControlsUp.collectAsState()
-    val materialAutoHideLyricsControls by appSettings.materialAutoHideLyricsControls.collectAsState()
-    val materialAmbientBackdropEnabled by appSettings.materialAmbientBackdropEnabled.collectAsState()
-    val playerGlassIntensity by appSettings.playerGlassIntensity.collectAsState()
+    val immersivePlayerArtworkEnabled by appSettings.immersivePlayerArtworkEnabled.collectAsState()
 
-    // Progress bar settings
-    val playerProgressStyle by appSettings.playerProgressStyle.collectAsState()
-    val playerProgressThumbStyle by appSettings.playerProgressThumbStyle.collectAsState()
-    val playerProgressThumbRotate by appSettings.playerProgressThumbRotate.collectAsState()
-
-    var showChipOrderBottomSheet by remember { mutableStateOf(false) }
-    var showExpressiveBottomButtonsSheet by remember { mutableStateOf(false) }
-    var showTextAlignmentSheet by remember { mutableStateOf(false) }
-    var showCornerRadiusSheet by remember { mutableStateOf(false) }
-    var showPlayerProgressStyleSheet by remember { mutableStateOf(false) }
-    var showPlayerThumbStyleSheet by remember { mutableStateOf(false) }
-    var showAmbientIntensitySheet by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(infPalette.background)
-    ) {
     CollapsibleHeaderScreen(
         settingsBackdrop = true,
-        title = context.getString(R.string.settings_player),
+        title = stringResource(R.string.settings_player),
         showBackButton = true,
-        onBackClick = onBackClick
+        onBackClick = onBackClick,
     ) { modifier ->
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 28.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
+            modifier = modifier.fillMaxSize().padding(horizontal = 24.dp),
         ) {
-
-            // Animated Covers Section (prominent top placement)
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Animated Covers",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
+            item(key = "artwork") {
                 Material3SettingsGroup(
+                    title = stringResource(R.string.settings_artwork),
                     items = buildList {
-                        add(
-                            toMaterial3SettingsItem(
-                                context = context,
-                                hapticFeedback = haptics,
-                                item = SettingItem(
-                                    icon = MaterialSymbolIcon("motion_photos_on", filled = appleCanvasEnabled),
-                                    title = "Animated Covers",
-                                    description = "Show Apple Music looping motion artwork on Now Playing and albums",
-                                    toggleState = appleCanvasEnabled,
-                                    onToggleChange = { appSettings.setAppleCanvasEnabled(it) }
-                                )
-                            )
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = MaterialSymbolIcon("wifi"),
-                                title = { Text("Streaming Network") },
-                                description = {
-                                    Column {
-                                        Text(
-                                            text = "Offline downloaded covers always play even without internet",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        InfinitySegmentedRail(
-                                            items = listOf(
-                                                InfinitySegmentItem(CanvasNetworkMode.BOTH, "Always"),
-                                                InfinitySegmentItem(CanvasNetworkMode.WIFI_ONLY, "Wi-Fi Only"),
-                                            ),
-                                            selected = appleCanvasNetworkMode,
-                                            onSelect = { mode ->
-                                                performInfinityHaptic(view, InfinityHapticKind.SEGMENT)
-                                                appSettings.setAppleCanvasNetworkMode(mode)
-                                            },
-                                            compact = true,
-                                            fullWidth = true,
-                                        )
-                                    }
-                                }
-                            )
-                        )
+                        add(toMaterial3SettingsItem(context, SettingItem(
+                            icon = MaterialSymbolIcon("motion_photos_on", filled = appleCanvasEnabled),
+                            title = "Animated Covers",
+                            description = "Play looping artwork on Now Playing and albums",
+                            toggleState = appleCanvasEnabled,
+                            onToggleChange = appSettings::setAppleCanvasEnabled,
+                        ), haptics))
+                        add(toMaterial3SettingsItem(context, SettingItem(
+                            icon = MaterialSymbolIcon("blur_linear", filled = immersivePlayerArtworkEnabled),
+                            title = "Immersive artwork blend",
+                            description = "Show more cover art and adapt the fade to the edge of each cover",
+                            toggleState = immersivePlayerArtworkEnabled,
+                            onToggleChange = appSettings::setImmersivePlayerArtworkEnabled,
+                            settingKey = "immersivePlayerArtworkEnabled",
+                        ), haptics))
+                        add(settingsChoiceItem(
+                            title = "Streaming Network",
+                            icon = MaterialSymbolIcon("wifi"),
+                            value = appleCanvasNetworkMode,
+                            choices = listOf(CanvasNetworkMode.BOTH to "Wi-Fi and cellular", CanvasNetworkMode.WIFI_ONLY to "Wi-Fi only"),
+                            onSelect = appSettings::setAppleCanvasNetworkMode,
+                        ))
                         if (onNavigateToOfflineDownloads != null) {
-                            add(
-                                toMaterial3SettingsItem(
-                                    context = context,
-                                    hapticFeedback = haptics,
-                                    item = SettingItem(
-                                        icon = MaterialSymbolIcon("download_for_offline", filled = true),
-                                        title = "Offline & Downloads",
-                                        description = "Download animated covers, artwork, and lyrics for your entire library",
-                                        onClick = onNavigateToOfflineDownloads
-                                    )
-                                )
-                            )
+                            add(toMaterial3SettingsItem(context, SettingItem(
+                                icon = MaterialSymbolIcon("download_for_offline", filled = true),
+                                title = "Offline & Downloads",
+                                description = "Download animated covers, artwork, and lyrics",
+                                onClick = onNavigateToOfflineDownloads,
+                            ), haptics))
                         }
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             }
 
-            // Player Controls Section (legacy non-unified controls hidden)
-            if (!isExpressiveActive) item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = context.getString(R.string.settings_player_controls),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
+            item(key = "display") {
                 Material3SettingsGroup(
-                    items = listOf(
-                        Material3SettingsItem(
-                            icon = MaterialSymbolIcon("blur_on"),
-                            title = { Text(context.getString(R.string.player_background_style)) },
-                            description = {
-                                Column {
-                                    Text(context.getString(R.string.player_material_background_style_desc))
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    ExpressiveButtonGroup(
-                                        items = listOf(
-                                            context.getString(R.string.player_background_style_default),
-                                            context.getString(R.string.player_background_style_ambient)
-                                        ),
-                                        selectedIndex = if (materialAmbientBackdropEnabled) 1 else 0,
-                                        onItemClick = { index ->
-                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                            appSettings.setMaterialAmbientBackdropEnabled(index == 1)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("reorder"),
-                                title = context.getString(R.string.settings_material_controls_order),
-                                description = context.getString(R.string.settings_material_controls_order_desc),
-                                onClick = { showChipOrderBottomSheet = true }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("vertical_align_top"),
-                                title = context.getString(R.string.settings_material_move_controls_up),
-                                description = context.getString(R.string.settings_material_move_controls_up_desc),
-                                toggleState = materialMoveControlsUp,
-                                onToggleChange = { appSettings.setMaterialMoveControlsUp(it) }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("visibility_off"),
-                                title = context.getString(R.string.settings_material_auto_hide_lyrics),
-                                description = context.getString(R.string.settings_material_auto_hide_lyrics_desc),
-                                toggleState = materialAutoHideLyricsControls,
-                                onToggleChange = { appSettings.setMaterialAutoHideLyricsControls(it) }
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    title = stringResource(R.string.settings_display_options),
+                    items = listOf(toMaterial3SettingsItem(context, SettingItem(
+                        icon = MaterialSymbolIcon("high_quality"),
+                        title = stringResource(R.string.settings_audio_quality_badges),
+                        description = stringResource(R.string.settings_audio_quality_badges_desc),
+                        toggleState = playerShowAudioQualityBadges,
+                        onToggleChange = appSettings::setPlayerShowAudioQualityBadges,
+                    ), haptics)),
                 )
-            }
-
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.settings_display_options),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-                Material3SettingsGroup(
-                    items = listOf(
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("palette"),
-                                title = context.getString(R.string.player_artwork_color_ignore_theme),
-                                description = context.getString(R.string.player_artwork_color_ignore_theme_desc),
-                                toggleState = playerArtworkColorIgnoreTheme,
-                                onToggleChange = { appSettings.setPlayerArtworkColorIgnoreTheme(it) }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("high_quality"),
-                                title = context.getString(R.string.settings_audio_quality_badges),
-                                description = context.getString(R.string.settings_audio_quality_badges_desc),
-                                toggleState = playerShowAudioQualityBadges,
-                                onToggleChange = { appSettings.setPlayerShowAudioQualityBadges(it) }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("visibility"),
-                                title = context.getString(R.string.settings_expressive_quality_badge_always_visible),
-                                description = context.getString(R.string.settings_expressive_quality_badge_always_visible_desc),
-                                toggleState = expressiveQualityBadgeAlwaysVisible,
-                                onToggleChange = { appSettings.setExpressiveQualityBadgeAlwaysVisible(it) },
-                                enabled = playerShowAudioQualityBadges
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            if (isExpressiveActive) item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.settings_expressive_player),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-                Material3SettingsGroup(
-                    items = listOf(
-                        Material3SettingsItem(
-                            icon = MaterialSymbolIcon("blur_on"),
-                            title = { Text(context.getString(R.string.player_background_style)) },
-                            description = {
-                                Column {
-                                    Text(context.getString(R.string.player_background_style_desc))
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    ExpressiveButtonGroup(
-                                        items = listOf(
-                                            context.getString(R.string.player_background_style_accent),
-                                            context.getString(R.string.player_background_style_ambient)
-                                        ),
-                                        selectedIndex = if (playerAmbientBackdropEnabled) 1 else 0,
-                                        onItemClick = { index ->
-                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                            if (index == 1) {
-                                                appSettings.setPlayerAmbientBackdropEnabled(true)
-                                            } else {
-                                                appSettings.setPlayerAccentBackgroundEnabled(true)
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        ),
-                        Material3SettingsItem(
-                            icon = MaterialSymbolIcon("water_drop"),
-                            title = { Text(context.getString(R.string.player_ambient_backdrop_style)) },
-                            description = {
-                                Column {
-                                    val isAndroid13Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
-                                    Text(
-                                        if (isAndroid13Plus) {
-                                            context.getString(R.string.player_ambient_backdrop_style_desc)
-                                        } else {
-                                            context.getString(R.string.exp_backdrop_requires_13)
-                                        }
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val isReactiveCapable = playerAmbientBackdropEnabled && isAndroid13Plus
-                                    ExpressiveButtonGroup(
-                                        items = listOf(
-                                            context.getString(R.string.player_ambient_style_blur),
-                                            context.getString(R.string.player_ambient_style_reactive)
-                                        ),
-                                        selectedIndex = if (isReactiveCapable && agslFluidBackdropEnabled) 1 else 0,
-                                        enabled = isReactiveCapable,
-                                        onItemClick = { index ->
-                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                            appSettings.uiPrefs.setAgslFluidBackdropEnabled(index == 1)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("zoom_out_map"),
-                                title = context.getString(R.string.player_ambient_motion_zoom),
-                                description = context.getString(R.string.player_ambient_motion_zoom_desc),
-                                toggleState = playerAmbientInfiniteZoom,
-                                onToggleChange = { appSettings.setPlayerAmbientInfiniteZoom(it) },
-                                enabled = playerAmbientBackdropEnabled
-                            )
-                        ),
-
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("merge_type"),
-                                title = context.getString(R.string.player_merge_controls),
-                                description = context.getString(R.string.player_merge_controls_desc),
-                                toggleState = playerMergeControlsToBottom,
-                                onToggleChange = { appSettings.setPlayerMergeControlsToBottom(it) }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("reorder"),
-                                title = context.getString(R.string.settings_expressive_bottom_buttons),
-                                description = context.getString(R.string.settings_expressive_bottom_buttons_desc),
-                                onClick = { showExpressiveBottomButtonsSheet = true }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("opacity"),
-                                title = context.getString(R.string.player_ambient_intensity),
-                                description = if (playerAmbientBackdropEnabled) context.getString(R.string.settings_value_percent, (playerAmbientBackdropIntensity * 100).toInt()) else context.getString(R.string.player_ambient_intensity_requires_ambient),
-                                onClick = { if (playerAmbientBackdropEnabled) showAmbientIntensitySheet = true },
-                                enabled = playerAmbientBackdropEnabled
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = context.getString(R.string.settings_layout_options),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-                Material3SettingsGroup(
-                    items = listOf(
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon(
-                                    SeekIntervalPolicy.forwardSymbolName(playerSeekIntervalSeconds),
-                                    defaultWeight = 500
-                                ),
-                                title = context.getString(R.string.settings_seek_buttons),
-                                description = context.getString(
-                                    R.string.settings_seek_buttons_interval_desc,
-                                    playerSeekIntervalSeconds
-                                ),
-                                toggleState = playerShowSeekButtons,
-                                onToggleChange = { appSettings.setPlayerShowSeekButtons(it) },
-                                enabled = true
-                            )
-                        ),
-                        Material3SettingsItem(
-                            icon = MaterialSymbolIcon("timer"),
-                            title = { Text(context.getString(R.string.settings_seek_interval)) },
-                            enabled = playerShowSeekButtons,
-                            description = {
-                                Column {
-                                    Text(
-                                        pluralStringResource(
-                                            R.plurals.settings_seek_interval_desc,
-                                            playerSeekIntervalSeconds,
-                                            playerSeekIntervalSeconds
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val selectedIndex = SeekIntervalPolicy.VALID_INTERVALS_SECONDS
-                                        .indexOf(SeekIntervalPolicy.sanitizeIntervalSeconds(playerSeekIntervalSeconds))
-                                        .coerceAtLeast(0)
-                                    ExpressiveButtonGroup(
-                                        items = SeekIntervalPolicy.VALID_INTERVALS_SECONDS.map { seconds ->
-                                            context.getString(R.string.settings_seek_interval_option, seconds)
-                                        },
-                                        selectedIndex = selectedIndex,
-                                        onItemClick = { index ->
-                                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                                            SeekIntervalPolicy.VALID_INTERVALS_SECONDS.getOrNull(index)?.let {
-                                                appSettings.setPlayerSeekIntervalSeconds(it)
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        enabled = playerShowSeekButtons
-                                    )
-                                }
-                            }
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("format_align_center"),
-                                title = context.getString(R.string.settings_text_alignment),
-                                description = if (isExpressiveActive) context.getString(R.string.lyrics_settings_not_supported_expressive) else when(playerTextAlignment) {
-                                    "START" -> context.getString(R.string.settings_left_aligned)
-                                    "END" -> context.getString(R.string.settings_right_aligned)
-                                    else -> context.getString(R.string.settings_center_aligned)
-                                },
-                                onClick = { showTextAlignmentSheet = true },
-                                enabled = !isExpressiveActive
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            // Progress Bar Style Section
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.settings_progress_display),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-                val previewStyle = try {
-                    ProgressStyle.valueOf(playerProgressStyle)
-                } catch (e: IllegalArgumentException) {
-                    ProgressStyle.WAVY
-                }
-                val previewThumbStyle = ThumbStyle.fromStorage(playerProgressThumbStyle)
-                StyledProgressBar(
-                    progress = 0.65f,
-                    style = previewStyle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    progressColor = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-                    height = 8.dp,
-                    isPlaying = true,
-                    showThumb = previewThumbStyle != ThumbStyle.NONE,
-                    thumbStyle = previewThumbStyle,
-                    thumbSize = 18.dp,
-                    rotateThumbWhenPlaying = playerProgressThumbRotate
-                )
-
-                Material3SettingsGroup(
-                    items = listOf(
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("linear_scale"),
-                                title = stringResource(R.string.settings_miniplayer_progress_style),
-                                description = playerProgressStyle.lowercase().replaceFirstChar { it.uppercase() },
-                                onClick = { showPlayerProgressStyleSheet = true }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("touch_app"),
-                                title = context.getString(R.string.settings_thumb_style),
-                                description = playerProgressThumbStyle.lowercase().replaceFirstChar { it.uppercase() },
-                                onClick = { showPlayerThumbStyleSheet = true }
-                            )
-                        ),
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = SettingItem(
-                                icon = MaterialSymbolIcon("rotate_right"),
-                                title = context.getString(R.string.settings_thumb_rotate),
-                                description = context.getString(R.string.settings_thumb_rotate_desc),
-                                toggleState = playerProgressThumbRotate,
-                                onToggleChange = { appSettings.setPlayerProgressThumbRotate(it) }
-                            )
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            // Artwork Customization Section
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.settings_artwork),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                )
-                Material3SettingsGroup(
-                    items = listOf(
-                        toMaterial3SettingsItem(
-                            context = context,
-                            hapticFeedback = haptics,
-                            item = if (isExpressiveActive) {
-                                SettingItem(
-                                    icon = MaterialSymbolIcon("rounded_corner"),
-                                    title = stringResource(R.string.settings_miniplayer_corner_radius),
-                                    description = context.getString(R.string.lyrics_settings_not_supported_expressive),
-                                    enabled = false
-                                )
-                            } else if (expressiveShapesEnabled) {
-                                SettingItem(
-                                    icon = MaterialSymbolIcon("rounded_corner"),
-                                    title = stringResource(R.string.settings_miniplayer_corner_radius),
-                                    description = context.getString(R.string.settings_managed_by_expressive_shapes),
-                                    enabled = false
-                                )
-                            } else {
-                                SettingItem(
-                                    icon = MaterialSymbolIcon("rounded_corner"),
-                                    title = stringResource(R.string.settings_miniplayer_corner_radius),
-                                    description = context.getString(R.string.settings_value_dp, playerArtworkCornerRadius),
-                                    onClick = { showCornerRadiusSheet = true }
-                                )
-                            }
-                        )
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            }
-
-            item { Spacer(modifier = Modifier.height(16.dp)) }
-
-            // Description Card
-            item {
-                OxytocinSettingsPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = RhythmIcons.Info,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.settings_player_screen),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        PlayerTipItem(
-                            icon = MaterialSymbolIcon("swipe_down"),
-                            text = context.getString(R.string.settings_swipe_down_dismiss_tip)
-                        )
-                        PlayerTipItem(
-                            icon = MaterialSymbolIcon("touch_app"),
-                            text = context.getString(R.string.settings_double_tap_artwork_tip)
-                        )
-                        PlayerTipItem(
-                            icon = MaterialSymbolIcon("speed"),
-                            text = context.getString(R.string.settings_disable_unused_gestures)
-                        )
-                    }
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
-        }
-    }
-
-    if (showChipOrderBottomSheet) {
-        MaterialControlsOrderBottomSheet(
-            onDismiss = { showChipOrderBottomSheet = false },
-            appSettings = appSettings,
-            haptics = haptics
-        )
-    }
-
-    if (showExpressiveBottomButtonsSheet) {
-        ExpressiveBottomButtonsOrderBottomSheet(
-            onDismiss = { showExpressiveBottomButtonsSheet = false },
-            appSettings = appSettings,
-            haptics = haptics,
-            initialModeIndex = if (playerMergeControlsToBottom) 1 else 0
-        )
-    }
-
-    if (showTextAlignmentSheet) {
-        PlayerTextAlignmentBottomSheet(
-            currentAlignment = playerTextAlignment,
-            onAlignmentSelected = { value ->
-                HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                appSettings.setPlayerTextAlignment(value)
-                showTextAlignmentSheet = false
-            },
-            onDismiss = { showTextAlignmentSheet = false },
-            context = context,
-            haptics = haptics
-        )
-    }
-
-    // Player Progress Style Bottom Sheet
-    if (showPlayerProgressStyleSheet) {
-        ProgressStyleBottomSheet(
-            title = stringResource(R.string.settings_miniplayer_progress_style),
-            currentStyle = playerProgressStyle,
-            onStyleSelected = { style ->
-                appSettings.setPlayerProgressStyle(style)
-                showPlayerProgressStyleSheet = false
-            },
-            onDismiss = { showPlayerProgressStyleSheet = false },
-            context = context,
-            haptics = haptics
-        )
-    }
-
-    // Player Thumb Style Bottom Sheet
-    if (showPlayerThumbStyleSheet) {
-        ThumbStyleBottomSheet(
-            title = stringResource(R.string.settings_thumb_style),
-            currentStyle = playerProgressThumbStyle,
-            onStyleSelected = { style ->
-                appSettings.setPlayerProgressThumbStyle(style)
-                showPlayerThumbStyleSheet = false
-            },
-            onDismiss = { showPlayerThumbStyleSheet = false },
-            context = context,
-            haptics = haptics
-        )
-    }
-
-    // Corner Radius Bottom Sheet
-    if (showCornerRadiusSheet) {
-        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-        var tempRadius by remember { mutableIntStateOf(playerArtworkCornerRadius) }
-
-        RhythmAdaptiveModalSheet(
-            adaptiveType = SheetAdaptiveType.COMPACT_DIALOG,
-            onDismissRequest = { showCornerRadiusSheet = false },
-            sheetState = sheetState,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.primary)
-            },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-        ) {
-            StandardBottomSheetHeader(
-                title = stringResource(R.string.settings_miniplayer_corner_radius),
-                subtitle = "${tempRadius}dp",
-                visible = true
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
-                    value = tempRadius.toFloat(),
-                    valueRange = 0f..40f,
-                    onValueChange = { tempRadius = it.roundToInt() },
-                    onValueChangeFinished = {
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                        appSettings.setPlayerArtworkCornerRadius(tempRadius)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Info card
-                OxytocinSettingsPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = RhythmIcons.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = context.getString(R.string.settings_adjust_artwork_corners),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
-    }
-
-    // Ambient Intensity Bottom Sheet
-    if (showAmbientIntensitySheet) {
-        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-        var tempIntensity by remember { mutableFloatStateOf(playerAmbientBackdropIntensity) }
-
-        RhythmAdaptiveModalSheet(
-            adaptiveType = SheetAdaptiveType.COMPACT_DIALOG,
-            onDismissRequest = { showAmbientIntensitySheet = false },
-            sheetState = sheetState,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.primary)
-            },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-        ) {
-            StandardBottomSheetHeader(
-                title = context.getString(R.string.player_ambient_intensity),
-                subtitle = "${(tempIntensity * 100).toInt()}%",
-                visible = true
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider(
-                    value = tempIntensity,
-                    valueRange = 0.0f..1.0f,
-                    onValueChange = { tempIntensity = it },
-                    onValueChangeFinished = {
-                        HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
-                        appSettings.setPlayerAmbientBackdropIntensity(tempIntensity)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "0%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "50%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "100%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Info card
-                OxytocinSettingsPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = RhythmIcons.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = context.getString(R.string.player_ambient_intensity_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
     }
 }
-
-
 
 @Composable
 fun SettingRow(

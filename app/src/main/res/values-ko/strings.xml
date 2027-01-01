@@ -145,7 +145,7 @@
     <string name="notification_updater_downloading">⬇ 다운로드 중: %1$d%%</string>
     <string name="notification_updater_download_complete">✓ 설치 준비가 완료되었습니다. 업데이트하려면 탭하세요.</string>
     <string name="notification_updater_available_title">업데이트 가능!</string>
-    <string name="notification_updater_available_text">🆕 Rhythm의 새 버전이 출시되었습니다.</string>
+    <string name="notification_updater_available_text">🆕 Oxytocin의 새 버전이 출시되었습니다.</string>
     <string name="notification_sleep_timer_channel_name">Oxytocin 수면 타이머</string>
     <string name="notification_sleep_timer_channel_desc">취침 타이머 작업의 카운트다운 및 상태</string>
     <string name="notification_sleep_timer_title">Oxytocin 수면 타이머</string>
@@ -375,7 +375,7 @@
     <string name="sort_song_count">곡수</string>
     <!-- Storage Permission -->
     <string name="storage_permission_required">저장 권한이 필요합니다</string>
-    <string name="storage_permission_desc">음악 파일을 탐색하고 기기의 저장 공간을 탐색하려면 Rhythm에 파일 및 미디어에 액세스할 수 있는 권한이 필요합니다.</string>
+    <string name="storage_permission_desc">음악 파일을 탐색하고 기기의 저장 공간을 탐색하려면 Oxytocin에 파일 및 미디어에 액세스할 수 있는 권한이 필요합니다.</string>
     <string name="storage_permission_audio_only">이를 통해 음악이 포함된 오디오 파일 및 폴더에만 액세스할 수 있습니다.</string>
     <!-- PlayerScreen -->
     <string name="player_loading_lyrics">가사 불러오는 중…</string>
@@ -446,8 +446,8 @@
     <string name="onboarding_library_how_works">도서관 조직의 작동 방식</string>
     <string name="onboarding_library_1">즐겨찾기에 빠르게 액세스할 수 있도록 라이브러리에서 탭 순서를 사용자 정의하세요.</string>
     <string name="onboarding_library_2">라이브러리 화면에서 직접 재생 목록 생성 및 관리</string>
-    <string name="onboarding_theme_title">Rhythm을(를) 당신의 것으로 만드세요</string>
-    <string name="onboarding_theme_desc">귀하의 스타일에 맞게 Rhythm의 외모를 맞춤화하세요. 시스템 테마, 글꼴 또는 Material 동적 색상(Android 12+)을 선택하세요.</string>
+    <string name="onboarding_theme_title">Oxytocin을(를) 당신의 것으로 만드세요</string>
+    <string name="onboarding_theme_desc">귀하의 스타일에 맞게 Oxytocin의 외모를 맞춤화하세요. 시스템 테마, 글꼴 또는 Material 동적 색상(Android 12+)을 선택하세요.</string>
     <string name="onboarding_more_tuner">설정의 추가 사용자 정의</string>
     <string name="onboarding_tuner_1">사용자 정의 색 구성표 및 앨범 아트 색상 추출</string>
     <string name="onboarding_tuner_2">글꼴 사용자 정의 및 타이포그래피 설정</string>
@@ -464,7 +464,7 @@
     <string name="onboarding_media_scan_blacklist">블랙리스트 모드: 특정 노래 및 폴더(벨소리, 알림) 숨기기</string>
     <string name="onboarding_media_scan_whitelist">화이트리스트 모드: 선택한 폴더의 노래만 표시</string>
     <string name="onboarding_complete_title">모든 준비가 완료되었습니다!</string>
-    <string name="onboarding_complete_desc">Rhythm이(가) 플레이할 준비가 되었습니다! 음악 라이브러리가 백그라운드에서 검색되고 있습니다. 구성된 내용은 다음과 같습니다.</string>
+    <string name="onboarding_complete_desc">Oxytocin이(가) 플레이할 준비가 되었습니다! 음악 라이브러리가 백그라운드에서 검색되고 있습니다. 구성된 내용은 다음과 같습니다.</string>
     <string name="onboarding_settings_change">모든 설정은 설정에서 언제든지 변경할 수 있습니다.</string>
     <!-- Onboarding Navigation -->
     <string name="onboarding_back">뒤로</string>
@@ -481,8 +481,8 @@
     <string name="onboarding_grant_permissions">권한 부여</string>
     <string name="onboarding_permissions_granted_desc">필요한 모든 권한이 부여되었습니다. 계속할 준비가 되었습니다!</string>
     <string name="onboarding_redirect_settings_desc">필요한 권한을 부여하려면 기기의 앱 설정으로 이동하세요.</string>
-    <string name="onboarding_rationale_desc">Rhythm이 올바르게 작동하려면 특정 권한이 필요합니다. 계속하려면 권한을 부여해 주세요.</string>
-    <string name="onboarding_permissions_required_desc">Rhythm의 기능을 완전히 활용하려면 특정 장치 기능에 액세스할 수 있는 권한이 필요합니다.</string>
+    <string name="onboarding_rationale_desc">Oxytocin이 올바르게 작동하려면 특정 권한이 필요합니다. 계속하려면 권한을 부여해 주세요.</string>
+    <string name="onboarding_permissions_required_desc">Oxytocin의 기능을 완전히 활용하려면 특정 장치 기능에 액세스할 수 있는 권한이 필요합니다.</string>
     <string name="onboarding_permission_music_title">음악 라이브러리 액세스</string>
     <string name="onboarding_permission_music_desc">로컬 음악 파일을 읽고 앱에 표시</string>
     <string name="onboarding_permission_bluetooth_title">블루투스 연결</string>
@@ -495,9 +495,9 @@
     <string name="onboarding_permission_tip_2">나중에 설정에서 권한을 변경할 수 있습니다</string>
     <!-- Onboarding Audio &amp; Playback -->
     <string name="onboarding_default_screen_title">기본 랜딩 화면</string>
-    <string name="onboarding_default_screen_desc">Rhythm을 시작할 때 열리는 화면을 선택하세요</string>
+    <string name="onboarding_default_screen_desc">Oxytocin을 시작할 때 열리는 화면을 선택하세요</string>
     <string name="onboarding_system_volume_title">시스템 볼륨 조절</string>
-    <string name="onboarding_system_volume_desc">기기의 물리적 볼륨 버튼으로 Rhythm의 재생 볼륨을 제어할 수 있습니다.</string>
+    <string name="onboarding_system_volume_desc">기기의 물리적 볼륨 버튼으로 Oxytocin의 재생 볼륨을 제어할 수 있습니다.</string>
     <string name="onboarding_auto_queue_title">대기열에 자동 추가</string>
     <string name="onboarding_auto_queue_desc">노래 재생 시 앨범/아티스트에서 상황별 대기열을 자동으로 생성합니다.</string>
     <string name="onboarding_show_lyrics_title">가사보기</string>
@@ -520,7 +520,7 @@
     <string name="onboarding_enable_updates_title">업데이트 활성화</string>
     <string name="onboarding_enable_updates_desc">앱이 업데이트를 확인하고 다운로드하도록 허용합니다.</string>
     <string name="onboarding_periodic_check_title">정기점검</string>
-    <string name="onboarding_periodic_check_desc">Rhythm의 GitHub 저장소에서 자동으로 업데이트 확인</string>
+    <string name="onboarding_periodic_check_desc">Oxytocin의 GitHub 저장소에서 자동으로 업데이트 확인</string>
     <string name="onboarding_update_notifications_title">업데이트 알림</string>
     <string name="onboarding_update_notifications_desc">새 버전이 출시되면 알림을 받습니다.</string>
     <string name="onboarding_check_interval_desc">업데이트 확인 빈도</string>
@@ -683,7 +683,7 @@
     <string name="updates_disabled_message">설정에서 앱 업데이트가 비활성화되었습니다.</string>
     <string name="updates_auto_disabled">자동 업데이트 확인이 비활성화됩니다. 수동으로 확인할 수도 있습니다.</string>
     <string name="updates_up_to_date_message">최신 상태입니다!</string>
-    <string name="updates_check_frequency">Rhythm은(는) 얼마나 자주 업데이트를 확인해야 합니까?</string>
+    <string name="updates_check_frequency">Oxytocin은(는) 얼마나 자주 업데이트를 확인해야 합니까?</string>
     <string name="updates_experimental_coming">향후 업데이트에서 더 많은 실험적 기능이 곧 제공될 예정입니다.</string>
     <string name="settings_interval_every_48_hours">48시간마다</string>
     <string name="settings_interval_every_72_hours">72시간마다</string>
@@ -826,7 +826,7 @@
     <string name="updates_enable_auto_check">자동 확인</string>
     <string name="updates_channel_title">업데이트 채널</string>
     <string name="updates_source_title">업데이트 소스</string>
-    <string name="updates_source_desc">OTA 업데이트에 사용해야 하는 릴리스 제품군 Rhythm을 선택합니다.</string>
+    <string name="updates_source_desc">OTA 업데이트에 사용해야 하는 릴리스 제품군 Oxytocin을 선택합니다.</string>
     <string name="updates_source_installed">설치된 빌드 일치</string>
     <string name="updates_source_installed_label">설치된 빌드</string>
     <string name="updates_source_github_label">GitHub 빌드</string>
@@ -949,11 +949,11 @@
     <string name="service_rhythm_guard_timers">Oxytocin 가드 타이머</string>
     <string name="service_rhythm_music">Oxytocin 음악</string>
     <string name="service_update_status_desc">백그라운드 업데이트 확인 상태 결과</string>
-    <string name="service_rhythm_pulse_desc">Rhythm의 친절한 청취 알림 및 팁</string>
+    <string name="service_rhythm_pulse_desc">Oxytocin의 친절한 청취 알림 및 팁</string>
     <string name="service_rhythm_guard_alerts_desc">Oxytocin 경비병의 안전 경고</string>
     <string name="service_rhythm_guard_timers_desc">Oxytocin 가드 브레이크 및 타임아웃 알림</string>
-    <string name="service_ready">Rhythm이(가) 준비되었습니다.</string>
-    <string name="service_init_failed">Rhythm을(를) 시작할 수 없습니다. 앱을 다시 열어주세요.</string>
+    <string name="service_ready">Oxytocin이(가) 준비되었습니다.</string>
+    <string name="service_init_failed">Oxytocin을(를) 시작할 수 없습니다. 앱을 다시 열어주세요.</string>
     <!-- Crash Activity -->
     <string name="crash_bug_report">버그 신고</string>
     <string name="crash_restart_app">앱 다시 시작</string>
@@ -1265,7 +1265,7 @@
     <string name="settings_discover_carousel_info">캐러셀에서 추천 앨범을 소개합니다.</string>
     <string name="settings_display_options">표시 옵션</string>
     <string name="settings_examples">예</string>
-    <string name="settings_multi_artist_parsing_info">활성화되면 Rhythm는 여러 아티스트가 포함된 아티스트 태그를 자동으로 분할합니다. 이는 yt-dlp 또는 \'/\'와 같은 구분 기호를 사용하여 아티스트를 구분하는 기타 도구로 다운로드한 노래에 유용합니다.\n\n백슬래시(\\)를 사용하여 구분 기호를 이스케이프할 수 있습니다.</string>
+    <string name="settings_multi_artist_parsing_info">활성화되면 Oxytocin는 여러 아티스트가 포함된 아티스트 태그를 자동으로 분할합니다. 이는 yt-dlp 또는 \'/\'와 같은 구분 기호를 사용하여 아티스트를 구분하는 기타 도구로 다운로드한 노래에 유용합니다.\n\n백슬래시(\\)를 사용하여 구분 기호를 이스케이프할 수 있습니다.</string>
     <!-- Format Strings with Placeholders -->
     <string name="settings_cache_size_2gb">2GB</string>
     <string name="settings_cache_size_64mb">64MB</string>
@@ -1404,7 +1404,7 @@
     <string name="streaming_service_setup_password">비밀번호</string>
     <string name="streaming_service_setup_password_hint">계정 비밀번호를 입력하세요</string>
     <string name="streaming_service_setup_remember_password">이 장치에 비밀번호를 기억하세요</string>
-    <string name="streaming_service_setup_remember_password_desc">자격 증명을 로컬에 저장하면 Rhythm이 나중에 자동으로 다시 연결할 수 있습니다.</string>
+    <string name="streaming_service_setup_remember_password_desc">자격 증명을 로컬에 저장하면 Oxytocin이 나중에 자동으로 다시 연결할 수 있습니다.</string>
     <string name="streaming_service_setup_connecting">연결 중…</string>
     <string name="streaming_service_setup_disconnecting">연결을 끊는 중…</string>
     <string name="streaming_service_setup_action_hint">이 서비스를 연결하려면 필수 필드를 입력하세요.</string>
@@ -1700,7 +1700,7 @@
     <string name="theme_font_imported">글꼴을 성공적으로 가져왔습니다.</string>
     <string name="theme_font_invalid">잘못된 글꼴 파일 형식</string>
     <string name="ui_apply">적용</string>
-    <string name="crashactivity_uh_oh_looks_like">어어! Rhythm이(가) 기분 나쁜 소식을 들은 것 같습니다!</string>
+    <string name="crashactivity_uh_oh_looks_like">어어! Oxytocin이(가) 기분 나쁜 소식을 들은 것 같습니다!</string>
     <string name="crashactivity_dont_fret_our_app">걱정하지 마세요! 우리 앱에는 약간의 \'죄송합니다\'가 있었습니다. 아래에 충돌 세부 정보를 공유해 주세요. 이는 개발자가 문제를 해결하라는 비밀 메시지와 같습니다! 그럼, 다시 한번 시도해 볼까요?</string>
     <string name="crashactivity_secret_crash_scrolls">비밀 크래시 스크롤</string>
     <string name="crashactivity_share">공유</string>
@@ -2063,7 +2063,7 @@
     <string name="lyrics_settings_disable_animations_desc">가사 보기에서 전환 및 애니메이션 비활성화</string>
     <string name="lyrics_settings_word_by_word_translation">자동 단어 동기화</string>
     <string name="lyrics_settings_word_by_word_translation_desc">기간을 비례적으로 분배하여 라인 동기화된 가사에 대한 단어 수준 타이밍을 자동 생성합니다.</string>
-    <string name="lyrics_settings_info_bullets">추가 동기화 세부정보:\n• 온라인 API는 고품질 동기화 가사 제공\n• Rhythm은 단어별 동기화 제공\n• LRCLib는 무료 라인별 동기화 제공</string>
+    <string name="lyrics_settings_info_bullets">추가 동기화 세부정보:\n• 온라인 API는 고품질 동기화 가사 제공\n• Oxytocin은 단어별 동기화 제공\n• LRCLib는 무료 라인별 동기화 제공</string>
     <!-- AutoEQ Preset Picker additions -->
     <string name="autoeqpresetpickerbottomsheet_search_presets">사전 설정 검색…</string>
     <string name="autoeqpresetpickerbottomsheet_disable">없음 / AutoEQ 비활성화</string>

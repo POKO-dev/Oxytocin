@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineStart
@@ -190,19 +191,19 @@ internal object OxytocinMotionBlurCache {
     fun directional(
         radiusXPx: Float,
         radiusYPx: Float,
-        tileMode: Shader.TileMode = Shader.TileMode.CLAMP,
+        decal: Boolean = false,
     ): ComposeRenderEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         val ax = abs(radiusXPx)
         val ay = abs(radiusYPx)
         if (max(ax, ay) < OxytocinMotionBlurPolicy.MIN_VISIBLE_BLUR_PX) return null
 
-        val isDecal = tileMode == Shader.TileMode.DECAL
+        val tileMode = if (decal) Shader.TileMode.DECAL else Shader.TileMode.CLAMP
         // Keep a dominant-axis quantized cache with a safe 0.5px minor axis (Skia-safe on Adreno/Mali).
         if (ax >= ay * 1.45f) {
             val step = OxytocinMotionBlurPolicy.quantizeBlurStep(ax, maxPx = 14f)
             if (step <= 0) return null
-            val cache = if (isDecal) decalDirX else clampDirX
+            val cache = if (decal) decalDirX else clampDirX
             synchronized(cache) {
                 cache[step]?.let { return it }
                 val rx = step * OxytocinMotionBlurPolicy.STEP_PX
@@ -214,7 +215,7 @@ internal object OxytocinMotionBlurCache {
         if (ay >= ax * 1.45f) {
             val step = OxytocinMotionBlurPolicy.quantizeBlurStep(ay, maxPx = 14f)
             if (step <= 0) return null
-            val cache = if (isDecal) decalDirY else clampDirY
+            val cache = if (decal) decalDirY else clampDirY
             synchronized(cache) {
                 cache[step]?.let { return it }
                 val ry = step * OxytocinMotionBlurPolicy.STEP_PX
@@ -224,7 +225,7 @@ internal object OxytocinMotionBlurCache {
             }
         }
         val iso = max(ax, ay)
-        return if (isDecal) isotropicDecal(iso) else isotropicClamp(iso)
+        return if (decal) isotropicDecal(iso) else isotropicClamp(iso)
     }
 }
 
@@ -411,6 +412,8 @@ fun Modifier.oxytocinPillPhysics(
     pressedScale: Float = 0.94f,
     glowColor: Color? = null,
     consumeDrag: Boolean = true,
+    pullTravel: Dp? = null,
+    deformation: Float = 1f,
 ): Modifier = composed {
     if (!enabled) return@composed this
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -421,6 +424,7 @@ fun Modifier.oxytocinPillPhysics(
     val palette = InfinityTokens.palette()
     val view = LocalView.current
     val engageElastomer = pillPhysics && !reducedMotion
+    val showReflection = !LocalOxytocinSuppressGlassReflections.current
 
     if (!engageElastomer) {
         val pressProgress by animateFloatAsState(
@@ -462,10 +466,10 @@ fun Modifier.oxytocinPillPhysics(
     this
         .onSizeChanged { pillSizePx.value = it }
         // IMPORTANT: pointerInput sits BEFORE graphicsLayer so ch.position stays in stationary parent coordinates.
-        .pointerInput(engageElastomer, consumeDrag) {
+        .pointerInput(engageElastomer, consumeDrag, pullTravel, deformation) {
             awaitPointerEventScope {
-                val wideTravelPx = 7.dp.toPx()
-                val compactTravelPx = 9.dp.toPx()
+                val wideTravelPx = (pullTravel ?: 7.dp).toPx()
+                val compactTravelPx = (pullTravel ?: 9.dp).toPx()
                 val softnessPx = 56.dp.toPx()
                 val slopPx = viewConfiguration.touchSlop * 0.65f
                 val dragPass = if (consumeDrag) PointerEventPass.Main else PointerEventPass.Initial
@@ -557,12 +561,13 @@ fun Modifier.oxytocinPillPhysics(
             val basePressY = if (isWidePill) -p * 0.068f else -p * 0.072f
             translationX = dragXAnim.value
             translationY = dragYAnim.value
-            scaleX = (1f + basePressX + stretchXAnim.value).coerceIn(0.88f, 1.16f)
-            scaleY = (1f + basePressY + stretchYAnim.value).coerceIn(0.86f, 1.16f)
+            scaleX = (1f + (basePressX + stretchXAnim.value) * deformation).coerceIn(0.88f, 1.16f)
+            scaleY = (1f + (basePressY + stretchYAnim.value) * deformation).coerceIn(0.86f, 1.16f)
             rotationZ = 0f
         }
         .drawWithContent {
             drawContent()
+            if (!showReflection) return@drawWithContent
             val refTravelPx = (if (size.width > size.height * 1.35f) 7.dp else 9.dp).toPx().coerceAtLeast(1f)
             val dragPull = (hypot(dragXAnim.value, dragYAnim.value) / refTravelPx).coerceIn(0f, 1f)
             val bloom = maxOf(pressAnim.value, dragPull).coerceIn(0f, 1f)

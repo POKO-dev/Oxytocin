@@ -7,6 +7,7 @@
 
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinDropdownMenu
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityTokens
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.SongOverflowBottomSheet
 import chromahub.rhythm.app.shared.presentation.infinity.InfinityPillButton
@@ -33,7 +34,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -92,7 +92,6 @@ import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveShap
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShapeFor
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSongMenuContent
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuContent
-import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuElevation
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortMenuShape
 import chromahub.rhythm.app.shared.presentation.components.common.RhythmSortOption
 import chromahub.rhythm.app.shared.presentation.components.common.HeaderAction
@@ -1455,22 +1454,14 @@ private fun ArtistSongItem(
                         )
                     }
 
-                    val menuHdr = chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig.current
-                    val menuRim = run {
-                        val base = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-                        if (menuHdr.uiHdrActive) base.toOxytocinHdrRole(chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole.SPECULAR_SHEEN, menuHdr) else base
-                    }
-                    DropdownMenu(
+                    OxytocinDropdownMenu(
                         expanded = showDropdown,
                         onDismissRequest = {
                             HapticUtils.performHapticFeedback(context, haptics, HapticType.HEAVY)
                             showDropdown = false
                         },
-                        containerColor = palette.fallbackSheet,
-                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .widthIn(min = 220.dp)
-                            .border(0.75.dp, menuRim, RoundedCornerShape(24.dp))
                             .padding(4.dp),
                         shape = RoundedCornerShape(24.dp)
                     ) {

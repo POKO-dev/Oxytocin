@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -66,6 +67,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
@@ -81,12 +83,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -115,8 +119,9 @@ import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinHdrConfig
 import chromahub.rhythm.app.shared.presentation.infinity.LocalOxytocinReducedMotion
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrRole
 import chromahub.rhythm.app.shared.presentation.infinity.hdrTransparent
-import chromahub.rhythm.app.shared.presentation.infinity.toOxytocinHdrRole
+import chromahub.rhythm.app.shared.presentation.infinity.OxytocinHdrConfig
 import java.text.BreakIterator
+import java.text.Bidi
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -124,6 +129,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 // =====================================================================
@@ -211,13 +217,37 @@ internal fun TextStyle.withLetterMotionFeatures(letterMotion: Boolean): TextStyl
 // LyricsGlowLine (Port of Mochy LyricsGlowLine.kt + Real HDR)
 // =====================================================================
 
+internal class LyricsHdrTuning(config: OxytocinHdrConfig) {
+    val enabled = config.uiHdrActive && config.hdrLyricsAndBadges
+    private val glyphExposure = if (enabled) config.linearExposureFor(OxytocinHdrRole.LYRIC_ACTIVE) else 1f
+    val haloExposure = if (enabled) config.linearExposureFor(OxytocinHdrRole.LYRIC_GLOW) else 1f
+    val bloomScale = if (enabled) 0.8f * config.glowIntensity.coerceIn(0f, 1f) else 1f
+
+    val diffuseWhite = if (enabled) linearWhite(1f) else Color.White
+    val secondaryWhite = if (enabled) linearWhite(1f + (glyphExposure - 1f) * 0.18f) else Color.White
+    val haloColor = if (enabled) linearWhite(haloExposure) else Color.White
+
+    // Keep the original radius; roll off super-white light before it spreads across other lines.
+    fun glyph(blurPx: Float = 0f): Color =
+        if (enabled) linearWhite(1f + (glyphExposure - 1f) / (1f + blurPx * 0.38f)) else Color.White
+
+    private fun linearWhite(exposure: Float): Color =
+        Color(exposure, exposure, exposure, colorSpace = ColorSpaces.LinearExtendedSrgb)
+}
+
+@Composable
+private fun rememberLyricsHdrTuning(): LyricsHdrTuning {
+    val hdr = LocalOxytocinHdrConfig.current
+    return remember(hdr) { LyricsHdrTuning(hdr) }
+}
+
 @Composable
 internal fun OxytocinLyricsGlowLine(
     entry: OxytocinLyricEntry,
     state: LyricsLineState,
     blurStage: Int,
     positionProvider: () -> Long,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     textSizeMultiplier: Float = 1f,
     showTranslation: Boolean = true,
@@ -227,26 +257,19 @@ internal fun OxytocinLyricsGlowLine(
     suppressEffectsProvider: () -> Boolean = { false },
     holdSharpProvider: () -> Boolean = { false },
     onLongClick: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
-    val hdr = LocalOxytocinHdrConfig.current
+    val hdrTuning = rememberLyricsHdrTuning()
     val reducedMotion = LocalOxytocinReducedMotion.current
-    val lyricsHdrOn = hdr.uiHdrActive && hdr.hdrLyricsAndBadges
-    val activeHighlightColor = remember(hdr, lyricsHdrOn) {
-        if (lyricsHdrOn) Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr) else Color.White
-    }
-    val bloomHdrGain = remember(hdr, lyricsHdrOn) {
-        if (lyricsHdrOn) {
-            (0.76f * (hdr.linearExposureFor(OxytocinHdrRole.LYRIC_GLOW) /
-                hdr.linearExposureFor(OxytocinHdrRole.LYRIC_ACTIVE).coerceAtLeast(1f)))
-                .coerceIn(0.75f, 1.02f)
-        } else 1f
-    }
+    val activeHighlightColor = hdrTuning.glyph()
+    val bloomHdrGain = hdrTuning.bloomScale
 
     val mult = textSizeMultiplier.coerceIn(0.82f, 1.28f)
-    val fontSize = (BASE_LYRIC_FONT_SP * mult).sp
-    val lineHeight = (BASE_LYRIC_LINE_HEIGHT_SP * mult).sp
-    val backingFontSize = (BASE_LYRIC_FONT_SP * BACKING_FONT_RATIO * mult).sp
-    val backingLineHeight = (BASE_LYRIC_LINE_HEIGHT_SP * BACKING_LINE_HEIGHT_RATIO * mult).sp
+    val fontSize = if (compact) 17.sp else (BASE_LYRIC_FONT_SP * mult).sp
+    val lineHeight = if (compact) 22.sp else (BASE_LYRIC_LINE_HEIGHT_SP * mult).sp
+    val maxLines = if (compact) 2 else Int.MAX_VALUE
+    val backingFontSize = fontSize * BACKING_FONT_RATIO
+    val backingLineHeight = lineHeight * BACKING_LINE_HEIGHT_RATIO
 
     val wordMotion = !reducedMotion
     val targetAlpha = restingAlphaOf(state)
@@ -275,17 +298,32 @@ internal fun OxytocinLyricsGlowLine(
         spec = tween(durationMillis = 340),
     )
 
+    val blurRadius = {
+        if (suppressEffectsProvider() || holdSharpProvider() || reducedMotion) 0f else blurRadiusState.value
+    }
     val baseColor = LocalContentColor.current
-    val targetLineColor = if (state == LyricsLineState.ACTIVE) activeHighlightColor else baseColor
+    val targetLineColor = if (state == LyricsLineState.ACTIVE) activeHighlightColor
+        else if (hdrTuning.enabled) hdrTuning.diffuseWhite else baseColor
     val lineColor = animateHdrColorOnChange(
         target = targetLineColor,
         spec = tween(durationMillis = 520),
     )
-    val textColor = remember(lineColor) { ColorProducer { lineColor.value } }
+    val textColor = ColorProducer {
+        val radius = blurRadius()
+        if (hdrTuning.enabled && state == LyricsLineState.ACTIVE && radius > 0f) hdrTuning.glyph(radius)
+        else lineColor.value
+    }
+    val highlight = ColorProducer { hdrTuning.glyph(blurRadius()) }
     val unsungAlpha = if (blend != null) TINTED_UNSUNG_ALPHA else ACTIVE_UNSUNG_ALPHA
-    val unsungColor = remember(lineColor, unsungAlpha) { ColorProducer { lineColor.value.copy(alpha = unsungAlpha) } }
-    val subLineColor = remember(lineColor) { ColorProducer { lineColor.value.copy(alpha = 0.62f) } }
-    val translationColor = remember(lineColor) { ColorProducer { lineColor.value.copy(alpha = 0.56f) } }
+    val unsungColor = ColorProducer {
+        (if (hdrTuning.enabled) hdrTuning.diffuseWhite else lineColor.value).copy(alpha = unsungAlpha)
+    }
+    val subLineColor = ColorProducer {
+        (if (hdrTuning.enabled) hdrTuning.secondaryWhite else lineColor.value).copy(alpha = 0.62f)
+    }
+    val translationColor = ColorProducer {
+        (if (hdrTuning.enabled) hdrTuning.secondaryWhite else lineColor.value).copy(alpha = 0.56f)
+    }
 
     val onLeft = (alignment == LyricsAlignment.START) != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     val textAlign = when (alignment) {
@@ -299,6 +337,7 @@ internal fun OxytocinLyricsGlowLine(
     }
 
     val insets = lyricsLineInsets(alignment)
+    val frameInsets = if (compact) 2.dp else insets.top
     val parts = remember(entry.text, entry.words, entry.syllables) {
         splitBackingVocal(entry.text, entry.syllables ?: entry.words)
     }
@@ -322,13 +361,16 @@ internal fun OxytocinLyricsGlowLine(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = insets.start,
-                end = insets.end,
-                top = insets.top,
-                bottom = insets.top,
+                start = if (compact) 0.dp else insets.start,
+                end = if (compact) 0.dp else insets.end,
+                top = frameInsets,
+                bottom = frameInsets,
             )
             .graphicsLayer {
-                if (blend == null) this.alpha = alphaState.value
+                if (blend == null) {
+                    this.alpha = alphaState.value
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
                 val s = scaleState.value
                 scaleX = s
                 scaleY = s
@@ -342,11 +384,7 @@ internal fun OxytocinLyricsGlowLine(
                     pivotFractionY = 0.5f,
                 )
                 if (blend == null) {
-                    renderEffect = if (suppressEffectsProvider() || holdSharpProvider() || reducedMotion) {
-                        null
-                    } else {
-                        mochyBlurEffectForRadius(blurRadiusState.value)
-                    }
+                    renderEffect = mochyBlurEffectForRadius(blurRadius())
                 }
             }
             .then(
@@ -367,13 +405,7 @@ internal fun OxytocinLyricsGlowLine(
                                 else -> 1f + (SWEEP_SOFT_BOOST - 1f) * waveAmplitudeState.value
                             }
                         },
-                        blur = {
-                            if (suppressEffectsProvider() || holdSharpProvider() || reducedMotion) {
-                                null
-                            } else {
-                                mochyBlurEffectForRadius(blurRadiusState.value)
-                            }
-                        },
+                        blur = { mochyBlurEffectForRadius(blurRadius()) },
                         moving = {
                             scaleState.value
                             dropState.value
@@ -387,22 +419,24 @@ internal fun OxytocinLyricsGlowLine(
             ),
     ) {
         Box {
-            Spacer(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(LyricsTapShape)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-            )
+            if (onClick != null) {
+                Spacer(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(LyricsTapShape)
+                        .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                )
+            }
             Column(
                 horizontalAlignment = columnAlign,
                 modifier = Modifier
-                    .padding(horizontal = LyricsTapPadH, vertical = LyricsTapPadV)
+                    .padding(horizontal = LyricsTapPadH, vertical = if (compact) 0.dp else LyricsTapPadV)
                     .then(steadyWrap.modifier),
             ) {
                 val karaokeWords = words
                 if (karaokeActive && !karaokeWords.isNullOrEmpty()) {
                     KaraokeSweepText(
-                        text = leadText,
+                        text = steadyWrap.text,
                         words = karaokeWords,
                         positionProvider = positionProvider,
                         waveAmplitudeProvider = { if (!reducedMotion && !suppressEffectsProvider()) waveAmplitudeState.value else 0f },
@@ -410,10 +444,12 @@ internal fun OxytocinLyricsGlowLine(
                         wordMotion = wordMotion,
                         fontWeight = LyricsSungWeight,
                         baseColor = unsungColor,
-                        highlightColor = activeHighlightColor,
+                        highlightColor = highlight,
                         fontSize = fontSize,
                         lineHeight = lineHeight,
                         bloomHdrGain = bloomHdrGain,
+                        maxLines = maxLines,
+                        followWrappedLines = compact,
                         textAlign = textAlign,
                     )
                 } else if (leadText.isNotEmpty()) {
@@ -424,6 +460,7 @@ internal fun OxytocinLyricsGlowLine(
                         ),
                         color = textColor,
                         overflow = TextOverflow.Clip,
+                        maxLines = maxLines,
                     )
                 }
 
@@ -432,7 +469,7 @@ internal fun OxytocinLyricsGlowLine(
                     BackingVocalLine(
                         text = backingText,
                         color = textColor,
-                        highlightColor = activeHighlightColor,
+                        highlightColor = highlight,
                         slide = leadText.isNotEmpty(),
                         words = parts.backingWords,
                         positionProvider = positionProvider,
@@ -454,7 +491,7 @@ internal fun OxytocinLyricsGlowLine(
                     BackingVocalLine(
                         text = bgEntry.text,
                         color = textColor,
-                        highlightColor = activeHighlightColor,
+                        highlightColor = highlight,
                         slide = leadText.isNotEmpty(),
                         words = bgWords,
                         positionProvider = positionProvider,
@@ -526,7 +563,7 @@ private fun FadingSubText(
 private fun BackingVocalLine(
     text: String,
     color: ColorProducer,
-    highlightColor: Color,
+    highlightColor: ColorProducer,
     slide: Boolean,
     words: List<OxytocinWordTimestamp>?,
     positionProvider: () -> Long,
@@ -541,13 +578,14 @@ private fun BackingVocalLine(
     riseAmplitudeProvider: () -> Float,
 ) {
     val expand = rememberBackingExpand(words, positionProvider, expandProvider)
+    val visibleFraction = if (slide) expand else { { 1f } }
     val visible by remember(expand) { derivedStateOf { expand() > 0.01f } }
     val useSweep = !words.isNullOrEmpty() && (sweep || visible)
 
     Box(
         modifier = Modifier
             .drawWithContent {
-                val e = expand()
+                val e = visibleFraction()
                 if (e >= 1f) {
                     drawContent()
                 } else {
@@ -562,7 +600,7 @@ private fun BackingVocalLine(
             }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
-                val e = expand().coerceIn(0f, 1f)
+                val e = visibleFraction().coerceIn(0f, 1f)
                 val height = (placeable.height * e).roundToInt()
                 layout(placeable.width, height) {
                     placeable.place(0, if (slide) height - placeable.height else 0)
@@ -705,6 +743,8 @@ uniform float bloomR;
 uniform float bloomLag;
 uniform float bloomSpan;
 uniform float highQuality;
+uniform float hdrGlyphProtection;
+uniform float haloExposure;
 
 half4 sampleIn(float2 p) {
     if (p.x < 0.0 || p.y < 0.0 || p.x > layerSize.x || p.y > layerSize.y) return half4(0.0);
@@ -718,6 +758,11 @@ half4 main(float2 coord) {
     float onPrev = (hasPrev < 0.5 || coord.y < prevTop || coord.y > prevBottom) ? 0.0 : 1.0;
     float onLine = max(onCur, onPrev);
     if (onLine <= 0.0) return c;
+    float haloRoom = 1.0;
+    if (hdrGlyphProtection > 0.5) {
+        haloRoom = 1.0 - clamp(float(c.a), 0.0, 1.0);
+        if (haloRoom <= 0.001) return c;
+    }
 
     float dxCur  = (coord.x - headX) * flowDir;
     float dxPrev = -((prevEnd - coord.x) + (headX - lineStart)) * flowDir;
@@ -741,12 +786,25 @@ half4 main(float2 coord) {
            + sampleIn(coord - float2(0.0, bloomR));
         weight = 0.125;
     }
-    return c + b * (bloom * bbell * weight);
+    half4 halo = b * (bloom * bbell * weight);
+    if (hdrGlyphProtection > 0.5) {
+        // Use coverage taps for the neutral halo and composite the edge in linear light.
+        float sourceAlpha = clamp(float(c.a), 0.0, 1.0);
+        float haloAlpha = min(float(halo.a), 1.0) * haloRoom;
+        float outAlpha = sourceAlpha + haloAlpha;
+        if (outAlpha < 0.001) return c;
+        float3 ink = toLinearSrgb(float3(c.rgb) / max(sourceAlpha, 0.001));
+        float3 linear = (ink * sourceAlpha + float3(haloExposure * haloAlpha)) / outAlpha;
+        return half4(half3(fromLinearSrgb(linear) * outAlpha), half(outAlpha));
+    }
+    return c + halo;
 }
 """
 
 internal val sharedBloomShader: Any? by lazy {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createAgslShader(BLOOM_AGSL) else null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        runCatching { createAgslShader(BLOOM_AGSL) }.getOrNull()
+    } else null
 }
 
 private val KaraokeEdgeFadePaint = android.graphics.Paint().apply {
@@ -771,7 +829,7 @@ internal fun KaraokeSweepText(
     positionProvider: () -> Long,
     waveAmplitudeProvider: () -> Float,
     baseColor: ColorProducer,
-    highlightColor: Color,
+    highlightColor: ColorProducer,
     fontSize: TextUnit = BASE_LYRIC_FONT_SP.sp,
     lineHeight: TextUnit = BASE_LYRIC_LINE_HEIGHT_SP.sp,
     bloomHdrGain: Float = 1f,
@@ -782,15 +840,59 @@ internal fun KaraokeSweepText(
     motionScale: Float = 1f,
     probe: SweepProbe? = null,
     fontWeight: FontWeight = FontWeight.Bold,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    followWrappedLines: Boolean = false,
 ) {
     val head = rememberKaraokeHead(text, words, positionProvider, wordMotion)
-    val style = MaterialTheme.typography.headlineSmall.copy(
+    val typography = MaterialTheme.typography.headlineSmall
+    val style = typography.copy(
         fontSize = fontSize,
         lineHeight = lineHeight,
-        letterSpacing = if (singleLine) (-0.1).sp else TextUnit.Unspecified,
+        letterSpacing = if (singleLine) (-0.1).sp else typography.letterSpacing,
     ).withLetterMotionFeatures(wordMotion)
 
     val layoutHolder = remember(text) { arrayOfNulls<TextLayoutResult>(1) }
+    val mixedDirections = remember(text) { arrayOfNulls<BooleanArray>(1) }
+    val clusters = remember(text) {
+        if (!Bidi.requiresBidi(text.toCharArray(), 0, text.length)) IntArray(0)
+        else {
+            val iterator = BreakIterator.getCharacterInstance().apply { setText(text) }
+            buildList {
+                var boundary = iterator.first()
+                while (boundary != BreakIterator.DONE) {
+                    add(boundary)
+                    boundary = iterator.next()
+                }
+            }.toIntArray()
+        }
+    }
+    val textLines = if (followWrappedLines) Int.MAX_VALUE else maxLines
+    val viewport = if (!followWrappedLines) Modifier else Modifier
+        .drawWithContent {
+            if ((layoutHolder[0]?.lineCount ?: 0) > maxLines) {
+                val bleed = MotionBleed.toPx()
+                clipRect(left = -bleed, right = size.width + bleed, top = -2f, bottom = size.height + 2f) {
+                    this@drawWithContent.drawContent()
+                }
+            } else drawContent()
+        }
+        .layout { measurable, constraints ->
+            val full = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+            val textLayout = layoutHolder[0]
+            val height = if (textLayout != null && textLayout.lineCount > maxLines) {
+                textLayout.getLineBottom(maxLines - 1).roundToInt()
+            } else full.height
+            val windowHeight = height.coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(full.width, windowHeight) {
+                val scroll = if (textLayout != null && textLayout.lineCount > maxLines) {
+                    val offset = head.offset.floatValue.toInt().coerceIn(0, text.lastIndex.coerceAtLeast(0))
+                    val row = textLayout.getLineForOffset(offset)
+                    val first = (row - maxLines + 1).coerceAtLeast(0)
+                    textLayout.getLineTop(first).roundToInt().coerceIn(0, (full.height - windowHeight).coerceAtLeast(0))
+                } else 0
+                full.place(0, -scroll)
+            }
+        }
     val reached by remember(head) { derivedStateOf { head.offset.floatValue > 0f } }
 
     val effect = rememberBloomModifier(
@@ -802,20 +904,21 @@ internal fun KaraokeSweepText(
         highBloom = true,
         pixelScale = motionScale,
     )
+    val hdrTuning = rememberLyricsHdrTuning()
     val fakeGlow = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
     val motion = if (wordMotion) {
         rememberWordMotionModifier(
             layoutHolder = layoutHolder,
             head = head,
             riseAmplitudeProvider = riseAmplitudeProvider,
-            fakeGlowProvider = { if (fakeGlow) waveAmplitudeProvider() else 0f },
+            fakeGlowProvider = { if (fakeGlow) waveAmplitudeProvider() * hdrTuning.bloomScale else 0f },
+            fakeGlowTint = hdrTuning.haloColor,
             motionScale = motionScale,
         )
     } else Modifier
 
     Box(
-        modifier = Modifier
-            .layerBleed(MotionBleed)
+        modifier = viewport.layerBleed(MotionBleed)
             .then(effect)
             .padding(MotionBleed)
             .then(motion),
@@ -826,9 +929,13 @@ internal fun KaraokeSweepText(
             color = baseColor,
             overflow = TextOverflow.Clip,
             softWrap = !singleLine,
-            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+            maxLines = textLines,
             onTextLayout = {
                 layoutHolder[0] = it
+                mixedDirections[0] = if (clusters.isEmpty()) null else BooleanArray(it.lineCount) { line ->
+                    val visualLine = text.substring(it.getLineStart(line), it.getLineEnd(line))
+                    Bidi(visualLine, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).isMixed
+                }
                 probe?.textWidth = it.size.width.toFloat()
             },
         )
@@ -837,10 +944,10 @@ internal fun KaraokeSweepText(
             BasicText(
                 text = text,
                 style = style.copy(fontWeight = fontWeight, textAlign = textAlign),
-                color = { highlightColor },
+                color = highlightColor,
                 overflow = TextOverflow.Clip,
                 softWrap = !singleLine,
-                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                maxLines = textLines,
                 modifier = Modifier
                     .layerBleed(MotionBleed)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -849,10 +956,10 @@ internal fun KaraokeSweepText(
                         val layout = layoutHolder[0] ?: return@drawWithContent
                         val h = head.offset.floatValue
                         if (h <= 0f) return@drawWithContent
-                        val len = text.length
+                        val lastLine = layout.lineCount - 1
+                        val len = layout.getLineEnd(lastLine).coerceAtMost(text.length)
                         if (len == 0) return@drawWithContent
                         val reach = MotionBleed.toPx()
-                        val lastLine = layout.lineCount - 1
                         fun topOf(line: Int) = if (line == 0) layout.getLineTop(line) - reach else layout.rowEdge(line - 1)
                         fun bottomOf(line: Int) =
                             if (line == lastLine) layout.getLineBottom(line) + reach else layout.rowEdge(line)
@@ -885,6 +992,37 @@ internal fun KaraokeSweepText(
                                 right = size.width + reach,
                                 bottom = bottomOf(headLine - 1),
                             ) { this@drawWithContent.drawContent() }
+                        }
+                        if (headOffset < len && mixedDirections[0]?.getOrNull(headLine) == true) {
+                            val clusterIndex = clusters.binarySearch(headOffset).let { result ->
+                                if (result >= 0) result else -result - 2
+                            }.coerceIn(0, clusters.lastIndex - 1)
+                            val lineStart = layout.getLineStart(headLine)
+                            val clusterStart = clusters[clusterIndex].coerceAtLeast(lineStart)
+                            val clusterEnd = clusters[clusterIndex + 1].coerceAtMost(layout.getLineEnd(headLine))
+                            if (clusterStart > lineStart) {
+                                clipPath(layout.getPathForRange(lineStart, clusterStart)) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
+                            if (clusterEnd > clusterStart) {
+                                val bounds = layout.getPathForRange(clusterStart, clusterEnd).getBounds()
+                                val fraction = ((h - clusterStart) / (clusterEnd - clusterStart)).coerceIn(0f, 1f)
+                                val runRtl = layout.getBidiRunDirection(clusterStart) == ResolvedTextDirection.Rtl
+                                val partialWidth = bounds.width * fraction
+                                probe?.headX = if (runRtl) bounds.right - partialWidth else bounds.left + partialWidth
+                                clipRect(
+                                    left = if (runRtl) bounds.right - partialWidth else bounds.left,
+                                    top = lineTop,
+                                    right = if (runRtl) bounds.right else bounds.left + partialWidth,
+                                    bottom = lineBottom,
+                                ) {
+                                    clipPath(layout.getPathForRange(clusterStart, clusterEnd)) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                }
+                            }
+                            return@drawWithContent
                         }
                         var headLeft = layout.getLineLeft(headLine) - reach
                         var headRight = layout.getLineRight(headLine) + reach
@@ -947,7 +1085,12 @@ internal fun TextLayoutResult.isRtlLine(line: Int): Boolean =
 internal fun TextLayoutResult.sweepHeadX(h: Float, headOffset: Int, headLine: Int, len: Int, rtl: Boolean): Float {
     if (headOffset >= len) return if (rtl) getLineLeft(headLine) else getLineRight(headLine)
     val x0 = getHorizontalPosition(headOffset, true)
-    val x1 = getHorizontalPosition((headOffset + 1).coerceAtMost(len), true)
+    val nextOffset = (headOffset + 1).coerceAtMost(len)
+    val x1 = if (headLine < lineCount - 1 && nextOffset >= getLineEnd(headLine)) {
+        lineEndX(headLine, rtl)
+    } else {
+        getHorizontalPosition(nextOffset, true)
+    }
     val forward = if (rtl) x1 <= x0 else x1 >= x0
     return if (forward) x0 + (x1 - x0) * (h - headOffset) else x0
 }
@@ -968,7 +1111,9 @@ internal fun rememberBloomModifier(
     pixelScale: Float = 1f,
 ): Modifier {
     val shader = sharedBloomShader ?: return Modifier
-    val cache = remember(highBloom, pixelScale) { WaveEffectCache() }
+    val hdrTuning = rememberLyricsHdrTuning()
+    val protectHdrGlyph = hdrTuning.enabled
+    val cache = remember(highBloom, pixelScale, hdrTuning) { WaveEffectCache() }
     return Modifier.graphicsLayer {
         val layout = layoutHolder[0]
         val amp = amplitudeProvider().coerceIn(0f, 1f)
@@ -992,29 +1137,34 @@ internal fun rememberBloomModifier(
             BASE_LYRIC_FONT_SP.sp.toPx() * 0.5f
         }
         val o = bleed.roundToPx().toFloat()
-        shader.setAgslUniform("layerSize", size.width, size.height)
-        shader.setAgslUniform("headX", headX + o)
-        shader.setAgslUniform("lineTop", layout.getLineTop(headLine) + o)
-        shader.setAgslUniform("lineBottom", layout.getLineBottom(headLine) + o)
-        shader.setAgslUniform("lineStart", layout.lineStartX(headLine, rtl) + o)
-        shader.setAgslUniform("flowDir", if (rtl) -1f else 1f)
-        shader.setAgslUniform("bloom", bloom)
-        shader.setAgslUniform("bloomR", BLOOM_RADIUS_PX * pixelScale)
-        shader.setAgslUniform("bloomLag", charWidth * BLOOM_LAG_CHARS)
-        shader.setAgslUniform("bloomSpan", charWidth * BLOOM_SPAN_CHARS)
-        shader.setAgslUniform("highQuality", if (highBloom) 1f else 0f)
-        if (headLine > 0) {
-            shader.setAgslUniform("hasPrev", 1f)
-            shader.setAgslUniform("prevTop", layout.getLineTop(headLine - 1) + o)
-            shader.setAgslUniform("prevBottom", layout.getLineBottom(headLine - 1) + o)
-            shader.setAgslUniform("prevEnd", layout.lineEndX(headLine - 1, rtl) + o)
-        } else {
-            shader.setAgslUniform("hasPrev", 0f)
-            shader.setAgslUniform("prevTop", 0f)
-            shader.setAgslUniform("prevBottom", 0f)
-            shader.setAgslUniform("prevEnd", 0f)
+        renderEffect = cache.effectFor(
+            shader, headX, amp * hdrBloomScale, glow, headLine, size.width, size.height, layout = layout,
+        ) {
+            shader.setAgslUniform("layerSize", size.width, size.height)
+            shader.setAgslUniform("headX", headX + o)
+            shader.setAgslUniform("lineTop", layout.getLineTop(headLine) + o)
+            shader.setAgslUniform("lineBottom", layout.getLineBottom(headLine) + o)
+            shader.setAgslUniform("lineStart", layout.lineStartX(headLine, rtl) + o)
+            shader.setAgslUniform("flowDir", if (rtl) -1f else 1f)
+            shader.setAgslUniform("bloom", bloom)
+            shader.setAgslUniform("bloomR", BLOOM_RADIUS_PX * pixelScale)
+            shader.setAgslUniform("bloomLag", charWidth * BLOOM_LAG_CHARS)
+            shader.setAgslUniform("bloomSpan", charWidth * BLOOM_SPAN_CHARS)
+            shader.setAgslUniform("highQuality", if (highBloom) 1f else 0f)
+            shader.setAgslUniform("hdrGlyphProtection", if (protectHdrGlyph) 1f else 0f)
+            shader.setAgslUniform("haloExposure", hdrTuning.haloExposure)
+            if (headLine > 0) {
+                shader.setAgslUniform("hasPrev", 1f)
+                shader.setAgslUniform("prevTop", layout.getLineTop(headLine - 1) + o)
+                shader.setAgslUniform("prevBottom", layout.getLineBottom(headLine - 1) + o)
+                shader.setAgslUniform("prevEnd", layout.lineEndX(headLine - 1, rtl) + o)
+            } else {
+                shader.setAgslUniform("hasPrev", 0f)
+                shader.setAgslUniform("prevTop", 0f)
+                shader.setAgslUniform("prevBottom", 0f)
+                shader.setAgslUniform("prevEnd", 0f)
+            }
         }
-        renderEffect = cache.effectFor(shader, headX, amp * hdrBloomScale, glow, headLine, size.width, size.height)
     }
 }
 
@@ -1044,7 +1194,9 @@ internal fun Modifier.sweepBloom(
     head: Density.() -> SweepHeadGeometry?,
 ): Modifier {
     val shader = sharedBloomShader ?: return this
-    val cache = remember { WaveEffectCache() }
+    val hdrTuning = rememberLyricsHdrTuning()
+    val protectHdrGlyph = hdrTuning.enabled
+    val cache = remember(highBloom, hdrTuning) { WaveEffectCache() }
     return graphicsLayer {
         val at = head()
         val bloom = if (at == null) 0f else BLOOM_STRENGTH * hdrBloomScale * at.glow.coerceIn(0f, 1f)
@@ -1052,22 +1204,29 @@ internal fun Modifier.sweepBloom(
             renderEffect = null
             return@graphicsLayer
         }
-        shader.setAgslUniform("layerSize", size.width, size.height)
-        shader.setAgslUniform("headX", at.headX)
-        shader.setAgslUniform("lineTop", at.lineTop)
-        shader.setAgslUniform("lineBottom", at.lineBottom)
-        shader.setAgslUniform("lineStart", at.lineStart)
-        shader.setAgslUniform("flowDir", 1f)
-        shader.setAgslUniform("bloom", bloom)
-        shader.setAgslUniform("bloomR", BLOOM_RADIUS_PX)
-        shader.setAgslUniform("bloomLag", at.charWidth * BLOOM_LAG_CHARS)
-        shader.setAgslUniform("bloomSpan", at.charWidth * BLOOM_SPAN_CHARS)
-        shader.setAgslUniform("highQuality", if (highBloom) 1f else 0f)
-        shader.setAgslUniform("hasPrev", 0f)
-        shader.setAgslUniform("prevTop", 0f)
-        shader.setAgslUniform("prevBottom", 0f)
-        shader.setAgslUniform("prevEnd", 0f)
-        renderEffect = cache.effectFor(shader, at.headX, hdrBloomScale, at.glow, 0, size.width, size.height)
+        val geometry = 31 * (31 * (31 * at.lineTop.toBits() + at.lineBottom.toBits()) +
+            at.lineStart.toBits()) + at.charWidth.toBits()
+        renderEffect = cache.effectFor(
+            shader, at.headX, hdrBloomScale, at.glow, 0, size.width, size.height, geometry = geometry,
+        ) {
+            shader.setAgslUniform("layerSize", size.width, size.height)
+            shader.setAgslUniform("headX", at.headX)
+            shader.setAgslUniform("lineTop", at.lineTop)
+            shader.setAgslUniform("lineBottom", at.lineBottom)
+            shader.setAgslUniform("lineStart", at.lineStart)
+            shader.setAgslUniform("flowDir", 1f)
+            shader.setAgslUniform("bloom", bloom)
+            shader.setAgslUniform("bloomR", BLOOM_RADIUS_PX)
+            shader.setAgslUniform("bloomLag", at.charWidth * BLOOM_LAG_CHARS)
+            shader.setAgslUniform("bloomSpan", at.charWidth * BLOOM_SPAN_CHARS)
+            shader.setAgslUniform("highQuality", if (highBloom) 1f else 0f)
+            shader.setAgslUniform("hdrGlyphProtection", if (protectHdrGlyph) 1f else 0f)
+            shader.setAgslUniform("haloExposure", hdrTuning.haloExposure)
+            shader.setAgslUniform("hasPrev", 0f)
+            shader.setAgslUniform("prevTop", 0f)
+            shader.setAgslUniform("prevBottom", 0f)
+            shader.setAgslUniform("prevEnd", 0f)
+        }
     }
 }
 
@@ -1081,10 +1240,12 @@ private class WaveEffectCache {
     private var lastLine = Int.MIN_VALUE
     private var lastWidth = Int.MIN_VALUE
     private var lastHeight = Int.MIN_VALUE
+    private var lastLayout: TextLayoutResult? = null
+    private var lastGeometry = 0
     private var effect: RenderEffect? = null
 
     @Suppress("NewApi")
-    fun effectFor(
+    inline fun effectFor(
         shader: Any,
         headX: Float,
         amplitude: Float,
@@ -1092,6 +1253,9 @@ private class WaveEffectCache {
         headLine: Int,
         width: Float,
         height: Float,
+        layout: TextLayoutResult? = null,
+        geometry: Int = 0,
+        updateUniforms: () -> Unit,
     ): RenderEffect {
         val h = (headX / WAVE_HEAD_STEP_PX).roundToInt()
         val a = (amplitude / WAVE_AMP_STEP).roundToInt()
@@ -1100,8 +1264,11 @@ private class WaveEffectCache {
         val ht = height.roundToInt()
         val cached = effect
         if (cached != null && h == lastHead && a == lastAmp && g == lastGlow && headLine == lastLine &&
-            w == lastWidth && ht == lastHeight
+            w == lastWidth && ht == lastHeight && layout === lastLayout && geometry == lastGeometry
         ) return cached
+        updateUniforms()
+        lastLayout = layout
+        lastGeometry = geometry
         lastWidth = w
         lastHeight = ht
         lastHead = h
@@ -1257,7 +1424,6 @@ private fun dampedStep(
     return true
 }
 
-private const val NO_GAP_SEC = 0.03
 private const val FAST_SEC_PER_CHAR = 0.1f
 private const val SLOW_SEC_PER_CHAR = 0.34f
 private const val SYLLABLE_GLYPH_WEIGHT = 3
@@ -1298,13 +1464,14 @@ private fun rememberKaraokeHead(
     positionProvider: () -> Long,
     wordMotion: Boolean,
 ): KaraokeHead {
-    val timed = remember(text, words) { karaokeTimedRanges(text, words) }
+    val useMochyTiming = (positionProvider as? OxytocinPlaybackClock)?.useMochyTiming == true
+    val timed = remember(text, words, useMochyTiming) { karaokeTimedRanges(text, words, useMochyTiming) }
     val head = remember(text, words) {
         val (starts, ends) = visualWords(text)
         KaraokeHead(starts, ends, motionCells(text, starts, ends))
     }
 
-    LaunchedEffect(text, timed, positionProvider, wordMotion) {
+    LaunchedEffect(text, timed, positionProvider, wordMotion, useMochyTiming) {
         val firstStart = timed.firstOrNull()?.startTime
         val lastEnd = timed.lastOrNull()?.endTime
         var lastFrameNanos = -1L
@@ -1312,10 +1479,12 @@ private fun rememberKaraokeHead(
         while (true) {
             var moved = false
             var posSec = 0.0
+            val clock = positionProvider as? OxytocinPlaybackClock
+            val observed = clock?.changeCount
             withFrameNanos { frameNanos ->
                 val dt = if (lastFrameNanos < 0L) 0.016f else ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.064f)
                 posSec = positionProvider() / 1000.0
-                moved = head.advance(timed, posSec, dt, wordMotion)
+                moved = head.advance(timed, posSec, dt, wordMotion, useMochyTiming)
                 lastFrameNanos = frameNanos
             }
             val paused = posSec == lastPosSec
@@ -1327,32 +1496,65 @@ private fun rememberKaraokeHead(
                     180L
                 }
                 lastFrameNanos = -1L
-                delay(waitMs)
+                if (clock != null && observed != null && !clock.isPlayingNow()) {
+                    clock.awaitChange(observed)
+                    lastPosSec = Double.NaN
+                } else if (clock != null && observed != null) {
+                    withTimeoutOrNull(waitMs) { clock.awaitChange(observed) }
+                } else {
+                    delay(waitMs)
+                }
             }
         }
     }
     return head
 }
 
-private fun karaokeTimedRanges(text: String, words: List<OxytocinWordTimestamp>): List<TimedRange> {
+internal fun karaokeTimedRanges(
+    text: String,
+    words: List<OxytocinWordTimestamp>,
+    useMochyTiming: Boolean = false,
+): List<TimedRange> {
+    val ranges = ArrayList<TimedRange>(words.size)
     var searchFrom = 0
-    return words.mapNotNull { word ->
-        val trimmed = word.text.trim()
-        if (trimmed.isEmpty()) return@mapNotNull null
-        var start = text.indexOf(trimmed, searchFrom)
-        var end = if (start >= 0) start + trimmed.length else -1
-        if (start < 0 && trimmed.any { it.isWhitespace() }) {
-            val pattern = trimmed.split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }.toRegex()
-            val hit = pattern.find(text, searchFrom)
-            if (hit != null) {
-                start = hit.range.first
-                end = hit.range.last + 1
-            }
-        }
-        if (start < 0 || end <= start) return@mapNotNull null
+    for (word in words) {
+        val token = word.text.trim()
+        val hit = if (useMochyTiming) {
+            val start = if (token.isEmpty()) -1 else text.indexOf(token, searchFrom)
+            if (start < 0) null else start until start + token.length
+        } else {
+            findLyricToken(text, token, searchFrom)
+        } ?: continue
+        val start = hit.first
+        val end = hit.last + 1
         searchFrom = end
-        TimedRange(start, end, word.startTime, word.endTime, sungLength(text, start, end))
+        val previous = ranges.lastOrNull()
+        if (!useMochyTiming && previous != null && previous.startTime == word.startTime) {
+            // Shared timestamps form a single sweep so later tokens never jump over the first one.
+            ranges[ranges.lastIndex] = TimedRange(
+                previous.start, end, previous.startTime, maxOf(previous.endTime, word.endTime),
+                sungLength(text, previous.start, end),
+            )
+        } else {
+            ranges += TimedRange(start, end, word.startTime, word.endTime, sungLength(text, start, end))
+        }
     }
+    return ranges
+}
+
+private val LyricTokenWhitespace = Regex("[\\s\\p{Z}]+")
+
+private fun findLyricToken(text: String, token: String, searchFrom: Int): IntRange? {
+    val trimmed = token.trim()
+    if (trimmed.isEmpty()) return null
+    val exact = text.indexOf(trimmed, searchFrom)
+    val pieces = trimmed.split(LyricTokenWhitespace)
+    if (pieces.size > 1) {
+        val pattern = pieces.joinToString(LyricTokenWhitespace.pattern) { Regex.escape(it) }.toRegex()
+        val hit = pattern.find(text, searchFrom)?.range
+        if (hit != null && (exact < 0 || hit.first < exact)) return hit
+    }
+    return if (exact >= 0) exact until exact + trimmed.length else null
 }
 
 private fun KaraokeHead.advance(
@@ -1360,6 +1562,7 @@ private fun KaraokeHead.advance(
     positionSec: Double,
     dt: Float,
     wordMotion: Boolean,
+    useMochyTiming: Boolean,
 ): Boolean {
     var next = 0f
     var nextGlow = 0f
@@ -1367,24 +1570,25 @@ private fun KaraokeHead.advance(
     for (index in timed.indices) {
         val word = timed[index]
         if (positionSec < word.startTime) break
-        if (positionSec >= word.endTime) {
+        val following = timed.getOrNull(index + 1)
+        val sweepEnd = if (useMochyTiming) word.endTime else minOf(word.endTime, following?.startTime ?: word.endTime)
+        if (positionSec >= sweepEnd) {
             next = word.end.toFloat()
-            val following = timed.getOrNull(index + 1) ?: continue
-            val gap = following.startTime - word.endTime
+            if (following == null) continue
+            val gap = following.startTime - sweepEnd
             if (gap > 0.0 && positionSec < following.startTime) {
-                val through = ((positionSec - word.endTime) / gap).coerceIn(0.0, 1.0)
+                val through = ((positionSec - sweepEnd) / gap).coerceIn(0.0, 1.0)
                 next = word.end + (following.start - word.end) * smoothstep(through.toFloat())
             }
             continue
         }
-        val span = word.endTime - word.startTime
+        val span = sweepEnd - word.startTime
         if (span <= 0.0) break
         val within = ((positionSec - word.startTime) / span).coerceIn(0.0, 1.0)
         val length = (word.end - word.start).coerceAtLeast(1)
-        val following = timed.getOrNull(index + 1)
         val tail = if (
             wordMotion && following != null &&
-            following.startTime - word.endTime <= NO_GAP_SEC &&
+            following.startTime - sweepEnd <= (if (useMochyTiming) 0.03 else 0.0) &&
             following.start > word.end
         ) {
             following.start - word.end
@@ -1412,7 +1616,7 @@ private fun KaraokeHead.advance(
         moved = true
     }
     val glowNow = glow.floatValue
-    val glowNext = if (nextGlow >= glowNow) nextGlow else glowNow + (nextGlow - glowNow) * 0.12f
+    val glowNext = if (nextGlow >= glowNow) nextGlow else glowNow + (nextGlow - glowNow) * (1f - exp(-7.67f * dt))
     if (glowNext != glowNow) glow.floatValue = glowNext
 
     if (wordMotion && cellCount > 0) {
@@ -1576,6 +1780,7 @@ private fun rememberWordMotionModifier(
     head: KaraokeHead,
     riseAmplitudeProvider: () -> Float,
     fakeGlowProvider: () -> Float,
+    fakeGlowTint: Color,
     motionScale: Float = 1f,
     bleed: Dp = MotionBleed,
 ): Modifier {
@@ -1621,7 +1826,7 @@ private fun rememberWordMotionModifier(
                 val centreY = (m.clipTop[i] + m.clipBottom[i]) / 2f + (m.dy[i] + m.dy[j]) / 2f
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = FAKE_GLOW_ALPHA * meanSwell * glow), Color.White.hdrTransparent()),
+                        colors = listOf(fakeGlowTint.copy(alpha = FAKE_GLOW_ALPHA * meanSwell * glow), fakeGlowTint.hdrTransparent()),
                         center = Offset(pivot, centreY),
                         radius = maxOf(width, height) * 0.75f,
                     ),
@@ -1694,12 +1899,19 @@ private fun partitionWords(
     val backing = ArrayList<OxytocinWordTimestamp>()
     var searchFrom = 0
     for (word in words) {
-        val trimmed = word.text.trim()
-        if (trimmed.isEmpty()) continue
-        val start = text.indexOf(trimmed, searchFrom)
-        if (start < 0) continue
-        searchFrom = start + trimmed.length
-        if (inBracket.getOrElse(start) { false }) backing.add(word) else lead.add(word)
+        val hit = findLyricToken(text, word.text, searchFrom) ?: continue
+        val start = hit.first
+        searchFrom = hit.last + 1
+        val leadPart = buildString {
+            for (i in start until searchFrom) if (!inBracket[i]) append(text[i])
+        }
+        val backingPart = buildString {
+            for (i in start until searchFrom) {
+                if (inBracket[i] && text[i] !in "()[]") append(text[i])
+            }
+        }
+        if (leadPart.isNotBlank()) lead += word.copy(text = leadPart)
+        if (backingPart.isNotBlank()) backing += word.copy(text = backingPart)
     }
     return lead to backing
 }
@@ -1784,15 +1996,10 @@ internal fun OxytocinInterludeDots(
     horizontalPadding: Dp = LyricsAnchoredPadding,
     bloom: Boolean = true,
 ) {
-    val hdr = LocalOxytocinHdrConfig.current
+    val hdrTuning = rememberLyricsHdrTuning()
     val reducedMotion = LocalOxytocinReducedMotion.current
-    val lyricsHdrOn = hdr.uiHdrActive && hdr.hdrLyricsAndBadges
-    val dotColor = if (lyricsHdrOn) Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr) else Color.White
-    val bloomHdrGain = if (lyricsHdrOn) {
-        (hdr.linearExposureFor(OxytocinHdrRole.LYRIC_GLOW) /
-            hdr.linearExposureFor(OxytocinHdrRole.LYRIC_ACTIVE).coerceAtLeast(1f))
-            .coerceIn(1.0f, 1.32f)
-    } else 1f
+    val dotColor = hdrTuning.glyph()
+    val bloomHdrGain = hdrTuning.bloomScale
 
     val span = (endMs - startMs).coerceAtLeast(1L)
     val fills = remember { Array(DOT_COUNT) { mutableFloatStateOf(0f) } }
@@ -2009,78 +2216,42 @@ internal data class TickerSlot(val kind: Int, val index: Int) {
     }
 }
 
-internal fun tickerSlot(lines: List<OxytocinLyricEntry>, positionMs: Long, unsynced: Boolean = false): TickerSlot {
+internal fun tickerSlot(lines: List<OxytocinLyricEntry>, positionMs: Long, unsynced: Boolean = false): TickerSlot =
+    tickerSlot(lines, OxytocinLyricsTimeline(lines).at(positionMs), unsynced)
+
+internal fun tickerSlot(lines: List<OxytocinLyricEntry>, frame: OxytocinLyricFrame, unsynced: Boolean): TickerSlot {
     if (lines.isEmpty()) return TickerSlot(TickerSlot.EMPTY, -1)
     if (unsynced) return TickerSlot(TickerSlot.LINE, 0)
-    val index = findCurrentLineIndex(lines, positionMs)
-    if (index >= lines.size) return TickerSlot(TickerSlot.END, lines.lastIndex)
-    if (index < 0) {
-        return if (lines.first().time >= MIN_INTERLUDE_GAP_MS) {
-            TickerSlot(TickerSlot.GAP, -1)
-        } else {
-            TickerSlot(TickerSlot.LINE, 0)
-        }
-    }
-    val next = lines.getOrNull(index + 1)
-    if (next != null) {
-        val end = lineEndMs(lines, index)
-        if (next.time - end >= MIN_INTERLUDE_GAP_MS && positionMs > end) {
-            return TickerSlot(TickerSlot.GAP, index)
-        }
-    }
-    return TickerSlot(TickerSlot.LINE, index)
+    frame.referenceTicker?.let { return it }
+    if (frame.current >= lines.size) return TickerSlot(TickerSlot.END, lines.lastIndex)
+    frame.interlude?.let { return TickerSlot(TickerSlot.GAP, it.afterIndex) }
+    frame.primary?.let { return TickerSlot(TickerSlot.LINE, it) }
+    if (frame.current >= 0) return TickerSlot(TickerSlot.END, frame.current)
+    return TickerSlot(TickerSlot.EMPTY, -1)
 }
 
 @Composable
-fun OxytocinMiniLyricsTicker(
+internal fun OxytocinMiniLyricsTicker(
     parsedLyrics: OxytocinParsedLyrics,
+    lyricFrame: State<OxytocinLyricFrame>,
+    timeline: OxytocinLyricsTimeline,
     isLoadingLyrics: Boolean,
     isPlaying: Boolean,
     positionProvider: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    val hdr = LocalOxytocinHdrConfig.current
+    val hdrTuning = rememberLyricsHdrTuning()
     val reducedMotion = LocalOxytocinReducedMotion.current
-    val lyricsHdrOn = hdr.uiHdrActive && hdr.hdrLyricsAndBadges
-    val activeHighlightColor = remember(hdr, lyricsHdrOn) {
-        if (lyricsHdrOn) Color.White.toOxytocinHdrRole(OxytocinHdrRole.LYRIC_ACTIVE, hdr) else Color.White
-    }
-    val bloomHdrGain = remember(hdr, lyricsHdrOn) {
-        if (lyricsHdrOn) {
-            (0.76f * (hdr.linearExposureFor(OxytocinHdrRole.LYRIC_GLOW) /
-                hdr.linearExposureFor(OxytocinHdrRole.LYRIC_ACTIVE).coerceAtLeast(1f)))
-                .coerceIn(0.75f, 1.02f)
-        } else 1f
-    }
+    val activeHighlightColor = hdrTuning.glyph()
+    val bloomHdrGain = hdrTuning.bloomScale
 
     val lines = parsedLyrics.lines
-    val polledSlot = remember(lines, parsedLyrics.unsynced) {
-        androidx.compose.runtime.mutableStateOf(
+    val shown by remember(lines, parsedLyrics.unsynced, lyricFrame, isLoadingLyrics) {
+        derivedStateOf {
             if (isLoadingLyrics && lines.isEmpty()) TickerSlot(TickerSlot.LOADING, -1)
-            else tickerSlot(lines, positionProvider(), parsedLyrics.unsynced)
-        )
-    }
-    LaunchedEffect(lines, parsedLyrics.unsynced, isLoadingLyrics, isPlaying, positionProvider) {
-        if (isLoadingLyrics && lines.isEmpty()) {
-            polledSlot.value = TickerSlot(TickerSlot.LOADING, -1)
-            return@LaunchedEffect
-        }
-        if (lines.isEmpty()) {
-            polledSlot.value = TickerSlot(TickerSlot.EMPTY, -1)
-            return@LaunchedEffect
-        }
-        if (parsedLyrics.unsynced) {
-            polledSlot.value = TickerSlot(TickerSlot.LINE, 0)
-            return@LaunchedEffect
-        }
-        while (true) {
-            val next = tickerSlot(lines, positionProvider(), unsynced = false)
-            if (polledSlot.value != next) polledSlot.value = next
-            delay(if (isPlaying) 66L else 220L)
+            else tickerSlot(lines, lyricFrame.value, parsedLyrics.unsynced)
         }
     }
-
-    val shown = if (isLoadingLyrics && lines.isEmpty()) TickerSlot(TickerSlot.LOADING, -1) else polledSlot.value
     AnimatedContent(
         targetState = shown,
         transitionSpec = {
@@ -2101,7 +2272,7 @@ fun OxytocinMiniLyricsTicker(
                     TickerLineContent(
                         entry = entry,
                         dim = current.kind == TickerSlot.END,
-                        lineEndMsVal = lineEndMs(lines, current.index),
+                        lineEndMsVal = timeline.tickerLineEnd(current.index),
                         positionProvider = positionProvider,
                         isPlaying = isPlaying,
                         highlightColor = activeHighlightColor,
@@ -2112,8 +2283,9 @@ fun OxytocinMiniLyricsTicker(
                 }
 
                 TickerSlot.GAP -> {
-                    val startMs = if (current.index < 0) 0L else lineEndMs(lines, current.index)
-                    val endMs = lines.getOrNull(current.index + 1)?.time ?: startMs
+                    val interlude = timeline.interludeAfter(current.index) ?: return@Box
+                    val startMs = interlude.startMs
+                    val endMs = interlude.endMs
                     OxytocinInterludeDots(
                         startMs = startMs,
                         endMs = endMs,
@@ -2159,6 +2331,7 @@ private fun TickerLineContent(
     wordMotion: Boolean,
     unsynced: Boolean,
 ) {
+    val hdrTuning = rememberLyricsHdrTuning()
     val parts = remember(entry.text, entry.words, entry.syllables) {
         splitBackingVocal(entry.text, entry.syllables ?: entry.words)
     }
@@ -2170,26 +2343,41 @@ private fun TickerLineContent(
     val viewport = remember { mutableFloatStateOf(0f) }
     val scroll = remember(entry) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(entry, karaoke, positionProvider, lineEndMsVal, isPlaying, unsynced) {
-        var value = 0f
+    val playing by rememberUpdatedState(isPlaying)
+    LaunchedEffect(entry, karaoke, positionProvider, lineEndMsVal, unsynced) {
+        var value = scroll.floatValue
         var velocity = 0f
         var lastMs = -1L
+        var lastPosition = Long.MIN_VALUE
+        var seekRevision = (positionProvider as? OxytocinPlaybackClock)?.seekRevision
         while (true) {
             var settled = false
             var hasOverflow = false
+            val clock = positionProvider as? OxytocinPlaybackClock
+            val observed = clock?.changeCount
             withFrameMillis { frameMs ->
                 val dt = if (lastMs < 0L) 0.016f else ((frameMs - lastMs) / 1000f).coerceIn(0f, 0.064f)
                 lastMs = frameMs
                 val overflow = (probe.textWidth - viewport.floatValue).coerceAtLeast(0f)
                 hasOverflow = overflow > 0f
+                val position = positionProvider()
+                val discontinuity = seekRevision != clock?.seekRevision ||
+                    (lastPosition != Long.MIN_VALUE && kotlin.math.abs(position - lastPosition) > 250L)
+                seekRevision = clock?.seekRevision
+                lastPosition = position
+                if (position <= entry.time) probe.headX = 0f
                 val target = when {
-                    overflow <= 0f || unsynced -> 0f
-                    karaoke -> (probe.headX - viewport.floatValue * SWEEP_KEEP_FRACTION).coerceIn(0f, overflow)
+                    overflow <= 0f || unsynced || position <= entry.time -> 0f
+                    karaoke && !discontinuity -> (probe.headX - viewport.floatValue * SWEEP_KEEP_FRACTION).coerceIn(0f, overflow)
                     else -> {
                         val span = (lineEndMsVal - entry.time).coerceAtLeast(1L).toFloat()
-                        val through = (positionProvider() - entry.time) / span
+                        val through = (position - entry.time) / span
                         overflow * smoothstep((through - 0.1f) / 0.75f)
                     }
+                }
+                if (discontinuity) {
+                    value = target
+                    velocity = 0f
                 }
                 val omega = 1f / SLIDE_FOLLOW_SEC
                 val y = value - target
@@ -2207,9 +2395,9 @@ private fun TickerLineContent(
             if (settled && !hasOverflow) {
                 lastMs = -1L
                 snapshotFlow { viewport.floatValue > 0f && probe.textWidth > viewport.floatValue }.first { it }
-            } else if (settled && !isPlaying) {
+            } else if (settled && !playing) {
                 lastMs = -1L
-                delay(180L)
+                if (clock != null && observed != null) clock.awaitChange(observed) else delay(180L)
             }
         }
     }
@@ -2251,8 +2439,8 @@ private fun TickerLineContent(
                     positionProvider = positionProvider,
                     waveAmplitudeProvider = { if (wordMotion) 1f else 0f },
                     riseAmplitudeProvider = { if (wordMotion) 1f else 0f },
-                    baseColor = { Color.White.copy(alpha = TICKER_UNSUNG_ALPHA) },
-                    highlightColor = highlightColor,
+                    baseColor = { hdrTuning.diffuseWhite.copy(alpha = TICKER_UNSUNG_ALPHA) },
+                    highlightColor = { highlightColor },
                     fontSize = TickerFontSize,
                     lineHeight = TickerLineHeight,
                     bloomHdrGain = bloomHdrGain,
@@ -2270,7 +2458,7 @@ private fun TickerLineContent(
                         letterSpacing = (-0.1).sp,
                     ).withLetterMotionFeatures(wordMotion),
                     fontWeight = FontWeight.Bold,
-                    color = if (dim) Color.White.copy(alpha = 0.55f) else highlightColor,
+                    color = if (dim) hdrTuning.secondaryWhite.copy(alpha = 0.55f) else highlightColor,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,

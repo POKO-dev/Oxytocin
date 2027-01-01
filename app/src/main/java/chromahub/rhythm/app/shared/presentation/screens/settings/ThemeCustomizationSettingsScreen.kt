@@ -8,8 +8,6 @@
 package chromahub.rhythm.app.shared.presentation.screens.settings
 
 import chromahub.rhythm.app.shared.presentation.infinity.OxytocinSettingsPanel
-import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentItem
-import chromahub.rhythm.app.shared.presentation.infinity.InfinitySegmentedRail
 
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.AdaptiveSheetScrollContainer
 import chromahub.rhythm.app.shared.presentation.components.bottomsheets.RhythmAdaptiveModalSheet
@@ -101,7 +99,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chromahub.rhythm.app.BuildConfig
 import chromahub.rhythm.app.shared.data.model.AppSettings
@@ -165,12 +162,10 @@ import chromahub.rhythm.app.shared.presentation.components.dialogs.AppRestartDia
 import chromahub.rhythm.app.features.local.presentation.components.settings.HomeSectionOrderBottomSheet
 import chromahub.rhythm.app.features.local.presentation.components.settings.LibraryTabOrderBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
-import chromahub.rhythm.app.shared.presentation.components.Material3SettingsItem
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingRow
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerAnimatedSwitch
 import chromahub.rhythm.app.shared.presentation.screens.settings.TunerSettingCard
 import chromahub.rhythm.app.shared.presentation.screens.settings.SettingItem
-import chromahub.rhythm.app.shared.presentation.screens.settings.SettingGroup
 import chromahub.rhythm.app.ui.theme.ColorSchemeOption
 import chromahub.rhythm.app.ui.theme.getPresetColorSchemeOptions
 import chromahub.rhythm.app.shared.presentation.infinity.InfinitySlider
@@ -238,7 +233,6 @@ fun FontSource.getDescription(context: Context): String {
 @Composable
 fun ThemeCustomizationSettingsScreen(
     onBackClick: () -> Unit,
-    onNavigateToRhythmThemes: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val appSettings = AppSettings.getInstance(context)
@@ -249,13 +243,6 @@ fun ThemeCustomizationSettingsScreen(
     val darkMode by appSettings.darkMode.collectAsState()
     val amoledTheme by appSettings.amoledTheme.collectAsState()
     val sakuraPinkTheme by appSettings.sakuraPinkTheme.collectAsState()
-    val infinityClarity by appSettings.infinityClarity.collectAsState()
-    val infinityBlurEnabled by appSettings.infinityBlurEnabled.collectAsState()
-    val enhancedTexturesEnabled by appSettings.enhancedTexturesEnabled.collectAsState()
-    val progressiveScrollBlur by appSettings.progressiveScrollBlur.collectAsState()
-    val buttonGlow by appSettings.buttonGlow.collectAsState()
-    val pillPhysicsEnabled by appSettings.pillPhysicsEnabled.collectAsState()
-    val enhancedTexturesScope by appSettings.enhancedTexturesScope.collectAsState()
 
     // Font states
     val fontSource by appSettings.fontSource.collectAsState()
@@ -364,44 +351,56 @@ fun ThemeCustomizationSettingsScreen(
         showBackButton = true,
         onBackClick = onBackClick,
     ) { modifier ->
-        val settingGroups = listOf(
-            SettingGroup(
-                title = context.getString(R.string.settings_display_mode),
-                items = listOf(
-                    // Display Mode Button Group
-                    SettingItem(
-                        RhythmIcons.Settings,
-                        context.getString(R.string.settings_theme_mode),
-                        context.getString(R.string.settings_theme_mode_desc),
-                        onClick = {
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
+            modifier = modifier.fillMaxSize().padding(horizontal = 24.dp),
+        ) {
+            item(key = "display_mode") {
+                Material3SettingsGroup(
+                    title = stringResource(R.string.settings_display_mode),
+                    items = buildList {
+                        add(settingsChoiceItem(
+                            title = stringResource(R.string.settings_theme_mode),
+                            icon = RhythmIcons.Settings,
+                            value = when {
+                                useSystemTheme -> "system"
+                                darkMode -> "dark"
+                                else -> "light"
+                            },
+                            choices = listOf(
+                                "system" to stringResource(R.string.settings_theme_system),
+                                "light" to stringResource(R.string.settings_theme_light),
+                                "dark" to stringResource(R.string.settings_theme_dark),
+                            ),
+                            onSelect = { mode ->
+                                appSettings.setUseSystemTheme(mode == "system")
+                                if (mode != "system") appSettings.setDarkMode(mode == "dark")
+                            },
+                        ))
+                        if (!useSystemTheme && darkMode) {
+                            add(toMaterial3SettingsItem(context, SettingItem(
+                                RhythmIcons.DarkMode,
+                                context.getString(R.string.settings_amoled_theme),
+                                context.getString(R.string.settings_amoled_theme_desc),
+                                toggleState = amoledTheme,
+                                onToggleChange = appSettings::setAmoledTheme,
+                            ), haptic))
                         }
-                    ),
-                    // AMOLED Theme - always in list, rendered conditionally via AnimatedVisibility
-                    SettingItem(
-                        RhythmIcons.DarkMode,
-                        context.getString(R.string.settings_amoled_theme),
-                        context.getString(R.string.settings_amoled_theme_desc),
-                        toggleState = amoledTheme,
-                        onToggleChange = { appSettings.setAmoledTheme(it) }
-                    )
+                        add(toMaterial3SettingsItem(context, SettingItem(
+                            MaterialSymbolIcon("favorite", filled = sakuraPinkTheme),
+                            "Sakura Pink Theme",
+                            "Soft pink and plum colors",
+                            toggleState = sakuraPinkTheme,
+                            onToggleChange = appSettings::setSakuraPinkTheme,
+                            settingKey = "sakura_pink_theme",
+                        ), haptic))
+                    },
                 )
-            ),
-            SettingGroup(
-                title = context.getString(R.string.settings_color_customization),
-                items = listOf(
-                    SettingItem(
-                        MaterialSymbolIcon("favorite", filled = sakuraPinkTheme),
-                        "Sakura Pink Theme",
-                        "Soft pastel pink and rose-plum glass across the app",
-                        toggleState = sakuraPinkTheme,
-                        onToggleChange = { appSettings.setSakuraPinkTheme(it) },
-                        settingKey = "sakura_pink_theme"
-                    )
-                )
-            ),
-            SettingGroup(
-                title = context.getString(R.string.settings_font_customization),
-                items = listOf(
+            }
+            item(key = "surfaces") { MaterialsSettings(appSettings) }
+            item(key = "hdr_display") { HdrAppearanceSettings(appSettings) }
+            item(key = "fonts") {
+                val fontSettings = listOf(
                     SettingItem(
                         MaterialSymbolIcon("text_fields"),
                         context.getString(R.string.settings_font_source),
@@ -446,242 +445,11 @@ fun ThemeCustomizationSettingsScreen(
                         }
                     )
                 )
-            ),
-
-            SettingGroup(
-                title = "Surfaces & Textures",
-                items = listOf(
-                    SettingItem(
-                        MaterialSymbolIcon("blur_on"),
-                        "Live backdrop blur",
-                        "Blur the content behind floating controls",
-                        toggleState = infinityBlurEnabled,
-                        onToggleChange = { appSettings.setInfinityBlurEnabled(it) }
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("auto_awesome"),
-                        "Enhanced Textures",
-                        "Add subtle texture and shine to surfaces",
-                        toggleState = enhancedTexturesEnabled,
-                        onToggleChange = { appSettings.setEnhancedTexturesEnabled(it) }
-                    ),
-                    SettingItem(
-                        MaterialSymbolIcon("blur_linear"),
-                        "Scroll edge blur",
-                        "Soften the edge of lists as you scroll",
-                        toggleState = progressiveScrollBlur,
-                        onToggleChange = { appSettings.setProgressiveScrollBlur(it) },
-                    )
-                )
-            )
-        )
-
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerPadding.current.calculateBottomPadding()),
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
-        ) {
-            items(settingGroups.sortedBy { if (it.title == "Surfaces & Textures") 0 else 1 }, key = { "setting_${it.title}_${settingGroups.indexOf(it)}" }) { group ->
-                Spacer(modifier = Modifier.height(24.dp))
-
-                val materialItems = when (group.title) {
-                    context.getString(R.string.settings_display_mode) -> {
-                        buildList {
-                            add(
-                                Material3SettingsItem(
-                                    icon = RhythmIcons.Settings,
-                                    title = { Text(context.getString(R.string.settings_theme_mode)) },
-                                    description = {
-                                        Column {
-                                            Text(context.getString(R.string.settings_theme_mode_desc))
-                                            Spacer(modifier = Modifier.height(12.dp))
-                                            InfinitySegmentedRail(
-                                                items = listOf(
-                                                    InfinitySegmentItem(0, context.getString(R.string.settings_theme_system)),
-                                                    InfinitySegmentItem(1, context.getString(R.string.settings_theme_light)),
-                                                    InfinitySegmentItem(2, context.getString(R.string.settings_theme_dark)),
-                                                ),
-                                                selected = when {
-                                                    useSystemTheme -> 0
-                                                    !darkMode -> 1
-                                                    else -> 2
-                                                },
-                                                onSelect = { index ->
-                                                    when (index) {
-                                                        0 -> {
-                                                            appSettings.setUseSystemTheme(true)
-                                                        }
-
-                                                        1 -> {
-                                                            appSettings.setUseSystemTheme(false)
-                                                            appSettings.setDarkMode(false)
-                                                        }
-
-                                                        2 -> {
-                                                            appSettings.setUseSystemTheme(false)
-                                                            appSettings.setDarkMode(true)
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                fullWidth = true,
-                                            )
-                                        }
-                                    }
-                                )
-                            )
-
-                            if (!useSystemTheme && darkMode && group.items.size > 1) {
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        item = group.items[1],
-                                        hapticFeedback = haptic
-                                    )
-                                )
-                            }
-
-
-                        }
-                    }
-
-                    "Surfaces & Textures" -> {
-                        buildList {
-                            addAll(
-                                group.items.sortedBy { item -> if (item.title == "Enhanced Textures") 0 else 1 }.map { item ->
-                                    toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
-                                }
-                            )
-                            if (enhancedTexturesEnabled) {
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        hapticFeedback = haptic,
-                                        item = SettingItem(
-                                            icon = MaterialSymbolIcon("flare"),
-                                            title = "Button Glow",
-                                            description = if (enhancedTexturesScope == "ENTIRE_APP") {
-                                                "Add a soft edge light to buttons"
-                                            } else {
-                                                "Available with the Whole App texture scope"
-                                            },
-                                            toggleState = buttonGlow,
-                                            enabled = enhancedTexturesScope == "ENTIRE_APP",
-                                            onToggleChange = appSettings::setButtonGlow,
-                                        ),
-                                    )
-                                )
-                                add(
-                                    toMaterial3SettingsItem(
-                                        context = context,
-                                        hapticFeedback = haptic,
-                                        item = SettingItem(
-                                            icon = MaterialSymbolIcon("animation"),
-                                            title = "Pill Physics",
-                                            description = "Add rubber press physics and optical press bloom to pills and small buttons",
-                                            toggleState = pillPhysicsEnabled,
-                                            enabled = true,
-                                            onToggleChange = appSettings::setPillPhysicsEnabled,
-                                        ),
-                                    )
-                                )
-                                add(
-                                    Material3SettingsItem(
-                                        icon = MaterialSymbolIcon("layers"),
-                                        title = { Text("Texture Scope") },
-                                        description = {
-                                            val palette = InfinityTokens.palette()
-                                            Column(Modifier.fillMaxWidth().selectableGroup()) {
-                                                listOf(
-                                                    "ENTIRE_APP" to "Whole App",
-                                                    "BOTTOM_BAR" to "Bottom Bar and Quality Badge",
-                                                ).forEach { (scope, label) ->
-                                                    val selected = scope == enhancedTexturesScope
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(min = 48.dp)
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .selectable(
-                                                                selected = selected,
-                                                                role = Role.RadioButton,
-                                                                onClick = {
-                                                                    if (!selected) {
-                                                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
-                                                                        appSettings.setEnhancedTexturesScope(scope)
-                                                                    }
-                                                                },
-                                                            )
-                                                            .padding(vertical = 8.dp),
-                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                    ) {
-                                                        Text(
-                                                            text = label,
-                                                            modifier = Modifier.weight(1f),
-                                                            color = if (selected) palette.foreground else palette.mutedForeground,
-                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                        )
-                                                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                                            if (selected) {
-                                                                Icon(
-                                                                    icon = RhythmIcons.Check,
-                                                                    contentDescription = null,
-                                                                    tint = palette.foreground,
-                                                                    size = 18.dp,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    )
-                                )
-                            }
-                            add(
-                                Material3SettingsItem(
-                                    icon = MaterialSymbolIcon("opacity"),
-                                    title = { Text("Surface clarity") },
-                                    description = {
-                                        Column {
-                                            Text(
-                                                text = "Adjust translucent frost density (${(infinityClarity * 100).toInt()}%)",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            InfinitySlider(
-                                                value = infinityClarity,
-                                                onValueChange = { appSettings.setInfinityClarity(it) },
-                                                valueRange = 0f..1f,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    }
-                                )
-                            )
-                        }
-                    }
-
-                    context.getString(R.string.settings_color_customization) -> {
-                        listOf(toMaterial3SettingsItem(context = context, item = group.items.first(), hapticFeedback = haptic))
-                    }
-                    else -> {
-                        group.items.map { item ->
-                            toMaterial3SettingsItem(context = context, item = item, hapticFeedback = haptic)
-                        }
-                    }
-                }
-
                 Material3SettingsGroup(
-                    title = group.title,
-                    items = materialItems,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    title = stringResource(R.string.settings_font_customization),
+                    items = fontSettings.map { toMaterial3SettingsItem(context, it, haptic) },
                 )
             }
-
         }
     }
 

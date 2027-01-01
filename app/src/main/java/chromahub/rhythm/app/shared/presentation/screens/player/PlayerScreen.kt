@@ -196,7 +196,7 @@ fun PlayerScreen(
 
     val context = LocalContext.current
     val lyricsTimeOffset by musicViewModel.lyricsTimeOffset.collectAsState()
-    var showLyricsEditorDialog by remember { mutableStateOf(false) }
+    var showLyricsEditorDialog by remember(song?.id) { mutableStateOf(false) }
 
     val appleCanvasEnabled by appSettings.appleCanvasEnabled.collectAsState()
     val appleCanvasActive = appleCanvasEnabled
@@ -204,7 +204,7 @@ fun PlayerScreen(
     var canvasArtwork by remember(song?.id) { mutableStateOf<CanvasArtwork?>(null) }
     var canvasLoading by remember(song?.id) { mutableStateOf(false) }
 
-    LaunchedEffect(song?.id, appleCanvasActive, appleCanvasNetworkMode) {
+    LaunchedEffect(song?.id, song?.album, song?.albumArtist, song?.artist, song?.title, appleCanvasActive, appleCanvasNetworkMode) {
         // Reset immediately so stale canvas from previous track is gone
         canvasArtwork = null
         canvasLoading = false
@@ -220,7 +220,8 @@ fun PlayerScreen(
                             title = song.title,
                             album = song.album,
                             songId = song.id,
-                        )
+                        ) ?: chromahub.rhythm.app.infrastructure.offline.OfflineMediaDownloadManager
+                        .getInstance(context).buildOfflineCanvasArtworkForAlbum(song.album, song.albumArtist ?: song.artist)
                 }.getOrNull()
             }
             if (offlineCanvas != null) {
@@ -239,8 +240,10 @@ fun PlayerScreen(
                     AppleMusicCanvasProvider.getBySongArtist(
                         song = song.title,
                         artist = song.artist,
-                        album = song.album
-                    )
+                        album = song.album,
+                    ) ?: song.album.takeIf { it.isNotBlank() }?.let {
+                        AppleMusicCanvasProvider.getByAlbumArtist(it, song.albumArtist ?: song.artist)
+                    }
                 }
                 canvasLoading = false
                 canvasArtwork = result

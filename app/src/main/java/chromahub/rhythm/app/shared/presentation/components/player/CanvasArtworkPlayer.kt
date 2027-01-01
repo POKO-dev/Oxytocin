@@ -214,6 +214,7 @@ fun CanvasArtworkPlayer(
     var isVideoReady by remember(primary, fallback) { mutableStateOf(false) }
     var videoAspectRatio by remember(primary, fallback) { mutableFloatStateOf(0f) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var retried by remember(primary, fallback) { mutableStateOf(false) }
     var activeTrackIsHdr by remember { mutableStateOf(false) }
     var isAppForeground by remember { mutableStateOf(true) }
     var boundTextureView by remember { mutableStateOf<TextureView?>(null) }
@@ -401,9 +402,12 @@ fun CanvasArtworkPlayer(
             override fun onPlayerError(error: PlaybackException) {
                 if (exoPlayer.currentMediaItem?.mediaId != expectedMediaIdState.value) return
                 val next = if (currentUrlState.value == primaryState.value) fallbackState.value else null
-                if (!next.isNullOrBlank()) {
+                isVideoReady = false
+                if (!next.isNullOrBlank() && next.trim() != currentUrlState.value.trim()) {
                     currentUrl = next
-                    isVideoReady = false
+                } else if (!retried && currentIsPlaying) {
+                    retried = true
+                    reloadNonce++
                 }
             }
 
